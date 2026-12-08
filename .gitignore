@@ -1,0 +1,18 @@
+# Quickshell LSP & QML compilation caches
+.qmlls.ini
+**/.qmlls.ini
+*.qmlc
+*.jsc
+
+# Local machine overrides, secrets, and runtime state
+secrets.json
+monitors.conf
+state.json
+.cache/
+.local/
+
+# Editor & OS artifacts
+*.swp
+*.swo
+*~
+.DS_Store

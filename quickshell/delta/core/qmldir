@@ -1,0 +1,7 @@
+singleton Theme 1.0 Theme.qml
+singleton IslandRegistry 1.0 IslandRegistry.qml
+singleton ShellState 1.0 ShellState.qml
+IslandHost 1.0 IslandHost.qml
+DockedIslandSlot 1.0 DockedIslandSlot.qml
+DetachedHost 1.0 DetachedHost.qml
+IpcRouter 1.0 IpcRouter.qml

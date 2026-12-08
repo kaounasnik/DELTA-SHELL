@@ -1,0 +1,191 @@
+import QtQuick
+import QtQuick.Layouts
+import "../core"
+
+Item {
+    id: chrome
+
+    required property string islandId
+    property string title: ""
+    property string icon: ""
+    property color accentColor: Theme.neutral
+    property bool detached: false
+    property string stage: "expanded"
+    property var windowRef: null
+
+    signal collapseRequested()
+
+    implicitHeight: 28
+    implicitWidth: chromeRow.implicitWidth
+
+    RowLayout {
+        id: chromeRow
+        anchors.fill: parent
+        spacing: 6
+
+        // Left identity & drag handle (drag active strictly when detached)
+        Item {
+            id: dragHandle
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            implicitWidth: headerIdentity.implicitWidth + 8
+
+            RowLayout {
+                id: headerIdentity
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.left: parent.left
+                spacing: 6
+
+                Rectangle {
+                    width: 20
+                    height: 20
+                    radius: 10
+                    color: Theme.accentSurface(chrome.accentColor, 0.2)
+
+                    IconGlyph {
+                        anchors.centerIn: parent
+                        glyph: chrome.icon
+                        color: chrome.accentColor
+                        size: Theme.fontSm
+                    }
+                }
+
+                Text {
+                    text: chrome.title
+                    color: Theme.textPrimary
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fontSm
+                    font.weight: Font.Medium
+                    textFormat: Text.PlainText
+                }
+
+                // Subtle grip hint when detached
+                IconGlyph {
+                    visible: chrome.detached
+                    glyph: "\uf142"
+                    color: Theme.textMuted
+                    size: Theme.fontXs
+                }
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.LeftButton
+                cursorShape: chrome.detached ? Qt.SizeAllCursor : Qt.PointingHandCursor
+
+                onPressed: mouse => {
+                    if (chrome.detached && chrome.windowRef && chrome.windowRef.startSystemMove) {
+                        // Invoked synchronously inside onPressed so Wayland gets a valid serial
+                        chrome.windowRef.startSystemMove();
+                    }
+                }
+
+                onClicked: {
+                    if (!chrome.detached) {
+                        chrome.collapseRequested();
+                    }
+                }
+            }
+        }
+
+        // Action buttons
+        RowLayout {
+            id: actionRow
+            spacing: 4
+
+            // Docked: Pin Extended
+            ChromeButton {
+                visible: !chrome.detached && IslandRegistry.supportsStage(chrome.islandId, "extended")
+                glyph: "\uf08d"
+                badgeText: "E"
+                hoverColor: Theme.connectivity
+                onTriggered: ShellState.detachIsland(chrome.islandId, "extended")
+            }
+
+            // Docked: Pin Expanded
+            ChromeButton {
+                visible: !chrome.detached && IslandRegistry.supportsStage(chrome.islandId, "expanded")
+                glyph: "\uf08d"
+                badgeText: "X"
+                hoverColor: Theme.focus
+                onTriggered: ShellState.detachIsland(chrome.islandId, "expanded")
+            }
+
+            // Detached: Toggle Extended / Expanded
+            ChromeButton {
+                visible: chrome.detached
+                    && IslandRegistry.supportsStage(chrome.islandId, "extended")
+                    && IslandRegistry.supportsStage(chrome.islandId, "expanded")
+                glyph: chrome.stage === "expanded" ? "\uf066" : "\uf065"
+                hoverColor: Theme.telemetry
+                onTriggered: ShellState.toggleDetachedMode(chrome.islandId)
+            }
+
+            // Detached: Re-dock into main top Dynamic Island
+            ChromeButton {
+                visible: chrome.detached
+                glyph: "\uf0aa"
+                hoverColor: Theme.positive
+                onTriggered: ShellState.redockIsland(chrome.islandId)
+            }
+
+            // Always available: Close & unload island process
+            ChromeButton {
+                glyph: "\uf00d"
+                hoverColor: Theme.critical
+                onTriggered: ShellState.closeIsland(chrome.islandId)
+            }
+        }
+    }
+
+    component ChromeButton: Rectangle {
+        id: btn
+
+        property string glyph: ""
+        property string badgeText: ""
+        property color hoverColor: Theme.neutral
+        signal triggered()
+
+        implicitWidth: badgeText.length > 0 ? 32 : 24
+        implicitHeight: 24
+        radius: 12
+        color: btnArea.containsMouse ? Theme.accentSurface(hoverColor, 0.24) : Theme.tileOffBg
+        border.width: 1
+        border.color: btnArea.containsMouse ? Theme.accentSurface(hoverColor, 0.55) : Theme.borderHairline
+
+        Behavior on color {
+            ColorAnimation { duration: Theme.animFast }
+        }
+
+        Row {
+            anchors.centerIn: parent
+            spacing: 2
+
+            IconGlyph {
+                anchors.verticalCenter: parent.verticalCenter
+                glyph: btn.glyph
+                color: btnArea.containsMouse ? btn.hoverColor : Theme.textMuted
+                size: Theme.fontXs
+            }
+
+            Text {
+                visible: btn.badgeText.length > 0
+                anchors.verticalCenter: parent.verticalCenter
+                text: btn.badgeText
+                color: btnArea.containsMouse ? btn.hoverColor : Theme.textMuted
+                font.family: Theme.fontFamily
+                font.pixelSize: 9
+                font.weight: Font.Bold
+                textFormat: Text.PlainText
+            }
+        }
+
+        MouseArea {
+            id: btnArea
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: btn.triggered()
+        }
+    }
+}
