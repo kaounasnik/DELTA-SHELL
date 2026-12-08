@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import "."
+import "../services"
 
 Scope {
     id: router
@@ -11,6 +12,26 @@ Scope {
 
         function toggleControlCenter(): bool {
             return ShellState.toggleControlCenter();
+        }
+
+        function toggleLauncher(): bool {
+            return ShellState.toggleLauncher();
+        }
+
+        function openHotSettings(): bool {
+            return ShellState.openHotSettings();
+        }
+
+        function toggleWallpaperCarousel(): bool {
+            return ShellState.toggleWallpaperCarousel();
+        }
+
+        function testPolkitPreview(): bool {
+            return PolkitService.togglePreview();
+        }
+
+        function cancelPolkit(): void {
+            PolkitService.cancel();
         }
 
         function activate(id: string): bool {

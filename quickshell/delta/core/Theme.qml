@@ -2,6 +2,7 @@ pragma Singleton
 
 import QtQuick
 import Quickshell
+import "."
 
 Singleton {
     id: theme
@@ -14,15 +15,30 @@ Singleton {
     readonly property color tileOffBg: Qt.rgba(1, 1, 1, 0.06)
     readonly property color tileOffIcon: Qt.rgba(1, 1, 1, 0.35)
 
-    // Layer 2: 8 OKLCH-Balanced Semantic Dark-Mode Accents
-    readonly property color neutral: "#F5F5F7"
-    readonly property color amber: "#FF9F0A"
-    readonly property color critical: "#FF453A"
-    readonly property color positive: "#30D158"
-    readonly property color connectivity: "#0A84FF"
-    readonly property color telemetry: "#64D2FF"
-    readonly property color focus: "#BF5AF2"
-    readonly property color security: "#5E5CE6"
+    // Translucent Frosted-Glass Control Shade & Launcher Tokens (live-bound to Settings)
+    readonly property color shadeBg: Qt.rgba(0.05, 0.05, 0.07, Settings.shadeOpacity)
+    readonly property color shadeBorder: Qt.rgba(1, 1, 1, 0.14)
+
+    // Layer 2: 8 OKLCH-Balanced Semantic Dark-Mode Accents (live-overridable via Settings)
+    function resolveAccent(tokenName, defaultHex) {
+        const overrides = Settings.accentOverrides;
+        if (overrides && typeof overrides[tokenName] === "string") {
+            const candidate = overrides[tokenName].trim();
+            if (candidate.length > 0) {
+                return candidate;
+            }
+        }
+        return defaultHex;
+    }
+
+    readonly property color neutral: resolveAccent("neutral", "#F5F5F7")
+    readonly property color amber: resolveAccent("amber", "#FF9F0A")
+    readonly property color critical: resolveAccent("critical", "#FF453A")
+    readonly property color positive: resolveAccent("positive", "#30D158")
+    readonly property color connectivity: resolveAccent("connectivity", "#0A84FF")
+    readonly property color telemetry: resolveAccent("telemetry", "#64D2FF")
+    readonly property color focus: resolveAccent("focus", "#BF5AF2")
+    readonly property color security: resolveAccent("security", "#5E5CE6")
 
     readonly property var accentPalette: ({
         neutral: neutral,
@@ -49,8 +65,8 @@ Singleton {
         return neutral;
     }
 
-    // Typography
-    readonly property string fontFamily: "JetBrainsMono Nerd Font"
+    // Typography (live-bound to Settings)
+    readonly property string fontFamily: Settings.fontFamily || "JetBrainsMono Nerd Font"
     readonly property int fontXs: 10
     readonly property int fontSm: 12
     readonly property int fontMd: 14
@@ -62,14 +78,22 @@ Singleton {
         lg: fontLg
     })
 
-    // Geometry & Motion
+    // Geometry & Motion (live-bound to Settings)
+    function scaledDuration(baseMs) {
+        return Math.max(0, Math.round(baseMs * Settings.animSpeed));
+    }
+
     readonly property int minimalSize: 32
     readonly property int pillPadding: 6
     readonly property int slotSpacing: 6
     readonly property int radiusFull: 999
-    readonly property int radiusExpanded: 24
-    readonly property int animDuration: 260
-    readonly property int animFast: 160
+    readonly property int pillRadius: Settings.pillRadius
+    readonly property int radiusExpanded: Settings.pillRadius
+    readonly property int radiusShade: Math.max(16, Settings.pillRadius + 2)
+    readonly property int windowRadius: Settings.windowRadius
+    readonly property int windowBorderWidth: Settings.windowBorderWidth
+    readonly property int animDuration: scaledDuration(260)
+    readonly property int animFast: scaledDuration(160)
     readonly property int easingSmooth: Easing.OutCubic
     readonly property int easingSpring: Easing.OutBack
     readonly property real easingOvershoot: 0.6

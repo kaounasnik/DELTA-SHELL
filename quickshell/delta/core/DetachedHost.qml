@@ -19,13 +19,41 @@ Scope {
             readonly property color accentColor: IslandRegistry.accentColor(islandId)
             readonly property string pinnedMode: ShellState.detachedMode(islandId)
 
-            // CRITICAL: Static title declared directly at creation time so Hyprland's
-            // static float/chrome rule matches on initial map.
+            // Padding and pre-load mode fallbacks before LazyLoader finishes compiling
+            readonly property int padH: 24
+            readonly property int padV: 20
+            readonly property int chromeSpacing: 8
+            readonly property int fallbackIslandW: pinnedMode === "expanded" ? 256 : 196
+            readonly property int fallbackIslandH: pinnedMode === "expanded" ? 112 : 44
+
+            // Guard all .item reads strictly behind detachedLoader.active
+            readonly property int islandW: detachedLoader.active
+                ? Math.max(160, Math.ceil(detachedLoader.item.implicitWidth))
+                : fallbackIslandW
+            readonly property int islandH: detachedLoader.active
+                ? Math.max(36, Math.ceil(detachedLoader.item.implicitHeight))
+                : fallbackIslandH
+
+            // Loop-free integer targets derived purely from chrome + island implicit sizes
+            readonly property int targetW: Math.max(
+                184,
+                Math.max(Math.ceil(detachedChrome.implicitWidth), islandW) + padH
+            )
+            readonly property int targetH: Math.max(
+                84,
+                Math.ceil(detachedChrome.implicitHeight) + chromeSpacing + islandH + padV
+            )
+
+            // CRITICAL: Static title at declaration time so Hyprland's float rule matches on map
             title: "delta-island:" + modelData
             color: "transparent"
 
-            implicitWidth: Math.ceil(detachedPill.width)
-            implicitHeight: Math.ceil(detachedPill.height)
+            // Lock implicit + Wayland min/max size together so Hyprland resizes immediately
+            // when LazyLoader completes or when pinnedMode toggles extended <-> expanded.
+            implicitWidth: targetW
+            implicitHeight: targetH
+            minimumSize: Qt.size(targetW, targetH)
+            maximumSize: Qt.size(targetW, targetH)
 
             // Sync state cleanly if closed via Hyprland killactive keybind
             onClosed: ShellState.closeIsland(islandId)
@@ -37,6 +65,10 @@ Scope {
 
                 onActiveChanged: {
                     if (active && item) {
+                        // Sync contract props before reparenting to avoid a 1-frame minimal flash
+                        item.stage = floatingWin.pinnedMode;
+                        item.detached = true;
+                        item.windowRef = floatingWin;
                         item.parent = detachedMount;
                         item.anchors.fill = detachedMount;
                     }
@@ -67,20 +99,24 @@ Scope {
             PillSurface {
                 id: detachedPill
 
-                anchors.top: parent.top
-                anchors.left: parent.left
-
-                targetWidth: detachedContent.implicitWidth + 20
-                targetHeight: detachedContent.implicitHeight + 16
+                // Fill the exact FloatingWindow geometry so PillSurface animations never clip content
+                anchors.fill: parent
+                targetWidth: floatingWin.targetW
+                targetHeight: floatingWin.targetH
                 targetRadius: floatingWin.pinnedMode === "expanded" ? Theme.radiusExpanded : 20
                 springMotion: false
 
                 ColumnLayout {
                     id: detachedContent
-                    anchors.centerIn: parent
-                    spacing: 8
+                    anchors.fill: parent
+                    anchors.leftMargin: floatingWin.padH / 2
+                    anchors.rightMargin: floatingWin.padH / 2
+                    anchors.topMargin: floatingWin.padV / 2
+                    anchors.bottomMargin: floatingWin.padV / 2
+                    spacing: floatingWin.chromeSpacing
 
                     IslandChrome {
+                        id: detachedChrome
                         Layout.fillWidth: true
                         islandId: floatingWin.islandId
                         title: floatingWin.meta ? floatingWin.meta.name : floatingWin.islandId
@@ -93,13 +129,10 @@ Scope {
 
                     Item {
                         id: detachedMount
-                        Layout.alignment: Qt.AlignHCenter | Qt.AlignVCenter
-                        implicitWidth: detachedLoader.active
-                            ? Math.max(160, detachedLoader.item.implicitWidth)
-                            : 180
-                        implicitHeight: detachedLoader.active
-                            ? Math.max(36, detachedLoader.item.implicitHeight)
-                            : 44
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        implicitWidth: floatingWin.islandW
+                        implicitHeight: floatingWin.islandH
 
                         Text {
                             anchors.centerIn: parent
@@ -108,6 +141,7 @@ Scope {
                             color: Theme.textMuted
                             font.family: Theme.fontFamily
                             font.pixelSize: Theme.fontXs
+                            textFormat: Text.PlainText
                         }
                     }
                 }
