@@ -9,10 +9,12 @@ Item {
     required property var islandMeta
     property bool docked: false
     property bool detached: false
+    property bool actionActive: false
     property bool isHome: false
     property bool inHomeTab: false
 
-    readonly property bool isActive: docked || detached
+    readonly property bool isActionTile: islandMeta.islandType === "action"
+    readonly property bool isActive: isActionTile ? actionActive : (docked || detached)
     readonly property color accentColor: Theme.accentByToken(islandMeta.accentToken)
     property real pulseScale: 1.0
 
@@ -70,6 +72,9 @@ Item {
                     if (tile.isActive) {
                         return Theme.accentSurface(tile.accentColor, tileArea.containsMouse ? 0.85 : 0.65);
                     }
+                    if (tile.isActionTile && tileArea.containsMouse) {
+                        return Theme.accentSurface(tile.accentColor, 0.55);
+                    }
                     return tileArea.containsMouse ? Qt.rgba(1, 1, 1, 0.28) : Theme.borderHairline;
                 }
                 antialiasing: true
@@ -78,14 +83,20 @@ Item {
                     ColorAnimation { duration: Theme.animFast }
                 }
 
-                // Soft inner semantic tint when active
+                // Soft inner semantic tint when active (or subtle hover cue on action tiles)
                 Rectangle {
                     anchors.fill: parent
                     anchors.margins: 1
                     radius: width / 2
-                    color: tile.isActive
-                        ? Theme.accentSurface(tile.accentColor, tileArea.containsMouse ? 0.26 : 0.20)
-                        : "transparent"
+                    color: {
+                        if (tile.isActive) {
+                            return Theme.accentSurface(tile.accentColor, tileArea.containsMouse ? 0.26 : 0.20);
+                        }
+                        if (tile.isActionTile && tileArea.containsMouse) {
+                            return Theme.accentSurface(tile.accentColor, 0.14);
+                        }
+                        return "transparent";
+                    }
 
                     Behavior on color {
                         ColorAnimation { duration: Theme.animFast }
@@ -95,7 +106,11 @@ Item {
                 IconGlyph {
                     anchors.centerIn: parent
                     glyph: tile.islandMeta.icon || "\uf111"
-                    color: tile.isActive ? tile.accentColor : Theme.tileOffIcon
+                    color: {
+                        if (tile.isActive) return tile.accentColor;
+                        if (tile.isActionTile && tileArea.containsMouse) return tile.accentColor;
+                        return Theme.tileOffIcon;
+                    }
                     size: 17
 
                     Behavior on color {
@@ -104,10 +119,10 @@ Item {
                 }
             }
 
-            // Detached/pinned badge tucked cleanly onto the circle's top-right perimeter
+            // Detached/pinned badge shown exclusively for standard detached islands
             Rectangle {
                 id: pinBadge
-                visible: tile.detached
+                visible: !tile.isActionTile && tile.detached
                 anchors.top: parent.top
                 anchors.right: parent.right
                 anchors.topMargin: -2
@@ -157,7 +172,9 @@ Item {
             Layout.fillWidth: true
             Layout.alignment: Qt.AlignTop | Qt.AlignHCenter
             text: tile.islandMeta.name
-            color: tile.isActive ? Theme.textPrimary : Theme.textMuted
+            color: (tile.isActive || (tile.isActionTile && tileArea.containsMouse))
+                ? Theme.textPrimary
+                : Theme.textMuted
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontXs
             font.weight: tile.isActive ? Font.Medium : Font.Normal
@@ -184,6 +201,11 @@ Item {
             if (mouse.button === Qt.RightButton) {
                 ShellState.toggleHome(tile.islandMeta.id);
                 homePulseAnim.restart();
+                return;
+            }
+
+            if (tile.isActionTile) {
+                ShellState.triggerActionIsland(tile.islandMeta.id);
                 return;
             }
 

@@ -1,3 +1,7 @@
 PillSurface 1.0 PillSurface.qml
 IconGlyph 1.0 IconGlyph.qml
 IslandChrome 1.0 IslandChrome.qml
+RingProgress 1.0 RingProgress.qml
+DeltaSlider 1.0 DeltaSlider.qml
+SunBrightnessIcon 1.0 SunBrightnessIcon.qml
+KeyboardBacklightIcon 1.0 KeyboardBacklightIcon.qml

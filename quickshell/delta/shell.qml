@@ -10,8 +10,10 @@ import "./launcher"
 ShellRoot {
     id: root
 
-    // Eagerly instantiate PolkitService at boot so PolkitAgent claims the D-Bus slot immediately
+    // Eagerly instantiate D-Bus / event-driven core services at boot
     readonly property bool _polkitReady: PolkitService.isRegistered
+    readonly property bool _networkReady: NetworkService.hasWiredDevice || NetworkService.hasWifiDevice
+    readonly property bool _notifReady: NotifService.serverReady
 
     // Native multi-monitor background wallpaper renderer (WlrLayer.Background)
     WallpaperLayer {
@@ -41,6 +43,16 @@ ShellRoot {
     // Native Polkit Authentication Privacy Overlay (stays visible: false when inactive)
     PolkitOverlay {
         id: polkitOverlay
+    }
+
+    // Action-triggered Session Power Overlay (stays visible: false when inactive)
+    PowerOverlay {
+        id: powerOverlay
+    }
+
+    // Action-triggered Brightness & Keyboard Backlight Overlay (stays visible: false when inactive)
+    BrightnessOverlay {
+        id: brightnessOverlay
     }
 
     DetachedHost {

@@ -11,7 +11,12 @@ PanelWindow {
 
     readonly property bool hasDockedIslands: ShellState.dockedIds.length > 0
     readonly property bool hasExpandedIsland: ShellState.expandedId !== ""
-    readonly property int topGap: 8
+    readonly property int topGap: 4
+
+    // Fixed exclusive zone strictly equal to topGap (4) + minimal pill height (32 + 5*2 = 42) = 46px.
+    // NEVER bound to mainPill.height so tiled Hyprland windows stay cleanly below the top bar
+    // while hovering/expanding islands overflows smoothly downward with zero window reflow.
+    readonly property int fixedExclusiveZone: topGap + Theme.islandMinimalSize + Theme.pillPadding * 2
 
     color: "transparent"
     anchors.top: true
@@ -19,20 +24,22 @@ PanelWindow {
 
     // Generous static transparent Wayland surface envelope so morphing
     // never forces surface reallocation or compositor reflow.
-    implicitWidth: 680
-    implicitHeight: 428
+    implicitWidth: 760
+    implicitHeight: 460
 
-    // Never push or reflow Hyprland tiled windows on hover/expand
-    exclusionMode: ExclusionMode.Ignore
+    // Reserve fixed top screen space for the minimal bar only
+    exclusionMode: ExclusionMode.Normal
+    exclusiveZone: fixedExclusiveZone
 
     WlrLayershell.namespace: "delta-island"
-    // Sits on Overlay above the WlrLayer.Top Control Center shade so the top
-    // Dynamic Island always stays crisp and unblurred like an Android status bar.
+    // Sits on Overlay above the WlrLayer.Top Control Center shade
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+    // Switches to OnDemand strictly while an expanded docked island needs text input (e.g. Wi-Fi PSK)
+    WlrLayershell.keyboardFocus: ShellState.islandNeedsKeyboard
+        ? WlrKeyboardFocus.OnDemand
+        : WlrKeyboardFocus.None
 
-    // Tight pointer mask covering strictly the centered pill + the 8px top-edge
-    // pull strip directly above it — leaves the rest of the top edge click-through.
+    // Tight pointer mask covering strictly the centered pill + top-edge pull strip
     mask: Region {
         id: pillMask
         item: hitEnvelope
@@ -50,7 +57,7 @@ PanelWindow {
         }
     }
 
-    // Contiguous centered hit envelope (top-edge 8px touch strip + live main pill)
+    // Contiguous centered hit envelope (top-edge touch strip + live unified main pill)
     Item {
         id: hitEnvelope
 
@@ -93,7 +100,7 @@ PanelWindow {
             }
         }
 
-        // Unified top-center Dynamic Island capsule
+        // Unified top-center Dynamic Island capsule (#000000)
         PillSurface {
             id: mainPill
 
@@ -101,57 +108,42 @@ PanelWindow {
             anchors.topMargin: hostWindow.topGap
             anchors.horizontalCenter: parent.horizontalCenter
 
-            targetWidth: hostWindow.hasDockedIslands
-                ? (dockedRow.implicitWidth + Theme.pillPadding * 2)
-                : 64
-            targetHeight: hostWindow.hasDockedIslands
-                ? (dockedRow.implicitHeight + Theme.pillPadding * 2)
-                : 16
+            targetWidth: pillRow.implicitWidth + Theme.pillPadding * 2
+            targetHeight: pillRow.implicitHeight + Theme.pillPadding * 2
             targetRadius: hostWindow.hasExpandedIsland ? Theme.radiusExpanded : Theme.radiusFull
             springMotion: true
 
             onWidthChanged: pillMask.changed()
             onHeightChanged: pillMask.changed()
 
-            // Idle notch state when zero islands are docked
-            Item {
-                id: idleNotch
+            // Clicking the capsule background opens/closes Control Center
+            MouseArea {
                 anchors.fill: parent
-                visible: !hostWindow.hasDockedIslands
-
-                Rectangle {
-                    anchors.centerIn: parent
-                    width: idleArea.containsMouse ? 28 : 18
-                    height: 4
-                    radius: 2
-                    color: ShellState.controlCenterOpen
-                        ? Theme.telemetry
-                        : (idleArea.containsMouse ? Theme.textPrimary : Theme.textMuted)
-
-                    Behavior on width {
-                        NumberAnimation { duration: Theme.animFast; easing.type: Theme.easingSmooth }
-                    }
-                    Behavior on color {
-                        ColorAnimation { duration: Theme.animFast }
-                    }
-                }
-
-                MouseArea {
-                    id: idleArea
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: ShellState.toggleControlCenter()
-                }
+                acceptedButtons: Qt.LeftButton
+                cursorShape: Qt.PointingHandCursor
+                onClicked: ShellState.toggleControlCenter()
             }
 
-            // Docked islands row
             RowLayout {
-                id: dockedRow
+                id: pillRow
                 anchors.centerIn: parent
-                visible: hostWindow.hasDockedIslands
                 spacing: Theme.slotSpacing
 
+                // Permanent 5-dot paged Workspace Manager (always present, never an island)
+                WorkspaceDots {
+                    id: workspaceDots
+                }
+
+                // Minimal vertical hairline divider when 1+ islands are docked
+                Rectangle {
+                    visible: hostWindow.hasDockedIslands
+                    Layout.alignment: Qt.AlignVCenter
+                    Layout.preferredWidth: 1
+                    Layout.preferredHeight: 16
+                    color: Theme.borderHairline
+                }
+
+                // Active docked islands
                 Repeater {
                     model: ScriptModel {
                         values: ShellState.dockedIds

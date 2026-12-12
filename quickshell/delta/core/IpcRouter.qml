@@ -26,6 +26,14 @@ Scope {
             return ShellState.toggleWallpaperCarousel();
         }
 
+        function togglePowerOverlay(): bool {
+            return ShellState.togglePowerOverlay();
+        }
+
+        function toggleBrightnessOverlay(): bool {
+            return ShellState.toggleBrightnessOverlay();
+        }
+
         function testPolkitPreview(): bool {
             return PolkitService.togglePreview();
         }

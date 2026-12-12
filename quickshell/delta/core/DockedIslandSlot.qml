@@ -12,12 +12,14 @@ Item {
 
     readonly property var meta: IslandRegistry.get(islandId)
     readonly property color accentColor: IslandRegistry.accentColor(islandId)
-    readonly property bool isExpanded: ShellState.expandedId === islandId
+    readonly property int preferredMinimalW: IslandRegistry.minimalWidthFor(islandId)
+    readonly property bool supportsExpanded: IslandRegistry.supportsStage(islandId, "expanded")
+    readonly property bool isExpanded: supportsExpanded && ShellState.expandedId === islandId
     readonly property bool anotherExpanded: ShellState.expandedId !== "" && !isExpanded
     readonly property bool isHovered: ShellState.hoveredId === islandId
 
     readonly property string stage: {
-        if (isExpanded && IslandRegistry.supportsStage(islandId, "expanded")) {
+        if (isExpanded) {
             return "expanded";
         }
         if (isHovered && !anotherExpanded && IslandRegistry.supportsStage(islandId, "extended")) {
@@ -59,15 +61,16 @@ Item {
     }
 
     // Asynchronous lazy loader for the island QML component.
-    // LazyLoader inherits Reloadable (not Item), so the loaded visual Item is
-    // reparented into islandMount strictly inside onActiveChanged.
     LazyLoader {
         id: islandLoader
-        activeAsync: slot.meta !== null
+        activeAsync: slot.meta !== null && slot.meta.componentUrl.length > 0
         source: slot.meta ? slot.meta.componentUrl : ""
 
         onActiveChanged: {
             if (active && item) {
+                item.stage = slot.stage;
+                item.detached = false;
+                item.windowRef = slot.hostWindowRef;
                 item.parent = islandMount;
                 item.anchors.fill = islandMount;
             }
@@ -94,6 +97,17 @@ Item {
         target: islandLoader.active ? islandLoader.item : null
         property: "windowRef"
         value: slot.hostWindowRef
+    }
+
+    // Active strictly for islands that support Stage 3 (expanded), so 2-stage islands
+    // like Do Not Disturb receive left-click toggles unobstructed.
+    MouseArea {
+        id: slotClickArea
+        anchors.fill: parent
+        enabled: slot.supportsExpanded && slot.stage !== "expanded"
+        acceptedButtons: Qt.LeftButton
+        cursorShape: Qt.PointingHandCursor
+        onClicked: ShellState.setExpanded(slot.islandId)
     }
 
     ColumnLayout {
@@ -128,19 +142,20 @@ Item {
             Layout.bottomMargin: slot.stage === "expanded" ? 6 : 0
 
             implicitWidth: islandLoader.active
-                ? Math.max(Theme.minimalSize, islandLoader.item.implicitWidth)
-                : Theme.minimalSize
+                ? Math.max(slot.stage === "minimal" ? slot.preferredMinimalW : Theme.islandMinimalSize,
+                           islandLoader.item.implicitWidth)
+                : slot.preferredMinimalW
             implicitHeight: islandLoader.active
-                ? Math.max(Theme.minimalSize, islandLoader.item.implicitHeight)
-                : Theme.minimalSize
+                ? Math.max(Theme.islandMinimalSize, islandLoader.item.implicitHeight)
+                : Theme.islandMinimalSize
 
-            // Lightweight placeholder icon strictly while async compilation finishes
+            // Lightweight placeholder strictly while async compilation finishes
             Rectangle {
                 anchors.centerIn: parent
                 visible: !islandLoader.active
-                width: Theme.minimalSize
-                height: Theme.minimalSize
-                radius: Theme.minimalSize / 2
+                width: slot.preferredMinimalW
+                height: Theme.islandMinimalSize
+                radius: Theme.islandMinimalSize / 2
                 color: Theme.tileOffBg
 
                 IconGlyph {
@@ -149,20 +164,6 @@ Item {
                     color: Theme.tileOffIcon
                     size: Theme.fontMd
                 }
-            }
-        }
-    }
-
-    // Left-click overlay active only in minimal/extended stages so expanded
-    // interactive controls receive pointer events unobstructed.
-    MouseArea {
-        anchors.fill: parent
-        enabled: slot.stage !== "expanded"
-        acceptedButtons: Qt.LeftButton
-        cursorShape: Qt.PointingHandCursor
-        onClicked: {
-            if (IslandRegistry.supportsStage(slot.islandId, "expanded")) {
-                ShellState.setExpanded(slot.islandId);
             }
         }
     }

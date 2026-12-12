@@ -19,15 +19,128 @@ Singleton {
         "All"
     ]
 
+    // Registered islands (no island belongs to Home by default)
     readonly property var islands: [
         {
-            id: "sandbox",
-            name: "Sandbox",
+            id: "clock",
+            name: "Clock",
             category: "System",
-            home: true,
-            icon: "\uf0c3",
+            islandType: "standard",
+            hasExpanded: true,
+            icon: "\uf017",
+            accentToken: "neutral",
+            dockedMinimalWidth: 58,
+            componentUrl: Qt.resolvedUrl("../islands/clock/ClockIsland.qml").toString(),
+            supportedStages: ["minimal", "extended", "expanded"]
+        },
+        {
+            id: "calendar",
+            name: "Calendar",
+            category: "System",
+            islandType: "standard",
+            hasExpanded: true,
+            icon: "\uf073",
+            accentToken: "neutral",
+            componentUrl: Qt.resolvedUrl("../islands/calendar/CalendarIsland.qml").toString(),
+            supportedStages: ["minimal", "extended", "expanded"]
+        },
+        {
+            id: "notifications",
+            name: "Notifications",
+            category: "System",
+            islandType: "standard",
+            hasExpanded: true,
+            icon: "\uf0f3",
             accentToken: "telemetry",
-            componentUrl: Qt.resolvedUrl("../islands/sandbox/SandboxIsland.qml").toString(),
+            componentUrl: Qt.resolvedUrl("../islands/notifications/NotificationsIsland.qml").toString(),
+            supportedStages: ["minimal", "extended", "expanded"]
+        },
+        {
+            id: "dnd",
+            name: "Do Not Disturb",
+            category: "System",
+            islandType: "standard",
+            hasExpanded: false,
+            icon: "\uf186",
+            accentToken: "focus",
+            componentUrl: Qt.resolvedUrl("../islands/dnd/DndIsland.qml").toString(),
+            supportedStages: ["minimal", "extended"]
+        },
+        {
+            id: "battery",
+            name: "Battery",
+            category: "System",
+            islandType: "standard",
+            hasExpanded: true,
+            icon: "\uf240",
+            accentToken: "positive",
+            componentUrl: Qt.resolvedUrl("../islands/battery/BatteryIsland.qml").toString(),
+            supportedStages: ["minimal", "extended", "expanded"]
+        },
+        {
+            id: "audio",
+            name: "Audio",
+            category: "System",
+            islandType: "standard",
+            hasExpanded: true,
+            icon: "\uf028",
+            accentToken: "neutral",
+            componentUrl: Qt.resolvedUrl("../islands/audio/AudioIsland.qml").toString(),
+            supportedStages: ["minimal", "extended", "expanded"]
+        },
+        {
+            id: "brightness",
+            name: "Brightness",
+            category: "System",
+            islandType: "action",
+            hasExpanded: false,
+            icon: "\uf185",
+            accentToken: "systemAccent",
+            componentUrl: "",
+            supportedStages: ["minimal"]
+        },
+        {
+            id: "power",
+            name: "Power",
+            category: "System",
+            islandType: "action",
+            hasExpanded: false,
+            icon: "\uf011",
+            accentToken: "critical",
+            componentUrl: "",
+            supportedStages: ["minimal"]
+        },
+        {
+            id: "wifi",
+            name: "Wi-Fi",
+            category: "Connectivity",
+            islandType: "standard",
+            hasExpanded: true,
+            icon: "\uf1eb",
+            accentToken: "telemetry",
+            componentUrl: Qt.resolvedUrl("../islands/wifi/WifiIsland.qml").toString(),
+            supportedStages: ["minimal", "extended", "expanded"]
+        },
+        {
+            id: "bluetooth",
+            name: "Bluetooth",
+            category: "Connectivity",
+            islandType: "standard",
+            hasExpanded: true,
+            icon: "\uf294",
+            accentToken: "connectivity",
+            componentUrl: Qt.resolvedUrl("../islands/bluetooth/BluetoothIsland.qml").toString(),
+            supportedStages: ["minimal", "extended", "expanded"]
+        },
+        {
+            id: "ethernet",
+            name: "Ethernet",
+            category: "Connectivity",
+            islandType: "standard",
+            hasExpanded: true,
+            icon: "\udb80\ude00",
+            accentToken: "positive",
+            componentUrl: Qt.resolvedUrl("../islands/ethernet/EthernetIsland.qml").toString(),
             supportedStages: ["minimal", "extended", "expanded"]
         }
     ]
@@ -45,9 +158,33 @@ Singleton {
         return get(id) !== null;
     }
 
+    function isAction(id) {
+        const meta = get(id);
+        return meta !== null && meta.islandType === "action";
+    }
+
+    function isStandard(id) {
+        const meta = get(id);
+        return meta !== null && meta.islandType !== "action";
+    }
+
     function supportsStage(id, stage) {
         const meta = get(id);
-        return meta !== null && meta.supportedStages.indexOf(stage) !== -1;
+        if (!meta) {
+            return false;
+        }
+        if (stage === "expanded" && meta.hasExpanded === false) {
+            return false;
+        }
+        return meta.supportedStages.indexOf(stage) !== -1;
+    }
+
+    function minimalWidthFor(id) {
+        const meta = get(id);
+        if (meta && typeof meta.dockedMinimalWidth === "number" && meta.dockedMinimalWidth > 0) {
+            return meta.dockedMinimalWidth;
+        }
+        return Theme.islandMinimalSize;
     }
 
     function accentColor(id) {
@@ -56,12 +193,6 @@ Singleton {
     }
 
     function defaultHomeIds() {
-        const defaults = [];
-        for (let i = 0; i < islands.length; ++i) {
-            if (islands[i].home === true) {
-                defaults.push(islands[i].id);
-            }
-        }
-        return defaults;
+        return [];
     }
 }

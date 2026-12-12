@@ -8,21 +8,17 @@ import "../core"
 Singleton {
     id: service
 
-    // Native Quickshell v0.3+ Polkit Agent bindings
     readonly property bool isRegistered: polkitAgent.isRegistered
     readonly property bool agentActive: polkitAgent.isActive
     readonly property var flow: polkitAgent.flow
 
-    // Safe local UI preview state (triggers full red glass + 2-layer blur without root)
     property bool previewMode: false
     property string previewError: ""
     property string previewPassword: ""
 
-    // Single immediate visibility flag (no delayed close timers)
     readonly property bool isActive: agentActive || previewMode
     readonly property bool overlayActive: isActive
 
-    // Verification & feedback state
     property bool authenticating: false
     property string errorMessage: ""
     property string infoMessage: ""
@@ -103,6 +99,8 @@ Singleton {
         ShellState.controlCenterOpen = false;
         ShellState.closeLauncher();
         ShellState.closeWallpaperCarousel();
+        ShellState.closePowerOverlay();
+        ShellState.closeBrightnessOverlay();
         ShellState.collapseAll();
     }
 
@@ -132,7 +130,6 @@ Singleton {
         return true;
     }
 
-    // Guaranteed escape hatch: clears preview mode AND cancels any live D-Bus AuthFlow
     function cancel() {
         previewVerifyTimer.stop();
         previewMode = false;
@@ -210,7 +207,6 @@ Singleton {
         }
     }
 
-    // Native Quickshell PolkitAgent D-Bus listener
     PolkitAgent {
         id: polkitAgent
 
@@ -221,7 +217,6 @@ Singleton {
         }
 
         onAuthenticationRequestStarted: {
-            // Real Polkit request immediately takes priority over preview mode and overlays
             service.previewMode = false;
             service.previewError = "";
             service.authenticating = false;
@@ -232,7 +227,6 @@ Singleton {
         }
     }
 
-    // Bind directly to the active AuthFlow lifecycle
     Connections {
         target: polkitAgent.flow
 
@@ -286,7 +280,6 @@ Singleton {
         }
     }
 
-    // Startup registration diagnostic (gives D-Bus registration 1.2s to settle)
     Timer {
         id: registerCheckTimer
         interval: 1200
@@ -303,7 +296,6 @@ Singleton {
         }
     }
 
-    // Simulated PAM verification delay for previewMode testing
     Timer {
         id: previewVerifyTimer
         interval: 420
@@ -316,7 +308,7 @@ Singleton {
             if (service.previewPassword === "delta") {
                 service.stopPreview();
             } else {
-                const msg = "Authentication failed. Incorrect password (preview hint: type 'delta' or press Esc).";
+                const msg = "Authentication failed. Incorrect password.";
                 service.previewError = msg;
                 service.infoMessage = "";
                 service.errorMessage = msg;

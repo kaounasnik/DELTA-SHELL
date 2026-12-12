@@ -14,12 +14,11 @@ PanelWindow {
     property real swipeUpOffset: 0
     property real slideProgress: 0.0
 
-    // Geometry constants for flush Android shade & dynamic content height
     readonly property int shadeWidth: 540
-    readonly property int topClearance: 60 // Clears the Overlay Dynamic Island cleanly
+    readonly property int topClearance: 60
     readonly property int columns: 5
     readonly property int cellHeight: 92
-    readonly property int maxGridHeight: 368 // 4 rows max before scrolling (~14" laptop safe)
+    readonly property int maxGridHeight: 368
     readonly property int emptyStateHeight: 56
 
     readonly property int activeCount: ShellState.dockedIds.length + ShellState.detachedIds.length
@@ -59,47 +58,38 @@ PanelWindow {
         ? emptyStateHeight
         : Math.min(rowCount * cellHeight, maxGridHeight)
 
-    // Smooth height morph when switching tabs or filtering via search
     property real animatedGridHeight: targetGridHeight
     Behavior on animatedGridHeight {
         NumberAnimation {
-            duration: 220
+            duration: Theme.scaledDuration(220)
             easing.type: Easing.OutCubic
         }
     }
 
-    // Total chrome height excluding the dynamic grid area:
-    // topClearance(60) + header(28) + sp(10) + tabs(26) + sp(10) + divider(1) + sp(10) + sp(6) + grab(22) + bottomPad(6) = 179
     readonly property int chromeOverhead: topClearance + 28 + 10 + 26 + 10 + 1 + 10 + 6 + 22 + 6
     readonly property real shadeHeight: chromeOverhead + animatedGridHeight
 
-    // Strictly false once close-slide completes so we never hit the empty Region {} trap
     visible: ShellState.controlCenterOpen || slideAnim.running || slideProgress > 0.001
     color: "transparent"
 
-    // Flush against top screen bezel (zero top margin)
     anchors.top: true
     margins.top: 0
 
-    // Fixed transparent canvas able to host the max dynamic shade height cleanly
     implicitWidth: shadeWidth
     implicitHeight: chromeOverhead + maxGridHeight + 8
 
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.namespace: "delta-control-center"
-    // Sits on Top layer underneath the Overlay Dynamic Island (IslandHost)
     WlrLayershell.layer: WlrLayer.Top
     WlrLayershell.keyboardFocus: ShellState.controlCenterOpen
         ? WlrKeyboardFocus.OnDemand
         : WlrKeyboardFocus.None
 
-    // Dynamic Wayland input mask tracks the live visible clipped portion of the sliding shade
     mask: Region {
         id: shadeMask
         item: shadeClip
     }
 
-    // Grab outside clicks & Escape strictly while open
     HyprlandFocusGrab {
         id: ccGrab
         windows: [ccWindow]
@@ -111,7 +101,6 @@ PanelWindow {
         }
     }
 
-    // True physical top-down slide animation (260ms OutCubic open, 200ms InCubic close)
     NumberAnimation {
         id: slideAnim
         target: ccWindow
@@ -139,7 +128,7 @@ PanelWindow {
                 searchInput.focus = false;
 
                 slideAnim.to = 1.0;
-                slideAnim.duration = 260;
+                slideAnim.duration = Theme.scaledDuration(260);
                 slideAnim.easing.type = Easing.OutCubic;
                 slideAnim.start();
 
@@ -147,7 +136,6 @@ PanelWindow {
             } else {
                 searchInput.focus = false;
 
-                // Fold any active swipe-up drag seamlessly into slideProgress (no snap jump)
                 const h = Math.max(1, ccWindow.shadeHeight);
                 if (ccWindow.swipeUpOffset < 0) {
                     ccWindow.slideProgress = Math.max(
@@ -158,15 +146,13 @@ PanelWindow {
                 }
 
                 slideAnim.to = 0.0;
-                slideAnim.duration = Math.max(80, Math.round(200 * ccWindow.slideProgress));
+                slideAnim.duration = Math.max(80, Math.round(Theme.scaledDuration(200) * ccWindow.slideProgress));
                 slideAnim.easing.type = Easing.InCubic;
                 slideAnim.start();
             }
         }
     }
 
-    // Top-anchored clipping viewport: conceals the retracted shade above y = 0
-    // and defines the exact Region input mask for click-outside dismissal.
     Item {
         id: shadeClip
 
@@ -181,7 +167,6 @@ PanelWindow {
         onWidthChanged: shadeMask.changed()
         onHeightChanged: shadeMask.changed()
 
-        // Sliding shade body
         Item {
             id: shadeContainer
 
@@ -190,13 +175,11 @@ PanelWindow {
             height: Math.ceil(ccWindow.shadeHeight)
             y: Math.round(-(1.0 - ccWindow.slideProgress) * height + ccWindow.swipeUpOffset)
 
-            // Light opacity ramp prevents single-pixel top-edge flash at frame 0/end
             opacity: Math.min(1.0, ccWindow.slideProgress * 3.5)
 
             onYChanged: shadeMask.changed()
             onHeightChanged: shadeMask.changed()
 
-            // Flat top edges (0px) + smooth 28px rounded bottom corners via upward offset clip
             Item {
                 id: roundedBottomClip
                 anchors.fill: parent
@@ -216,7 +199,6 @@ PanelWindow {
                 }
             }
 
-            // Global keyboard handling: Escape closes; typing focuses search immediately
             FocusScope {
                 id: keyScope
                 anchors.fill: parent
@@ -251,7 +233,6 @@ PanelWindow {
                     anchors.bottomMargin: 6
                     spacing: 10
 
-                    // Top header: status badge + minimal instant-filter search input
                     RowLayout {
                         Layout.fillWidth: true
                         implicitHeight: 28
@@ -384,7 +365,6 @@ PanelWindow {
                         }
                     }
 
-                    // Horizontally scrollable category pill tabs (Home first, All last)
                     Flickable {
                         id: categoryStrip
                         Layout.fillWidth: true
@@ -445,14 +425,12 @@ PanelWindow {
                         }
                     }
 
-                    // Subtle hairline divider
                     Rectangle {
                         Layout.fillWidth: true
                         implicitHeight: 1
                         color: Theme.borderHairline
                     }
 
-                    // Dynamic content-driven island grid (zero wasted vertical space)
                     Item {
                         id: gridHost
                         Layout.fillWidth: true
@@ -481,13 +459,14 @@ PanelWindow {
                                     islandMeta: modelData
                                     docked: ShellState.dockedIds.indexOf(modelData.id) !== -1
                                     detached: ShellState.detachedIds.indexOf(modelData.id) !== -1
+                                    actionActive: (modelData.id === "power" && ShellState.powerOverlayOpen)
+                                        || (modelData.id === "brightness" && ShellState.brightnessOverlayOpen)
                                     isHome: ShellState.homeIds.indexOf(modelData.id) !== -1
                                     inHomeTab: ccWindow.selectedCategory === "Home"
                                 }
                             }
                         }
 
-                        // Minimalist pure-QML scroll thumb strictly when grid exceeds maxGridHeight
                         Rectangle {
                             visible: ccWindow.gridOverflows && tileGrid.contentHeight > tileGrid.height + 1
                             anchors.right: parent.right
@@ -498,7 +477,6 @@ PanelWindow {
                             color: Qt.rgba(1, 1, 1, 0.26)
                         }
 
-                        // Compact single-line empty state (56px height)
                         Text {
                             anchors.centerIn: parent
                             visible: ccWindow.filteredCount === 0
@@ -518,7 +496,6 @@ PanelWindow {
                         }
                     }
 
-                    // Bottom Android grab pill: swipe upward (> 32px) or tap to close
                     Item {
                         id: bottomGrabArea
                         Layout.fillWidth: true

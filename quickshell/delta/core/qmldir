@@ -3,8 +3,11 @@ singleton Theme 1.0 Theme.qml
 singleton IslandRegistry 1.0 IslandRegistry.qml
 singleton ShellState 1.0 ShellState.qml
 WallpaperLayer 1.0 WallpaperLayer.qml
+WorkspaceDots 1.0 WorkspaceDots.qml
 IslandHost 1.0 IslandHost.qml
 DockedIslandSlot 1.0 DockedIslandSlot.qml
 DetachedHost 1.0 DetachedHost.qml
 PolkitOverlay 1.0 PolkitOverlay.qml
+PowerOverlay 1.0 PowerOverlay.qml
+BrightnessOverlay 1.0 BrightnessOverlay.qml
 IpcRouter 1.0 IpcRouter.qml

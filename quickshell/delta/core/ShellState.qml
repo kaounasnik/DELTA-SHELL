@@ -8,15 +8,17 @@ import "."
 Singleton {
     id: state
 
-    // Docked island IDs displayed inside the top-center Dynamic Island
+    // Docked standard island IDs displayed inside the top-center Dynamic Island
     property var dockedIds: []
 
-    // Persisted island IDs pinned to the Control Center "Home" tab
+    // Persisted island IDs pinned to the Control Center "Home" tab (starts empty by default)
     property var homeIds: []
-    property bool homeIdsInitialized: false
 
     // Persisted desktop wallpaper path rendered natively by WallpaperLayer
     property string currentWallpaper: ""
+
+    // Persisted Do Not Disturb state
+    property bool dndEnabled: false
 
     // Discovered wallpaper catalog: [{ fileName, filePath, fileUrl }]
     property var wallpaperList: []
@@ -33,10 +35,15 @@ Singleton {
     property string hoveredId: ""
     property string expandedId: ""
 
-    // Top-level focus-grab overlays (strictly mutually exclusive)
+    // True strictly while an expanded docked island has an active text input (e.g. Wi-Fi PSK)
+    property bool islandNeedsKeyboard: false
+
+    // Top-level focus-grab / exclusive overlays (strictly mutually exclusive)
     property bool controlCenterOpen: false
     property bool launcherOpen: false
     property bool wallpaperCarouselOpen: false
+    property bool powerOverlayOpen: false
+    property bool brightnessOverlayOpen: false
     property string launcherInitialQuery: ""
 
     // Emitted when a caller injects a query (e.g. ">") while launcher is already open
@@ -73,41 +80,65 @@ Singleton {
         "fi"
     ].join("\n")
 
-    // Hard mutual-exclusion guards so two HyprlandFocusGrab layers never deadlock
+    // Hard mutual-exclusion guards so two focus-grab / exclusive layers never deadlock
     onControlCenterOpenChanged: {
         if (controlCenterOpen) {
             if (launcherOpen) {
                 launcherOpen = false;
                 launcherInitialQuery = "";
             }
-            if (wallpaperCarouselOpen) {
-                wallpaperCarouselOpen = false;
-            }
+            if (wallpaperCarouselOpen) wallpaperCarouselOpen = false;
+            if (powerOverlayOpen) powerOverlayOpen = false;
+            if (brightnessOverlayOpen) brightnessOverlayOpen = false;
             collapseAll();
         }
     }
 
     onLauncherOpenChanged: {
         if (launcherOpen) {
-            if (controlCenterOpen) {
-                controlCenterOpen = false;
-            }
-            if (wallpaperCarouselOpen) {
-                wallpaperCarouselOpen = false;
-            }
+            if (controlCenterOpen) controlCenterOpen = false;
+            if (wallpaperCarouselOpen) wallpaperCarouselOpen = false;
+            if (powerOverlayOpen) powerOverlayOpen = false;
+            if (brightnessOverlayOpen) brightnessOverlayOpen = false;
             collapseAll();
         }
     }
 
     onWallpaperCarouselOpenChanged: {
         if (wallpaperCarouselOpen) {
-            if (controlCenterOpen) {
-                controlCenterOpen = false;
-            }
+            if (controlCenterOpen) controlCenterOpen = false;
             if (launcherOpen) {
                 launcherOpen = false;
                 launcherInitialQuery = "";
             }
+            if (powerOverlayOpen) powerOverlayOpen = false;
+            if (brightnessOverlayOpen) brightnessOverlayOpen = false;
+            collapseAll();
+        }
+    }
+
+    onPowerOverlayOpenChanged: {
+        if (powerOverlayOpen) {
+            if (controlCenterOpen) controlCenterOpen = false;
+            if (launcherOpen) {
+                launcherOpen = false;
+                launcherInitialQuery = "";
+            }
+            if (wallpaperCarouselOpen) wallpaperCarouselOpen = false;
+            if (brightnessOverlayOpen) brightnessOverlayOpen = false;
+            collapseAll();
+        }
+    }
+
+    onBrightnessOverlayOpenChanged: {
+        if (brightnessOverlayOpen) {
+            if (controlCenterOpen) controlCenterOpen = false;
+            if (launcherOpen) {
+                launcherOpen = false;
+                launcherInitialQuery = "";
+            }
+            if (wallpaperCarouselOpen) wallpaperCarouselOpen = false;
+            if (powerOverlayOpen) powerOverlayOpen = false;
             collapseAll();
         }
     }
@@ -212,6 +243,20 @@ Singleton {
         setWallpaper(path);
     }
 
+    function setDndEnabled(val) {
+        const next = !!val;
+        if (dndEnabled === next) {
+            return;
+        }
+        dndEnabled = next;
+        persistState();
+    }
+
+    function toggleDnd() {
+        setDndEnabled(!dndEnabled);
+        return dndEnabled;
+    }
+
     function isDocked(id) {
         return dockedIds.indexOf(id) !== -1;
     }
@@ -246,7 +291,6 @@ Singleton {
         }
 
         homeIds = next;
-        homeIdsInitialized = true;
         persistState();
         return added;
     }
@@ -266,10 +310,25 @@ Singleton {
         return "extended";
     }
 
+    function triggerActionIsland(id) {
+        if (id === "power") {
+            return openPowerOverlay();
+        }
+        if (id === "brightness") {
+            return openBrightnessOverlay();
+        }
+        console.warn("[Delta] Unhandled action island:", id);
+        return false;
+    }
+
     function activateIsland(id) {
         if (!IslandRegistry.exists(id)) {
             console.warn("[Delta] Unknown island id:", id);
             return false;
+        }
+
+        if (IslandRegistry.isAction(id)) {
+            return triggerActionIsland(id);
         }
 
         if (isDetached(id)) {
@@ -293,6 +352,7 @@ Singleton {
         }
         if (expandedId === id) {
             expandedId = "";
+            islandNeedsKeyboard = false;
         }
 
         const dockedIdx = dockedIds.indexOf(id);
@@ -320,8 +380,8 @@ Singleton {
     }
 
     function detachIsland(id, mode) {
-        if (!IslandRegistry.exists(id)) {
-            console.warn("[Delta] Cannot detach unknown island:", id);
+        if (!IslandRegistry.exists(id) || !IslandRegistry.isStandard(id)) {
+            console.warn("[Delta] Cannot detach non-standard or unknown island:", id);
             return false;
         }
 
@@ -332,6 +392,7 @@ Singleton {
         }
         if (expandedId === id) {
             expandedId = "";
+            islandNeedsKeyboard = false;
         }
 
         const dockedIdx = dockedIds.indexOf(id);
@@ -377,7 +438,7 @@ Singleton {
     }
 
     function redockIsland(id) {
-        if (!IslandRegistry.exists(id)) {
+        if (!IslandRegistry.exists(id) || !IslandRegistry.isStandard(id)) {
             return false;
         }
 
@@ -410,23 +471,29 @@ Singleton {
     function setExpanded(id) {
         if (id === "") {
             expandedId = "";
+            islandNeedsKeyboard = false;
             return;
         }
-        if (!isDocked(id)) {
+        if (!isDocked(id) || !IslandRegistry.supportsStage(id, "expanded")) {
             return;
         }
         expandedId = (expandedId === id) ? "" : id;
-        if (expandedId !== "") {
+        if (expandedId === "") {
+            islandNeedsKeyboard = false;
+        } else {
             hoveredId = id;
             controlCenterOpen = false;
             launcherOpen = false;
             wallpaperCarouselOpen = false;
+            powerOverlayOpen = false;
+            brightnessOverlayOpen = false;
         }
     }
 
     function collapseAll() {
         expandedId = "";
         hoveredId = "";
+        islandNeedsKeyboard = false;
     }
 
     function toggleControlCenter() {
@@ -436,6 +503,8 @@ Singleton {
             launcherOpen = false;
             launcherInitialQuery = "";
             wallpaperCarouselOpen = false;
+            powerOverlayOpen = false;
+            brightnessOverlayOpen = false;
             collapseAll();
             controlCenterOpen = true;
         }
@@ -446,6 +515,8 @@ Singleton {
         const q = (typeof initialQuery === "string") ? initialQuery : "";
         controlCenterOpen = false;
         wallpaperCarouselOpen = false;
+        powerOverlayOpen = false;
+        brightnessOverlayOpen = false;
         collapseAll();
         launcherInitialQuery = q;
 
@@ -478,6 +549,8 @@ Singleton {
         controlCenterOpen = false;
         launcherOpen = false;
         launcherInitialQuery = "";
+        powerOverlayOpen = false;
+        brightnessOverlayOpen = false;
         collapseAll();
         refreshWallpapers();
         wallpaperCarouselOpen = true;
@@ -496,14 +569,60 @@ Singleton {
         return openWallpaperCarousel();
     }
 
+    function openPowerOverlay() {
+        controlCenterOpen = false;
+        launcherOpen = false;
+        launcherInitialQuery = "";
+        wallpaperCarouselOpen = false;
+        brightnessOverlayOpen = false;
+        collapseAll();
+        powerOverlayOpen = true;
+        return true;
+    }
+
+    function closePowerOverlay() {
+        powerOverlayOpen = false;
+    }
+
+    function togglePowerOverlay() {
+        if (powerOverlayOpen) {
+            closePowerOverlay();
+            return false;
+        }
+        return openPowerOverlay();
+    }
+
+    function openBrightnessOverlay() {
+        controlCenterOpen = false;
+        launcherOpen = false;
+        launcherInitialQuery = "";
+        wallpaperCarouselOpen = false;
+        powerOverlayOpen = false;
+        collapseAll();
+        brightnessOverlayOpen = true;
+        return true;
+    }
+
+    function closeBrightnessOverlay() {
+        brightnessOverlayOpen = false;
+    }
+
+    function toggleBrightnessOverlay() {
+        if (brightnessOverlayOpen) {
+            closeBrightnessOverlay();
+            return false;
+        }
+        return openBrightnessOverlay();
+    }
+
     function persistState() {
         if (!hydrated) {
             return;
         }
         stateAdapter.dockedIds = dockedIds.slice();
         stateAdapter.homeIds = homeIds.slice();
-        stateAdapter.homeIdsInitialized = homeIdsInitialized;
         stateAdapter.currentWallpaper = currentWallpaper;
+        stateAdapter.dndEnabled = dndEnabled;
         stateFile.writeAdapter();
     }
 
@@ -534,40 +653,35 @@ Singleton {
             const savedDocked = stateAdapter.dockedIds || [];
             for (let i = 0; i < savedDocked.length; ++i) {
                 const id = savedDocked[i];
-                if (IslandRegistry.exists(id) && validDocked.indexOf(id) === -1) {
+                if (IslandRegistry.isStandard(id) && validDocked.indexOf(id) === -1) {
                     validDocked.push(id);
                 }
             }
             state.dockedIds = validDocked;
             state.currentWallpaper = stateAdapter.currentWallpaper || "";
+            state.dndEnabled = stateAdapter.dndEnabled === true;
 
-            let needsPersist = false;
-            if (stateAdapter.homeIdsInitialized) {
-                const validHome = [];
-                const savedHome = stateAdapter.homeIds || [];
-                for (let j = 0; j < savedHome.length; ++j) {
-                    const hid = savedHome[j];
-                    if (IslandRegistry.exists(hid) && validHome.indexOf(hid) === -1) {
-                        validHome.push(hid);
-                    }
+            const validHome = [];
+            const savedHome = stateAdapter.homeIds || [];
+            for (let j = 0; j < savedHome.length; ++j) {
+                const hid = savedHome[j];
+                if (IslandRegistry.exists(hid) && validHome.indexOf(hid) === -1) {
+                    validHome.push(hid);
                 }
-                state.homeIds = validHome;
-                state.homeIdsInitialized = true;
-            } else {
-                state.homeIds = IslandRegistry.defaultHomeIds();
-                state.homeIdsInitialized = true;
-                needsPersist = true;
             }
+            state.homeIds = validHome;
 
             state.hydrated = true;
-            if (needsPersist) {
+
+            if (validDocked.length !== savedDocked.length || validHome.length !== savedHome.length) {
                 state.persistState();
             }
         }
 
         onLoadFailed: error => {
-            state.homeIds = IslandRegistry.defaultHomeIds();
-            state.homeIdsInitialized = true;
+            state.dockedIds = [];
+            state.homeIds = [];
+            state.dndEnabled = false;
             state.hydrated = true;
 
             if (error === FileViewError.FileNotFound) {
@@ -581,8 +695,8 @@ Singleton {
             id: stateAdapter
             property list<string> dockedIds: []
             property list<string> homeIds: []
-            property bool homeIdsInitialized: false
             property string currentWallpaper: ""
+            property bool dndEnabled: false
         }
     }
 }

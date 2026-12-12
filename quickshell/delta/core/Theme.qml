@@ -19,6 +19,15 @@ Singleton {
     readonly property color shadeBg: Qt.rgba(0.05, 0.05, 0.07, Settings.shadeOpacity)
     readonly property color shadeBorder: Qt.rgba(1, 1, 1, 0.14)
 
+    // Global User-Configurable System Accent (live-bound to Settings)
+    readonly property color systemAccent: (Settings.systemAccent && Settings.systemAccent.trim().length > 0)
+        ? Settings.systemAccent.trim()
+        : "#F5F5F7"
+
+    // Dedicated Symbol-Only Icon Accent Tokens
+    readonly property color brightnessSunIcon: "#FFB36B"
+    readonly property color kbdBacklightIcon: "#82CFFF"
+
     // Layer 2: 8 OKLCH-Balanced Semantic Dark-Mode Accents (live-overridable via Settings)
     function resolveAccent(tokenName, defaultHex) {
         const overrides = Settings.accentOverrides;
@@ -48,7 +57,8 @@ Singleton {
         connectivity: connectivity,
         telemetry: telemetry,
         focus: focus,
-        security: security
+        security: security,
+        systemAccent: systemAccent
     })
 
     // Layer 3 Helper: Translucent Accent Tint
@@ -78,13 +88,20 @@ Singleton {
         lg: fontLg
     })
 
+    // Standardized Island Stage Dimensions (shared by all standard islands unless exempted)
+    readonly property int islandMinimalSize: 32
+    readonly property int islandExtendedWidth: 260
+    readonly property int islandExtendedHeight: 110
+    readonly property int islandExpandedWidth: 320
+    readonly property int islandExpandedHeight: 192
+
     // Geometry & Motion (live-bound to Settings)
     function scaledDuration(baseMs) {
         return Math.max(0, Math.round(baseMs * Settings.animSpeed));
     }
 
-    readonly property int minimalSize: 32
-    readonly property int pillPadding: 6
+    readonly property int minimalSize: islandMinimalSize
+    readonly property int pillPadding: 5
     readonly property int slotSpacing: 6
     readonly property int radiusFull: 999
     readonly property int pillRadius: Settings.pillRadius

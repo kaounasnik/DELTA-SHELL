@@ -17,6 +17,7 @@ Singleton {
 
     // Reactive live-editable schema properties (with safe built-in defaults)
     property string fontFamily: "JetBrainsMono Nerd Font"
+    property string systemAccent: "#F5F5F7"
     property real shadeOpacity: 0.72
     property int pillRadius: 26
     property int windowRadius: 12
@@ -66,7 +67,12 @@ Singleton {
         const ff = (typeof settingsAdapter.fontFamily === "string" && settingsAdapter.fontFamily.trim().length > 0)
             ? settingsAdapter.fontFamily.trim()
             : "JetBrainsMono Nerd Font";
+        const sa = (typeof settingsAdapter.systemAccent === "string" && settingsAdapter.systemAccent.trim().length > 0)
+            ? settingsAdapter.systemAccent.trim()
+            : "#F5F5F7";
+
         settings.fontFamily = ff;
+        settings.systemAccent = sa;
         settings.shadeOpacity = clampNumber(settingsAdapter.shadeOpacity, 0.15, 1.0, 0.72);
         settings.pillRadius = Math.round(clampNumber(settingsAdapter.pillRadius, 8, 40, 26));
         settings.windowRadius = Math.round(clampNumber(settingsAdapter.windowRadius, 0, 32, 12));
@@ -112,6 +118,7 @@ Singleton {
 
     function save() {
         settingsAdapter.fontFamily = settings.fontFamily;
+        settingsAdapter.systemAccent = settings.systemAccent;
         settingsAdapter.shadeOpacity = settings.shadeOpacity;
         settingsAdapter.pillRadius = settings.pillRadius;
         settingsAdapter.windowRadius = settings.windowRadius;
@@ -173,13 +180,13 @@ Singleton {
             if (error !== FileViewError.FileNotFound) {
                 console.warn("[Delta:Settings] settings.json load error:", FileViewError.toString(error));
             }
-            // Fall back silently to built-in defaults; file is auto-created on first write.
             settings.hydrated = true;
         }
 
         JsonAdapter {
             id: settingsAdapter
             property string fontFamily: "JetBrainsMono Nerd Font"
+            property string systemAccent: "#F5F5F7"
             property real shadeOpacity: 0.72
             property int pillRadius: 26
             property int windowRadius: 12
