@@ -13,7 +13,7 @@ Item {
     signal closeRequested()
 
     readonly property string normalizedQuery: subQuery.trim().toLowerCase()
-    readonly property int rowHeight: 48
+    readonly property int rowHeight: 50
     readonly property int maxVisibleRows: 6
 
     // Extensible data-driven Hot Settings catalog
@@ -99,7 +99,7 @@ Item {
         : 48
 
     implicitWidth: 536
-    implicitHeight: (filteredActions.length > 0 ? 34 : 16) + listHeight
+    implicitHeight: 16 + listHeight
 
     onNormalizedQueryChanged: {
         actionIndex = 0;
@@ -140,17 +140,6 @@ Item {
         anchors.bottomMargin: 8
         spacing: 6
 
-        Text {
-            visible: hotSettings.filteredActions.length > 0
-            Layout.leftMargin: 6
-            text: "HOT SETTINGS"
-            color: Theme.textMuted
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fontXs
-            font.weight: Font.Bold
-            textFormat: Text.PlainText
-        }
-
         ListView {
             id: actionListView
             visible: hotSettings.filteredActions.length > 0
@@ -178,12 +167,9 @@ Item {
                     anchors.bottomMargin: 2
                     radius: 14
                     color: actRow.selected
-                        ? Theme.accentSurface(actRow.accent, 0.20)
+                        ? Qt.rgba(1, 1, 1, 0.12)
                         : (actArea.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : "transparent")
-                    border.width: 1
-                    border.color: actRow.selected
-                        ? Theme.accentSurface(actRow.accent, 0.48)
-                        : "transparent"
+                    border.width: 0
 
                     Behavior on color {
                         ColorAnimation { duration: Theme.animFast }
@@ -193,22 +179,23 @@ Item {
                         anchors.fill: parent
                         anchors.leftMargin: 10
                         anchors.rightMargin: 12
-                        spacing: 10
+                        spacing: 12
 
                         Rectangle {
-                            width: 30
-                            height: 30
-                            radius: 15
-                            color: Theme.bgPill
-                            border.width: 1
-                            border.color: actRow.selected
-                                ? Theme.accentSurface(actRow.accent, 0.65)
-                                : Theme.borderHairline
+                            width: 32
+                            height: 32
+                            radius: width / 2
+                            color: actRow.selected ? actRow.accent : Qt.rgba(1, 1, 1, 0.10)
+                            border.width: 0
+
+                            Behavior on color {
+                                ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
+                            }
 
                             IconGlyph {
                                 anchors.centerIn: parent
                                 glyph: actRow.modelData.icon
-                                color: actRow.accent
+                                color: actRow.selected ? "#FFFFFF" : Qt.rgba(0.96, 0.96, 0.97, 0.88)
                                 size: Theme.fontSm
                             }
                         }
@@ -220,7 +207,7 @@ Item {
                             Text {
                                 Layout.fillWidth: true
                                 text: actRow.modelData.title
-                                color: Theme.textPrimary
+                                color: "#FFFFFF"
                                 font.family: Theme.fontFamily
                                 font.pixelSize: Theme.fontSm
                                 font.weight: actRow.selected ? Font.DemiBold : Font.Medium
@@ -231,7 +218,7 @@ Item {
                             Text {
                                 Layout.fillWidth: true
                                 text: actRow.modelData.subtitle
-                                color: Theme.textMuted
+                                color: Qt.rgba(1, 1, 1, 0.52)
                                 font.family: Theme.fontFamily
                                 font.pixelSize: Theme.fontXs
                                 elide: Text.ElideRight
@@ -242,7 +229,7 @@ Item {
                         IconGlyph {
                             visible: actRow.selected
                             glyph: "\uf061"
-                            color: actRow.accent
+                            color: Qt.rgba(1, 1, 1, 0.55)
                             size: Theme.fontXs
                         }
                     }

@@ -5,3 +5,6 @@ RingProgress 1.0 RingProgress.qml
 DeltaSlider 1.0 DeltaSlider.qml
 SunBrightnessIcon 1.0 SunBrightnessIcon.qml
 KeyboardBacklightIcon 1.0 KeyboardBacklightIcon.qml
+PowerActionIcon 1.0 PowerActionIcon.qml
+AppleCapsuleSlider 1.0 AppleCapsuleSlider.qml
+BrightnessControls 1.0 BrightnessControls.qml

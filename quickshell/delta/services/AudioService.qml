@@ -3,12 +3,105 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Services.Pipewire
+import "../core"
 
 Singleton {
     id: audio
 
     readonly property var defaultSink: Pipewire.defaultAudioSink
     readonly property var defaultSource: Pipewire.defaultAudioSource
+
+    // Ignore PipeWire startup initialization noise for the first 1500ms
+    property bool startupGuardActive: true
+    property double _lastInternalAudioWriteMs: 0
+    property int _lastSinkId: -1
+    property real _lastOutVol: -1
+    property bool _lastOutMuted: false
+    property int _lastSourceId: -1
+    property real _lastInVol: -1
+    property bool _lastInMuted: false
+
+    Timer {
+        id: startupGuardTimer
+        interval: 1500
+        repeat: false
+        running: true
+        onTriggered: audio.startupGuardActive = false
+    }
+
+    function syncOutputHotState(triggerIfChanged) {
+        if (!hasOutput) {
+            _lastSinkId = -1;
+            return;
+        }
+        const sid = (defaultSink && defaultSink.id !== undefined && defaultSink.id !== null)
+            ? Number(defaultSink.id)
+            : 0;
+        const vol = rawOutputVolume;
+        const muted = outputMuted;
+
+        if (_lastSinkId !== sid) {
+            _lastSinkId = sid;
+            _lastOutVol = vol;
+            _lastOutMuted = muted;
+            return;
+        }
+
+        const volChanged = Math.abs(vol - _lastOutVol) >= 0.002;
+        const muteChanged = muted !== _lastOutMuted;
+        if (!volChanged && !muteChanged) {
+            return;
+        }
+
+        _lastOutVol = vol;
+        _lastOutMuted = muted;
+
+        if (triggerIfChanged && !startupGuardActive && (Date.now() - _lastInternalAudioWriteMs) >= 250) {
+            ShellState.triggerHotIsland("audio", 2200);
+        }
+    }
+
+    function syncInputHotState(triggerIfChanged) {
+        if (!hasInput) {
+            _lastSourceId = -1;
+            return;
+        }
+        const sid = (defaultSource && defaultSource.id !== undefined && defaultSource.id !== null)
+            ? Number(defaultSource.id)
+            : 0;
+        const vol = rawInputVolume;
+        const muted = inputMuted;
+
+        if (_lastSourceId !== sid) {
+            _lastSourceId = sid;
+            _lastInVol = vol;
+            _lastInMuted = muted;
+            return;
+        }
+
+        const volChanged = Math.abs(vol - _lastInVol) >= 0.002;
+        const muteChanged = muted !== _lastInMuted;
+        if (!volChanged && !muteChanged) {
+            return;
+        }
+
+        _lastInVol = vol;
+        _lastInMuted = muted;
+
+        if (triggerIfChanged && !startupGuardActive && (Date.now() - _lastInternalAudioWriteMs) >= 250) {
+            ShellState.triggerHotIsland("audio", 2200);
+        }
+    }
+
+    onHasOutputChanged: syncOutputHotState(false)
+    onDefaultSinkChanged: syncOutputHotState(false)
+    onRawOutputVolumeChanged: syncOutputHotState(true)
+    onOutputMutedChanged: syncOutputHotState(true)
+
+    onHasInputChanged: syncInputHotState(false)
+    onDefaultSourceChanged: syncInputHotState(false)
+    onRawInputVolumeChanged: syncInputHotState(true)
+    onInputMutedChanged: syncInputHotState(true)
 
     // Deduplicated list of default nodes + all non-stream audio sinks/sources for PwObjectTracker
     readonly property var trackedNodes: {
@@ -183,6 +276,7 @@ Singleton {
         if (isNaN(n)) {
             return;
         }
+        _lastInternalAudioWriteMs = Date.now();
         node.audio.volume = Math.max(0.0, Math.min(1.0, n));
     }
 
@@ -197,6 +291,7 @@ Singleton {
         }
         const cur = Number(node.audio.volume);
         const base = (isNaN(cur) || cur < 0.0) ? 0.0 : cur;
+        _lastInternalAudioWriteMs = Date.now();
         node.audio.volume = Math.max(0.0, Math.min(1.0, base + d));
     }
 
@@ -205,6 +300,7 @@ Singleton {
         if (!node || !node.ready || !node.audio) {
             return;
         }
+        _lastInternalAudioWriteMs = Date.now();
         node.audio.muted = !node.audio.muted;
     }
 
@@ -217,6 +313,7 @@ Singleton {
         if (isNaN(n)) {
             return;
         }
+        _lastInternalAudioWriteMs = Date.now();
         node.audio.volume = Math.max(0.0, Math.min(1.0, n));
     }
 
@@ -225,6 +322,7 @@ Singleton {
         if (!node || !node.ready || !node.audio) {
             return;
         }
+        _lastInternalAudioWriteMs = Date.now();
         node.audio.muted = !node.audio.muted;
     }
 

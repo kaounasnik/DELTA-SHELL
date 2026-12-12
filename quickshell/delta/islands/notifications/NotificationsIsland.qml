@@ -97,11 +97,12 @@ Item {
             acceptedButtons: Qt.LeftButton
             onClicked: {
                 const n = notifIsland.toastNotif;
-                NotifService.dismissToast();
                 if (n && n.actions && n.actions.length > 0 && n.actions[0].identifier === "default") {
+                    NotifService.dismissToast();
                     NotifService.invokeAction(n.actions[0]);
                 } else {
                     ShellState.setExpanded("notifications");
+                    NotifService.dismissToast();
                 }
             }
         }

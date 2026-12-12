@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Layouts
 import Quickshell
 import Quickshell.Wayland
 import Quickshell.Hyprland
@@ -12,32 +11,32 @@ Scope {
 
     property string activeScreenName: ""
 
+    readonly property int wellDiameter: 56
+    readonly property int wellSpacing: 12
+    readonly property int pillPadding: 12
+
     readonly property var powerActions: [
         {
             id: "poweroff",
             label: "Power Off",
-            glyph: "\uf011",
             accentToken: "critical",
             run: function() { SystemService.powerOff(); }
         },
         {
             id: "reboot",
             label: "Restart",
-            glyph: "\uf021",
             accentToken: "positive",
             run: function() { SystemService.reboot(); }
         },
         {
             id: "suspend",
             label: "Sleep",
-            glyph: "\uf186",
             accentToken: "focus",
             run: function() { SystemService.suspend(); }
         },
         {
             id: "lock",
             label: "Lock",
-            glyph: "\uf023",
             accentToken: "telemetry",
             run: function() { SystemService.lock(); }
         }
@@ -87,7 +86,7 @@ Scope {
         }
     }
 
-    // Single-pass half-blur privacy scrim + centered #000000 power pill (matches PolkitOverlay)
+    // Single-pass half-blur privacy scrim + centered concentric #000000 power capsule
     Variants {
         model: Quickshell.screens
 
@@ -96,6 +95,13 @@ Scope {
 
             required property var modelData
             screen: modelData
+
+            property real enterProgress: 0.0
+            property int hoveredIndex: -1
+            property int focusedIndex: -1
+            property string lastActiveLabel: ""
+
+            readonly property int activeIndex: hoveredIndex >= 0 ? hoveredIndex : focusedIndex
 
             readonly property bool isTargetScreen: {
                 const screens = Quickshell.screens;
@@ -109,8 +115,11 @@ Scope {
                 return modelData === screens[0];
             }
 
-            // Immediately unmaps when closed (zero lockout risk)
-            visible: ShellState.powerOverlayOpen
+            readonly property bool closingAnimRunning: !ShellState.powerOverlayOpen
+                && (openAnim.running || enterProgress > 0.001)
+
+            // Strictly false when closed; keyboard focus releases immediately on close
+            visible: ShellState.powerOverlayOpen || closingAnimRunning
             color: "transparent"
             exclusionMode: ExclusionMode.Ignore
 
@@ -127,31 +136,60 @@ Scope {
                 ? WlrKeyboardFocus.Exclusive
                 : WlrKeyboardFocus.None
 
-            property real enterProgress: 0.0
-
-            NumberAnimation {
-                id: enterAnim
-                target: powerWin
-                property: "enterProgress"
-                from: 0.0
-                to: 1.0
-                duration: Theme.scaledDuration(170)
-                easing.type: Easing.OutCubic
+            onActiveIndexChanged: {
+                if (activeIndex >= 0 && activeIndex < powerRoot.powerActions.length) {
+                    lastActiveLabel = powerRoot.powerActions[activeIndex].label;
+                }
             }
 
-            onVisibleChanged: {
-                if (visible) {
-                    enterAnim.restart();
-                    if (isTargetScreen) {
-                        Qt.callLater(() => {
-                            if (ShellState.powerOverlayOpen && powerWin.isTargetScreen) {
-                                rootScope.forceActiveFocus();
-                            }
-                        });
+            function triggerAction(idx) {
+                if (!ShellState.powerOverlayOpen) {
+                    return;
+                }
+                if (idx < 0 || idx >= powerRoot.powerActions.length) {
+                    return;
+                }
+                const action = powerRoot.powerActions[idx];
+                ShellState.closePowerOverlay();
+                action.run();
+            }
+
+            NumberAnimation {
+                id: openAnim
+                target: powerWin
+                property: "enterProgress"
+            }
+
+            Connections {
+                target: ShellState
+                function onPowerOverlayOpenChanged() {
+                    openAnim.stop();
+
+                    if (ShellState.powerOverlayOpen) {
+                        powerWin.hoveredIndex = -1;
+                        powerWin.focusedIndex = -1;
+
+                        openAnim.to = 1.0;
+                        openAnim.duration = Theme.scaledDuration(240);
+                        openAnim.easing.type = Easing.OutExpo;
+                        openAnim.start();
+
+                        if (powerWin.isTargetScreen) {
+                            Qt.callLater(() => {
+                                if (ShellState.powerOverlayOpen && powerWin.isTargetScreen) {
+                                    rootScope.forceActiveFocus();
+                                }
+                            });
+                        }
+                    } else {
+                        powerWin.hoveredIndex = -1;
+                        powerWin.focusedIndex = -1;
+
+                        openAnim.to = 0.0;
+                        openAnim.duration = Theme.scaledDuration(130);
+                        openAnim.easing.type = Easing.InCubic;
+                        openAnim.start();
                     }
-                } else {
-                    enterAnim.stop();
-                    enterProgress = 0.0;
                 }
             }
 
@@ -160,9 +198,43 @@ Scope {
                 anchors.fill: parent
                 focus: true
 
-                Keys.onEscapePressed: event => {
-                    ShellState.closePowerOverlay();
-                    event.accepted = true;
+                Keys.onPressed: event => {
+                    if (!ShellState.powerOverlayOpen) {
+                        return;
+                    }
+
+                    const count = powerRoot.powerActions.length;
+
+                    if (event.key === Qt.Key_Escape) {
+                        ShellState.closePowerOverlay();
+                        event.accepted = true;
+                        return;
+                    }
+
+                    if (event.key === Qt.Key_Right || event.key === Qt.Key_Tab) {
+                        powerWin.hoveredIndex = -1;
+                        powerWin.focusedIndex = (powerWin.focusedIndex < 0)
+                            ? 0
+                            : (powerWin.focusedIndex + 1) % count;
+                        event.accepted = true;
+                        return;
+                    }
+
+                    if (event.key === Qt.Key_Left || event.key === Qt.Key_Backtab) {
+                        powerWin.hoveredIndex = -1;
+                        powerWin.focusedIndex = (powerWin.focusedIndex < 0)
+                            ? (count - 1)
+                            : (powerWin.focusedIndex - 1 + count) % count;
+                        event.accepted = true;
+                        return;
+                    }
+
+                    if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
+                        if (powerWin.activeIndex >= 0) {
+                            powerWin.triggerAction(powerWin.activeIndex);
+                        }
+                        event.accepted = true;
+                    }
                 }
 
                 // z: 0 — Flat translucent privacy scrim over single compositor blur pass
@@ -177,110 +249,133 @@ Scope {
                 MouseArea {
                     anchors.fill: parent
                     z: 1
+                    enabled: ShellState.powerOverlayOpen
                     acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
                     onClicked: ShellState.closePowerOverlay()
                 }
 
-                // z: 10 — Centered pure #000000 full-pill container with 4 semantic circle buttons
+                // z: 10 — Centered pure #000000 concentric pill container
+                // outerRadius (40) = wellRadius (28) + pillPadding (12)
                 Rectangle {
                     id: powerPill
                     visible: powerWin.isTargetScreen
                     anchors.centerIn: parent
                     z: 10
 
-                    implicitWidth: actionsRow.implicitWidth + 56
-                    implicitHeight: actionsRow.implicitHeight + 36
-                    width: implicitWidth
-                    height: implicitHeight
+                    width: (powerRoot.powerActions.length * powerRoot.wellDiameter)
+                        + ((powerRoot.powerActions.length - 1) * powerRoot.wellSpacing)
+                        + (2 * powerRoot.pillPadding)
+                    height: powerRoot.wellDiameter + (2 * powerRoot.pillPadding)
                     radius: height / 2
 
                     color: Theme.bgPill
                     border.width: 1
-                    border.color: Theme.borderHairline
+                    border.color: Qt.rgba(1, 1, 1, 0.10)
                     antialiasing: true
 
                     opacity: powerWin.enterProgress
-                    scale: 0.94 + 0.06 * powerWin.enterProgress
+                    scale: 0.92 + 0.08 * powerWin.enterProgress
                     transformOrigin: Item.Center
 
                     // Prevent interior pill background clicks from hitting scrim dismiss
                     MouseArea {
                         anchors.fill: parent
+                        enabled: ShellState.powerOverlayOpen
                     }
 
                     Row {
                         id: actionsRow
                         anchors.centerIn: parent
-                        spacing: 24
+                        spacing: powerRoot.wellSpacing
 
                         Repeater {
                             model: powerRoot.powerActions
 
-                            delegate: Item {
-                                id: actionSlot
+                            delegate: Rectangle {
+                                id: actionWell
 
                                 required property var modelData
+                                required property int index
+
                                 readonly property color accent: Theme.accentByToken(modelData.accentToken)
+                                readonly property bool isHighlighted: powerWin.activeIndex === index
+                                readonly property bool isPressed: btnArea.pressed
 
-                                width: 72
-                                height: 80
+                                width: powerRoot.wellDiameter
+                                height: powerRoot.wellDiameter
+                                radius: width / 2
+                                antialiasing: true
+                                transformOrigin: Item.Center
 
-                                Column {
-                                    anchors.centerIn: parent
-                                    spacing: 9
+                                // Quiet frosted well at rest, solid Apple semantic fill on hover/focus
+                                color: (isPressed || isHighlighted) ? accent : Qt.rgba(1, 1, 1, 0.10)
+                                border.width: 0
+                                opacity: isPressed ? 0.88 : 1.0
 
-                                    Rectangle {
-                                        id: circleBtn
-                                        anchors.horizontalCenter: parent.horizontalCenter
-                                        width: 56
-                                        height: 56
-                                        radius: 28
-                                        antialiasing: true
+                                Behavior on opacity {
+                                    NumberAnimation {
+                                        duration: Theme.scaledDuration(90)
+                                        easing.type: Easing.OutCubic
+                                    }
+                                }
 
-                                        color: btnArea.containsMouse
-                                            ? Theme.accentSurface(actionSlot.accent, 0.24)
-                                            : Theme.accentSurface(actionSlot.accent, 0.14)
-                                        border.width: 1
-                                        border.color: btnArea.containsMouse
-                                            ? actionSlot.accent
-                                            : Theme.accentSurface(actionSlot.accent, 0.55)
-
-                                        scale: btnArea.pressed ? 0.93 : (btnArea.containsMouse ? 1.08 : 1.0)
-
-                                        Behavior on scale {
-                                            NumberAnimation {
-                                                duration: Theme.scaledDuration(140)
-                                                easing.type: Easing.OutCubic
-                                            }
+                                states: [
+                                    State {
+                                        name: "pressed"
+                                        when: actionWell.isPressed
+                                        PropertyChanges {
+                                            actionWell.scale: 0.94
                                         }
-
-                                        Behavior on color {
-                                            ColorAnimation { duration: Theme.animFast }
-                                        }
-
-                                        Behavior on border.color {
-                                            ColorAnimation { duration: Theme.animFast }
-                                        }
-
-                                        IconGlyph {
-                                            anchors.centerIn: parent
-                                            glyph: actionSlot.modelData.glyph
-                                            color: actionSlot.accent
-                                            size: 20
+                                    },
+                                    State {
+                                        name: "highlighted"
+                                        when: actionWell.isHighlighted
+                                        PropertyChanges {
+                                            actionWell.scale: 1.04
                                         }
                                     }
+                                ]
 
-                                    Text {
-                                        anchors.horizontalCenter: parent.horizontalCenter
-                                        text: actionSlot.modelData.label
-                                        color: btnArea.containsMouse ? Theme.textPrimary : Theme.textMuted
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: Theme.fontXs
-                                        font.weight: btnArea.containsMouse ? Font.Medium : Font.Normal
-                                        textFormat: Text.PlainText
+                                transitions: [
+                                    Transition {
+                                        to: "pressed"
+                                        NumberAnimation {
+                                            property: "scale"
+                                            duration: Theme.scaledDuration(65)
+                                            easing.type: Easing.OutQuad
+                                        }
+                                    },
+                                    Transition {
+                                        from: "*"
+                                        to: "*"
+                                        NumberAnimation {
+                                            property: "scale"
+                                            duration: Theme.scaledDuration(210)
+                                            easing.type: Easing.OutExpo
+                                        }
+                                    }
+                                ]
 
-                                        Behavior on color {
-                                            ColorAnimation { duration: Theme.animFast }
+                                Behavior on color {
+                                    ColorAnimation {
+                                        duration: Theme.scaledDuration(150)
+                                        easing.type: Easing.OutCubic
+                                    }
+                                }
+
+                                PowerActionIcon {
+                                    anchors.centerIn: parent
+                                    kind: actionWell.modelData.id
+                                    iconSize: 24
+                                    strokeWidth: 2.4
+                                    iconColor: (actionWell.isHighlighted || actionWell.isPressed)
+                                        ? "#FFFFFF"
+                                        : Qt.rgba(0.96, 0.96, 0.97, 0.92)
+
+                                    Behavior on iconColor {
+                                        ColorAnimation {
+                                            duration: Theme.scaledDuration(150)
+                                            easing.type: Easing.OutCubic
                                         }
                                     }
                                 }
@@ -288,14 +383,62 @@ Scope {
                                 MouseArea {
                                     id: btnArea
                                     anchors.fill: parent
+                                    enabled: ShellState.powerOverlayOpen
                                     hoverEnabled: true
                                     acceptedButtons: Qt.LeftButton
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        ShellState.closePowerOverlay();
-                                        actionSlot.modelData.run();
+
+                                    onEntered: {
+                                        powerWin.hoveredIndex = actionWell.index;
+                                        powerWin.focusedIndex = -1;
                                     }
+
+                                    onExited: {
+                                        if (powerWin.hoveredIndex === actionWell.index) {
+                                            powerWin.hoveredIndex = -1;
+                                        }
+                                    }
+
+                                    onClicked: powerWin.triggerAction(actionWell.index)
                                 }
+                            }
+                        }
+                    }
+                }
+
+                // Quiet progressive disclosure: reveals only the active action label below the pill
+                Item {
+                    visible: powerWin.isTargetScreen
+                    z: 10
+                    anchors.top: powerPill.bottom
+                    anchors.topMargin: powerWin.activeIndex < 0 ? 16 : 12
+                    anchors.horizontalCenter: powerPill.horizontalCenter
+                    width: activeActionLabel.implicitWidth
+                    height: activeActionLabel.implicitHeight
+                    opacity: powerWin.enterProgress
+
+                    Behavior on anchors.topMargin {
+                        NumberAnimation {
+                            duration: Theme.scaledDuration(150)
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+
+                    Text {
+                        id: activeActionLabel
+                        anchors.centerIn: parent
+                        text: powerWin.lastActiveLabel
+                        color: Qt.rgba(1, 1, 1, 0.86)
+                        font.family: Theme.fontFamily
+                        font.pixelSize: 12
+                        font.weight: Font.Medium
+                        textFormat: Text.PlainText
+                        opacity: powerWin.activeIndex >= 0 ? 1.0 : 0.0
+
+                        Behavior on opacity {
+                            NumberAnimation {
+                                duration: Theme.scaledDuration(150)
+                                easing.type: Easing.OutCubic
                             }
                         }
                     }

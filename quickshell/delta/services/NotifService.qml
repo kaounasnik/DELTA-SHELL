@@ -28,9 +28,9 @@ Singleton {
     // Persisted via ShellState (~/.local/state/delta/state.json)
     readonly property bool dndEnabled: ShellState.dndEnabled
 
-    // Active live toast state
+    // Active live toast state (visibility & auto-hide unified via ShellState.hotIslandId)
     property var activeToast: null
-    property bool toastVisible: false
+    readonly property bool toastVisible: ShellState.hotIslandId === "notifications" && activeToast !== null
 
     function setDnd(enabled) {
         ShellState.setDndEnabled(enabled);
@@ -62,9 +62,10 @@ Singleton {
             notifications = next;
         }
         if (activeToast === notif || (activeToast && notif.id !== undefined && activeToast.id === notif.id)) {
-            toastTimer.stop();
-            toastVisible = false;
             activeToast = null;
+            if (ShellState.hotIslandId === "notifications") {
+                ShellState.clearHotIsland();
+            }
         }
     }
 
@@ -105,14 +106,11 @@ Singleton {
 
         notifications = next;
 
-        // Show 4s live toast unless DND is active (Critical always breaks through DND)
+        // Trigger 4s Hot Notification Toast unless DND is active (Critical always breaks through DND)
         const isCritical = notif.urgency === NotificationUrgency.Critical;
         if (!dndEnabled || isCritical) {
             activeToast = notif;
-            toastVisible = true;
-            toastTimer.restart();
-        } else {
-            toastVisible = false;
+            ShellState.triggerHotIsland("notifications", 4000);
         }
     }
 
@@ -127,9 +125,10 @@ Singleton {
     }
 
     function clearAll() {
-        toastTimer.stop();
-        toastVisible = false;
         activeToast = null;
+        if (ShellState.hotIslandId === "notifications") {
+            ShellState.clearHotIsland();
+        }
 
         const copy = notifications.slice();
         notifications = [];
@@ -143,8 +142,10 @@ Singleton {
     }
 
     function dismissToast() {
-        toastTimer.stop();
-        toastVisible = false;
+        activeToast = null;
+        if (ShellState.hotIslandId === "notifications") {
+            ShellState.clearHotIsland();
+        }
     }
 
     function invokeAction(action) {
@@ -167,14 +168,5 @@ Singleton {
         imageSupported: true
 
         onNotification: notif => notifService.handleIncoming(notif)
-    }
-
-    Timer {
-        id: toastTimer
-        interval: 4000
-        repeat: false
-        onTriggered: {
-            notifService.toastVisible = false;
-        }
     }
 }

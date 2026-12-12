@@ -47,6 +47,45 @@ Singleton {
         return occupiedMap[id] === true;
     }
 
+    // Reactive per-screen fullscreen lookup (zero polling; tracks monitor activeWorkspace + focusedWorkspace)
+    function isScreenFullscreen(screenName) {
+        const _rev = eventRevision;
+        const targetName = (typeof screenName === "string") ? screenName : "";
+
+        const monitors = (Hyprland.monitors && Hyprland.monitors.values)
+            ? Hyprland.monitors.values
+            : [];
+
+        if (targetName.length > 0) {
+            for (let i = 0; i < monitors.length; ++i) {
+                const mon = monitors[i];
+                if (mon && mon.name === targetName) {
+                    if (mon.activeWorkspace) {
+                        return mon.activeWorkspace.hasFullscreen === true;
+                    }
+                    const workspaces = (Hyprland.workspaces && Hyprland.workspaces.values)
+                        ? Hyprland.workspaces.values
+                        : [];
+                    for (let j = 0; j < workspaces.length; ++j) {
+                        const ws = workspaces[j];
+                        if (ws && ws.active && ws.monitor && ws.monitor.name === targetName) {
+                            return ws.hasFullscreen === true;
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+
+        // Fallback for single-monitor setups or initial monitor hydration
+        if (monitors.length <= 1 || targetName.length === 0) {
+            const focusedWs = Hyprland.focusedWorkspace;
+            return !!(focusedWs && focusedWs.hasFullscreen === true);
+        }
+
+        return false;
+    }
+
     function switchWorkspace(id) {
         const target = Math.max(1, Math.floor(Number(id) || 1));
         if (target === activeWorkspaceId) {
@@ -66,18 +105,39 @@ Singleton {
         }
     }
 
+    Component.onCompleted: {
+        Hyprland.refreshMonitors();
+        Hyprland.refreshWorkspaces();
+    }
+
     Connections {
         target: Hyprland
         function onRawEvent(event) {
             const name = event ? event.name : "";
-            if (name === "openwindow"
-                || name === "closewindow"
-                || name === "movewindow"
-                || name === "movewindowv2"
+            if (name === "fullscreen"
                 || name === "workspace"
                 || name === "workspacev2"
+                || name === "focusedmon"
+                || name === "focusedmonv2"
+                || name === "movewindow"
+                || name === "movewindowv2"
+                || name === "moveworkspace"
+                || name === "moveworkspacev2"
+                || name === "openwindow"
+                || name === "closewindow"
                 || name === "createworkspace"
-                || name === "destroyworkspace") {
+                || name === "destroyworkspace"
+                || name === "monitoradded"
+                || name === "monitorremoved") {
+                if (name === "focusedmon"
+                    || name === "focusedmonv2"
+                    || name === "moveworkspace"
+                    || name === "moveworkspacev2"
+                    || name === "monitoradded"
+                    || name === "monitorremoved") {
+                    Hyprland.refreshMonitors();
+                }
+                Hyprland.refreshWorkspaces();
                 hypr.eventRevision += 1;
             }
         }

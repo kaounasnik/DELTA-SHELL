@@ -3,6 +3,8 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "."
+import "../core"
 
 Singleton {
     id: sys
@@ -15,6 +17,7 @@ Singleton {
     readonly property var dateObj: sysClock.date
     readonly property string timeHHMM: Qt.formatDateTime(sysClock.date, "HH:mm")
     readonly property string timeHHMMSS: Qt.formatDateTime(sysClock.date, "HH:mm:ss")
+    readonly property string dateLong: Qt.formatDateTime(sysClock.date, "dddd, MMMM d")
 
     function powerOff() {
         if (!powerOffProc.running) {
@@ -35,9 +38,11 @@ Singleton {
     }
 
     function lock() {
-        if (!lockProc.running) {
-            lockProc.running = true;
+        ShellState.closeAllOverlays();
+        if (PolkitService.isActive) {
+            PolkitService.cancel();
         }
+        ShellState.screenLocked = true;
     }
 
     Process {
@@ -53,10 +58,5 @@ Singleton {
     Process {
         id: suspendProc
         command: ["systemctl", "suspend"]
-    }
-
-    Process {
-        id: lockProc
-        command: ["sh", "-c", "if command -v hyprlock >/dev/null 2>&1; then exec hyprlock; else exec loginctl lock-session; fi"]
     }
 }

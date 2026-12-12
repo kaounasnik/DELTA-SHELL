@@ -14,6 +14,7 @@ Item {
     // Internal visual ratio tracked independently from external `value` while dragging
     property real dragValue: 0.0
     property real wheelAccum: 0
+    readonly property bool dragging: dragArea.pressed
 
     implicitWidth: 200
     implicitHeight: 24

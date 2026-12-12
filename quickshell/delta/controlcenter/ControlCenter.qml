@@ -146,7 +146,10 @@ PanelWindow {
                 }
 
                 slideAnim.to = 0.0;
-                slideAnim.duration = Math.max(80, Math.round(Theme.scaledDuration(200) * ccWindow.slideProgress));
+                slideAnim.duration = Math.max(
+                    80,
+                    Math.round(Theme.scaledDuration(200) * ccWindow.slideProgress)
+                );
                 slideAnim.easing.type = Easing.InCubic;
                 slideAnim.start();
             }
@@ -235,7 +238,7 @@ PanelWindow {
 
                     RowLayout {
                         Layout.fillWidth: true
-                        implicitHeight: 28
+                        Layout.preferredHeight: 28
                         spacing: 10
 
                         RowLayout {
@@ -287,6 +290,9 @@ PanelWindow {
                                 ? Theme.accentSurface(Theme.telemetry, 0.62)
                                 : Theme.borderHairline
 
+                            Behavior on color {
+                                ColorAnimation { duration: Theme.animFast }
+                            }
                             Behavior on border.color {
                                 ColorAnimation { duration: Theme.animFast }
                             }
@@ -368,7 +374,7 @@ PanelWindow {
                     Flickable {
                         id: categoryStrip
                         Layout.fillWidth: true
-                        implicitHeight: 26
+                        Layout.preferredHeight: 26
                         contentWidth: categoryRow.implicitWidth
                         contentHeight: height
                         clip: true
@@ -397,6 +403,7 @@ PanelWindow {
                                     border.color: selected
                                         ? Theme.accentSurface(Theme.neutral, 0.58)
                                         : Theme.borderHairline
+                                    antialiasing: true
 
                                     Behavior on color {
                                         ColorAnimation { duration: Theme.animFast }
@@ -427,7 +434,7 @@ PanelWindow {
 
                     Rectangle {
                         Layout.fillWidth: true
-                        implicitHeight: 1
+                        Layout.preferredHeight: 1
                         color: Theme.borderHairline
                     }
 
@@ -435,7 +442,6 @@ PanelWindow {
                         id: gridHost
                         Layout.fillWidth: true
                         Layout.preferredHeight: Math.ceil(ccWindow.animatedGridHeight)
-                        implicitHeight: Math.ceil(ccWindow.animatedGridHeight)
                         clip: true
 
                         GridView {
@@ -472,8 +478,8 @@ PanelWindow {
                             anchors.right: parent.right
                             width: 3
                             radius: 2
-                            y: Math.round(tileGrid.visibleArea.yPosition * parent.height)
-                            height: Math.max(24, Math.round(tileGrid.visibleArea.heightRatio * parent.height))
+                            y: Math.round(tileGrid.visibleArea.yPosition * tileGrid.height)
+                            height: Math.max(24, Math.round(tileGrid.visibleArea.heightRatio * tileGrid.height))
                             color: Qt.rgba(1, 1, 1, 0.26)
                         }
 
@@ -500,7 +506,7 @@ PanelWindow {
                         id: bottomGrabArea
                         Layout.fillWidth: true
                         Layout.topMargin: -4
-                        implicitHeight: 22
+                        Layout.preferredHeight: 22
 
                         Rectangle {
                             anchors.centerIn: parent

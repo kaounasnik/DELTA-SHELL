@@ -9,6 +9,7 @@ Item {
 
     required property string islandId
     property var hostWindowRef: null
+    property bool transientSlot: false
 
     readonly property var meta: IslandRegistry.get(islandId)
     readonly property color accentColor: IslandRegistry.accentColor(islandId)
@@ -16,11 +17,29 @@ Item {
     readonly property bool supportsExpanded: IslandRegistry.supportsStage(islandId, "expanded")
     readonly property bool isExpanded: supportsExpanded && ShellState.expandedId === islandId
     readonly property bool anotherExpanded: ShellState.expandedId !== "" && !isExpanded
-    readonly property bool isHovered: ShellState.hoveredId === islandId
+    readonly property bool isHovered: !transientSlot && ShellState.hoveredId === islandId
+    readonly property bool isHot: ShellState.hotIslandId === islandId
+    readonly property bool childDragging: (islandLoader.active
+        && islandLoader.item
+        && islandLoader.item["dragging"] === true) ? true : false
+
+    readonly property string pauseSourceKey: "slot:"
+        + (hostWindowRef && hostWindowRef.screenName ? hostWindowRef.screenName : "default")
+        + ":" + islandId
+        + (transientSlot ? ":transient" : ":docked")
+    readonly property bool hotInteracting: isHot && (slotHover.hovered || childDragging)
 
     readonly property string stage: {
         if (isExpanded) {
             return "expanded";
+        }
+        if (isHot) {
+            if (islandId === "notifications") {
+                return "minimal";
+            }
+            if (!anotherExpanded && IslandRegistry.supportsStage(islandId, "extended")) {
+                return "extended";
+            }
         }
         if (isHovered && !anotherExpanded && IslandRegistry.supportsStage(islandId, "extended")) {
             return "extended";
@@ -33,16 +52,24 @@ Item {
 
     Layout.alignment: Qt.AlignVCenter
 
+    onHotInteractingChanged: {
+        ShellState.setHotPauseSource(pauseSourceKey, hotInteracting);
+    }
+
+    Component.onDestruction: {
+        ShellState.setHotPauseSource(pauseSourceKey, false);
+    }
+
     // Observe pointer hover across the entire slot without stealing clicks from children
     HoverHandler {
         id: slotHover
         onHoveredChanged: {
             if (hovered) {
                 hoverExitGrace.stop();
-                if (!slot.anotherExpanded) {
+                if (!slot.transientSlot && !slot.anotherExpanded && !(slot.isHot && slot.islandId === "notifications")) {
                     ShellState.setHovered(slot.islandId);
                 }
-            } else if (!slot.isExpanded) {
+            } else if (!slot.isExpanded && !slot.transientSlot) {
                 hoverExitGrace.restart();
             }
         }
@@ -54,7 +81,7 @@ Item {
         interval: 180
         repeat: false
         onTriggered: {
-            if (!slotHover.hovered && !slot.isExpanded && ShellState.hoveredId === slot.islandId) {
+            if (!slotHover.hovered && !slot.isExpanded && !slot.transientSlot && ShellState.hoveredId === slot.islandId) {
                 ShellState.setHovered("");
             }
         }

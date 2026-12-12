@@ -197,6 +197,7 @@ Singleton {
     }
 
     onIsActiveChanged: {
+        ShellState.polkitOpen = isActive;
         if (isActive) {
             clearCompetingOverlays();
         } else {
@@ -205,6 +206,10 @@ Singleton {
             errorMessage = "";
             infoMessage = "";
         }
+    }
+
+    Component.onCompleted: {
+        ShellState.polkitOpen = isActive;
     }
 
     PolkitAgent {

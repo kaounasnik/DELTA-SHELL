@@ -15,6 +15,10 @@ Item {
     // Mutually exclusive inline dropdown state: "", "output", or "input"
     property string openDropdown: ""
     property real minimalWheelAccum: 0
+    readonly property bool dragging: extOutSlider.dragging
+        || extInSlider.dragging
+        || expOutSlider.dragging
+        || expInSlider.dragging
 
     readonly property bool outMuted: AudioService.outputMuted
     readonly property bool inMuted: AudioService.inputMuted
@@ -196,6 +200,7 @@ Item {
             }
 
             DeltaSlider {
+                id: extOutSlider
                 Layout.fillWidth: true
                 value: AudioService.outputVolume
                 accentColor: audioIsland.outAccent
@@ -256,6 +261,7 @@ Item {
             }
 
             DeltaSlider {
+                id: extInSlider
                 Layout.fillWidth: true
                 value: AudioService.inputVolume
                 accentColor: audioIsland.inAccent
@@ -331,6 +337,7 @@ Item {
             }
 
             DeltaSlider {
+                id: expOutSlider
                 Layout.fillWidth: true
                 value: AudioService.outputVolume
                 accentColor: audioIsland.outAccent
@@ -391,6 +398,7 @@ Item {
             }
 
             DeltaSlider {
+                id: expInSlider
                 Layout.fillWidth: true
                 value: AudioService.inputVolume
                 accentColor: audioIsland.inAccent

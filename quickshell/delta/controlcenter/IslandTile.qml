@@ -14,6 +14,7 @@ Item {
     property bool inHomeTab: false
 
     readonly property bool isActionTile: islandMeta.islandType === "action"
+    readonly property bool isPowerTile: islandMeta.id === "power"
     readonly property bool isActive: isActionTile ? actionActive : (docked || detached)
     readonly property color accentColor: Theme.accentByToken(islandMeta.accentToken)
     property real pulseScale: 1.0
@@ -31,17 +32,10 @@ Item {
         Item {
             id: circleWrapper
             Layout.alignment: Qt.AlignHCenter
-            width: 48
-            height: 48
+            Layout.preferredWidth: 48
+            Layout.preferredHeight: 48
 
-            scale: (tileArea.pressed ? 0.94 : (tileArea.containsMouse ? 1.06 : 1.0)) * tile.pulseScale
-
-            Behavior on scale {
-                NumberAnimation {
-                    duration: 140
-                    easing.type: Easing.OutCubic
-                }
-            }
+            scale: tile.pulseScale
 
             SequentialAnimation {
                 id: homePulseAnim
@@ -69,6 +63,11 @@ Item {
                 color: Theme.bgPill
                 border.width: 1
                 border.color: {
+                    if (tile.isPowerTile) {
+                        if (tileArea.pressed) return Theme.accentSurface(tile.accentColor, 0.72);
+                        if (tile.isActive || tileArea.containsMouse) return Theme.accentSurface(tile.accentColor, 0.58);
+                        return Theme.accentSurface(tile.accentColor, 0.22);
+                    }
                     if (tile.isActive) {
                         return Theme.accentSurface(tile.accentColor, tileArea.containsMouse ? 0.85 : 0.65);
                     }
@@ -78,17 +77,63 @@ Item {
                     return tileArea.containsMouse ? Qt.rgba(1, 1, 1, 0.28) : Theme.borderHairline;
                 }
                 antialiasing: true
+                transformOrigin: Item.Center
+
+                states: [
+                    State {
+                        name: "pressed"
+                        when: tileArea.pressed
+                        PropertyChanges {
+                            islandCircle.scale: tile.isPowerTile ? 0.93 : 0.94
+                        }
+                    },
+                    State {
+                        name: "hovered"
+                        when: tileArea.containsMouse
+                        PropertyChanges {
+                            islandCircle.scale: tile.isPowerTile ? 1.04 : 1.06
+                        }
+                    }
+                ]
+
+                transitions: [
+                    Transition {
+                        to: "pressed"
+                        NumberAnimation {
+                            property: "scale"
+                            duration: Theme.scaledDuration(65)
+                            easing.type: Easing.OutQuad
+                        }
+                    },
+                    Transition {
+                        from: "*"
+                        to: "*"
+                        NumberAnimation {
+                            property: "scale"
+                            duration: Theme.scaledDuration(140)
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+                ]
 
                 Behavior on border.color {
-                    ColorAnimation { duration: Theme.animFast }
+                    ColorAnimation {
+                        duration: Theme.scaledDuration(140)
+                        easing.type: Easing.OutCubic
+                    }
                 }
 
-                // Soft inner semantic tint when active (or subtle hover cue on action tiles)
+                // Soft inner semantic tint when active
                 Rectangle {
                     anchors.fill: parent
                     anchors.margins: 1
                     radius: width / 2
                     color: {
+                        if (tile.isPowerTile) {
+                            if (tileArea.pressed) return Theme.accentSurface(tile.accentColor, 0.28);
+                            if (tile.isActive || tileArea.containsMouse) return Theme.accentSurface(tile.accentColor, 0.20);
+                            return Theme.accentSurface(tile.accentColor, 0.08);
+                        }
                         if (tile.isActive) {
                             return Theme.accentSurface(tile.accentColor, tileArea.containsMouse ? 0.26 : 0.20);
                         }
@@ -99,11 +144,33 @@ Item {
                     }
 
                     Behavior on color {
-                        ColorAnimation { duration: Theme.animFast }
+                        ColorAnimation {
+                            duration: Theme.scaledDuration(140)
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+                }
+
+                PowerActionIcon {
+                    visible: tile.isPowerTile
+                    anchors.centerIn: parent
+                    kind: "poweroff"
+                    iconSize: 20
+                    strokeWidth: 1.85
+                    iconColor: (tile.isActive || tileArea.containsMouse || tileArea.pressed)
+                        ? tile.accentColor
+                        : Theme.accentSurface(tile.accentColor, 0.78)
+
+                    Behavior on iconColor {
+                        ColorAnimation {
+                            duration: Theme.scaledDuration(140)
+                            easing.type: Easing.OutCubic
+                        }
                     }
                 }
 
                 IconGlyph {
+                    visible: !tile.isPowerTile
                     anchors.centerIn: parent
                     glyph: tile.islandMeta.icon || "\uf111"
                     color: {

@@ -34,6 +34,16 @@ Scope {
             return ShellState.toggleBrightnessOverlay();
         }
 
+        function hotBrightness(): bool {
+            PowerService.refreshBrightness();
+            return ShellState.triggerHotIsland("brightness", 2200);
+        }
+
+        function lock(): bool {
+            SystemService.lock();
+            return ShellState.screenLocked;
+        }
+
         function testPolkitPreview(): bool {
             return PolkitService.togglePreview();
         }

@@ -46,6 +46,15 @@ Singleton {
     property bool brightnessOverlayOpen: false
     property string launcherInitialQuery: ""
 
+    // Transient Wayland session lock & Polkit overlay state (never persisted to state.json)
+    property bool screenLocked: false
+    property bool polkitOpen: false
+
+    // Unified Hot Appearing Island state ("", "audio", "brightness", or "notifications")
+    property string hotIslandId: ""
+    property bool hotIslandPaused: false
+    property var _hotPauseSources: ({})
+
     // Emitted when a caller injects a query (e.g. ">") while launcher is already open
     signal launcherQueryInjected(string query)
 
@@ -90,6 +99,7 @@ Singleton {
             if (wallpaperCarouselOpen) wallpaperCarouselOpen = false;
             if (powerOverlayOpen) powerOverlayOpen = false;
             if (brightnessOverlayOpen) brightnessOverlayOpen = false;
+            clearHotIsland();
             collapseAll();
         }
     }
@@ -100,6 +110,7 @@ Singleton {
             if (wallpaperCarouselOpen) wallpaperCarouselOpen = false;
             if (powerOverlayOpen) powerOverlayOpen = false;
             if (brightnessOverlayOpen) brightnessOverlayOpen = false;
+            clearHotIsland();
             collapseAll();
         }
     }
@@ -113,6 +124,7 @@ Singleton {
             }
             if (powerOverlayOpen) powerOverlayOpen = false;
             if (brightnessOverlayOpen) brightnessOverlayOpen = false;
+            clearHotIsland();
             collapseAll();
         }
     }
@@ -126,6 +138,7 @@ Singleton {
             }
             if (wallpaperCarouselOpen) wallpaperCarouselOpen = false;
             if (brightnessOverlayOpen) brightnessOverlayOpen = false;
+            clearHotIsland();
             collapseAll();
         }
     }
@@ -139,7 +152,34 @@ Singleton {
             }
             if (wallpaperCarouselOpen) wallpaperCarouselOpen = false;
             if (powerOverlayOpen) powerOverlayOpen = false;
+            clearHotIsland();
             collapseAll();
+        }
+    }
+
+    onScreenLockedChanged: {
+        if (screenLocked) {
+            clearHotIsland();
+            closeAllOverlays();
+        }
+    }
+
+    onPolkitOpenChanged: {
+        if (polkitOpen) {
+            clearHotIsland();
+        }
+    }
+
+    onHotIslandPausedChanged: {
+        if (hotIslandId === "") {
+            hotHideTimer.stop();
+            return;
+        }
+        if (hotIslandPaused) {
+            hotHideTimer.stop();
+        } else {
+            hotHideTimer.interval = 1200;
+            hotHideTimer.restart();
         }
     }
 
@@ -354,6 +394,9 @@ Singleton {
             expandedId = "";
             islandNeedsKeyboard = false;
         }
+        if (hotIslandId === id) {
+            clearHotIsland();
+        }
 
         const dockedIdx = dockedIds.indexOf(id);
         if (dockedIdx !== -1) {
@@ -393,6 +436,9 @@ Singleton {
         if (expandedId === id) {
             expandedId = "";
             islandNeedsKeyboard = false;
+        }
+        if (hotIslandId === id) {
+            clearHotIsland();
         }
 
         const dockedIdx = dockedIds.indexOf(id);
@@ -462,6 +508,71 @@ Singleton {
         return true;
     }
 
+    function setHotPauseSource(sourceKey, paused) {
+        const key = String(sourceKey || "");
+        if (key.length === 0) {
+            return;
+        }
+        const hasKey = _hotPauseSources[key] === true;
+        if (!!paused === hasKey) {
+            return;
+        }
+        const next = Object.assign({}, _hotPauseSources);
+        if (paused) {
+            next[key] = true;
+        } else {
+            delete next[key];
+        }
+        _hotPauseSources = next;
+        hotIslandPaused = Object.keys(next).length > 0;
+    }
+
+    function triggerHotIsland(id, durationMs) {
+        if (id !== "audio" && id !== "brightness" && id !== "notifications") {
+            return false;
+        }
+        if (screenLocked || polkitOpen || powerOverlayOpen || controlCenterOpen) {
+            return false;
+        }
+        if (id === "brightness" && brightnessOverlayOpen) {
+            return false;
+        }
+        if (expandedId === id) {
+            return false;
+        }
+
+        const defaultMs = (id === "notifications") ? 4000 : 2200;
+        const resolvedMs = (typeof durationMs === "number" && durationMs > 0)
+            ? Math.round(durationMs)
+            : defaultMs;
+
+        if (hotIslandId !== id) {
+            hotHideTimer.stop();
+            _hotPauseSources = ({});
+            if (hotIslandPaused) {
+                hotIslandPaused = false;
+            }
+            hotIslandId = id;
+        }
+
+        if (!hotIslandPaused) {
+            hotHideTimer.interval = resolvedMs;
+            hotHideTimer.restart();
+        }
+        return true;
+    }
+
+    function clearHotIsland() {
+        hotHideTimer.stop();
+        _hotPauseSources = ({});
+        if (hotIslandPaused) {
+            hotIslandPaused = false;
+        }
+        if (hotIslandId !== "") {
+            hotIslandId = "";
+        }
+    }
+
     function setHovered(id) {
         if (id === "" || isDocked(id)) {
             hoveredId = id;
@@ -474,14 +585,18 @@ Singleton {
             islandNeedsKeyboard = false;
             return;
         }
-        if (!isDocked(id) || !IslandRegistry.supportsStage(id, "expanded")) {
+        const allowTransient = (hotIslandId === id || expandedId === id);
+        if ((!isDocked(id) && !allowTransient) || !IslandRegistry.supportsStage(id, "expanded")) {
             return;
+        }
+        if (hotIslandId !== "") {
+            clearHotIsland();
         }
         expandedId = (expandedId === id) ? "" : id;
         if (expandedId === "") {
             islandNeedsKeyboard = false;
         } else {
-            hoveredId = id;
+            hoveredId = isDocked(id) ? id : "";
             controlCenterOpen = false;
             launcherOpen = false;
             wallpaperCarouselOpen = false;
@@ -496,7 +611,21 @@ Singleton {
         islandNeedsKeyboard = false;
     }
 
+    function closeAllOverlays() {
+        if (controlCenterOpen) controlCenterOpen = false;
+        if (launcherOpen) launcherOpen = false;
+        if (launcherInitialQuery.length > 0) launcherInitialQuery = "";
+        if (wallpaperCarouselOpen) wallpaperCarouselOpen = false;
+        if (powerOverlayOpen) powerOverlayOpen = false;
+        if (brightnessOverlayOpen) brightnessOverlayOpen = false;
+        clearHotIsland();
+        collapseAll();
+    }
+
     function toggleControlCenter() {
+        if (screenLocked) {
+            return false;
+        }
         if (controlCenterOpen) {
             controlCenterOpen = false;
         } else {
@@ -512,6 +641,9 @@ Singleton {
     }
 
     function openLauncher(initialQuery) {
+        if (screenLocked) {
+            return false;
+        }
         const q = (typeof initialQuery === "string") ? initialQuery : "";
         controlCenterOpen = false;
         wallpaperCarouselOpen = false;
@@ -534,6 +666,9 @@ Singleton {
     }
 
     function toggleLauncher() {
+        if (screenLocked) {
+            return false;
+        }
         if (launcherOpen) {
             closeLauncher();
             return false;
@@ -546,6 +681,9 @@ Singleton {
     }
 
     function openWallpaperCarousel() {
+        if (screenLocked) {
+            return false;
+        }
         controlCenterOpen = false;
         launcherOpen = false;
         launcherInitialQuery = "";
@@ -562,6 +700,9 @@ Singleton {
     }
 
     function toggleWallpaperCarousel() {
+        if (screenLocked) {
+            return false;
+        }
         if (wallpaperCarouselOpen) {
             closeWallpaperCarousel();
             return false;
@@ -570,6 +711,9 @@ Singleton {
     }
 
     function openPowerOverlay() {
+        if (screenLocked) {
+            return false;
+        }
         controlCenterOpen = false;
         launcherOpen = false;
         launcherInitialQuery = "";
@@ -585,6 +729,9 @@ Singleton {
     }
 
     function togglePowerOverlay() {
+        if (screenLocked) {
+            return false;
+        }
         if (powerOverlayOpen) {
             closePowerOverlay();
             return false;
@@ -593,6 +740,9 @@ Singleton {
     }
 
     function openBrightnessOverlay() {
+        if (screenLocked) {
+            return false;
+        }
         controlCenterOpen = false;
         launcherOpen = false;
         launcherInitialQuery = "";
@@ -608,6 +758,9 @@ Singleton {
     }
 
     function toggleBrightnessOverlay() {
+        if (screenLocked) {
+            return false;
+        }
         if (brightnessOverlayOpen) {
             closeBrightnessOverlay();
             return false;
@@ -624,6 +777,17 @@ Singleton {
         stateAdapter.currentWallpaper = currentWallpaper;
         stateAdapter.dndEnabled = dndEnabled;
         stateFile.writeAdapter();
+    }
+
+    Timer {
+        id: hotHideTimer
+        interval: 2200
+        repeat: false
+        onTriggered: {
+            if (!state.hotIslandPaused) {
+                state.clearHotIsland();
+            }
+        }
     }
 
     Process {

@@ -14,6 +14,8 @@ ShellRoot {
     readonly property bool _polkitReady: PolkitService.isRegistered
     readonly property bool _networkReady: NetworkService.hasWiredDevice || NetworkService.hasWifiDevice
     readonly property bool _notifReady: NotifService.serverReady
+    readonly property bool _audioReady: AudioService.hasOutput || AudioService.hasInput
+    readonly property bool _powerReady: PowerService.hasBattery || PowerService.hasKeyboardBacklight
 
     // Native multi-monitor background wallpaper renderer (WlrLayer.Background)
     WallpaperLayer {
@@ -53,6 +55,11 @@ ShellRoot {
     // Action-triggered Brightness & Keyboard Backlight Overlay (stays visible: false when inactive)
     BrightnessOverlay {
         id: brightnessOverlay
+    }
+
+    // Native Apple-style Wayland Session Lock Screen (WlSessionLock + local PamContext)
+    LockScreen {
+        id: lockScreen
     }
 
     DetachedHost {

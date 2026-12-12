@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Services.UPower
+import "../core"
 
 Singleton {
     id: power
@@ -101,6 +102,13 @@ Singleton {
 
     Component.onCompleted: {
         maybeLogBatteryState();
+        // One-shot startup probe so internal displays & keyboard backlight D-Bus listener are ready immediately
+        if (!backlightScanProc.running) {
+            backlightScanProc.running = true;
+        }
+        if (!kbdScanProc.running) {
+            kbdScanProc.running = true;
+        }
     }
 
     Connections {
@@ -207,9 +215,18 @@ Singleton {
     property int keyboardMaxValue: 2
     readonly property int keyboardMaxBrightness: keyboardMaxValue
 
-    // Controls the sleeping gdbus monitor process (active strictly while BrightnessOverlay is open)
-    property bool kbdSyncActive: false
+    // Startup noise guard (1500ms) + 300ms anti-bounce guard for external Fn + Space signals
+    property bool startupGuardActive: true
     property double lastKbdWriteMs: 0
+    property bool _rescanBacklightQueued: false
+
+    Timer {
+        id: startupGuardTimer
+        interval: 1500
+        repeat: false
+        running: true
+        onTriggered: power.startupGuardActive = false
+    }
 
     property bool refreshingBrightness: false
     property bool ddcChecked: false
@@ -289,14 +306,6 @@ Singleton {
         return 50;
     }
 
-    function startKbdSync() {
-        kbdSyncActive = true;
-    }
-
-    function stopKbdSync() {
-        kbdSyncActive = false;
-    }
-
     // Handles live UPower D-Bus KbdBacklight signals (e.g. ThinkPad Fn + Space)
     function handleKbdMonitorLine(line) {
         if (!line || line.length === 0) {
@@ -316,14 +325,23 @@ Singleton {
         }
         const maxVal = Math.max(1, keyboardMaxValue);
         keyboardBrightness = clampPercent(Math.round((rawVal / maxVal) * 100));
+
+        if (!startupGuardActive) {
+            if (internalDisplays.length === 0 && !backlightScanProc.running) {
+                backlightScanProc.running = true;
+            }
+            ShellState.triggerHotIsland("brightness", 2200);
+        }
     }
 
-    // Triggered strictly when BrightnessOverlay opens (zero background polling)
+    // Triggered on-demand (BrightnessOverlay, Control Center, or hotBrightness IPC — zero background polling)
     function refreshBrightness() {
         refreshingBrightness = true;
 
         if (!backlightScanProc.running) {
             backlightScanProc.running = true;
+        } else {
+            _rescanBacklightQueued = true;
         }
         if (!kbdScanProc.running) {
             kbdScanProc.running = true;
@@ -496,10 +514,10 @@ Singleton {
         refreshingBrightness = backlightScanProc.running || kbdScanProc.running || ddcScanProc.running;
     }
 
-    // Event-driven UPower KbdBacklight monitor (zero polling; alive ONLY while overlay is open)
+    // Event-driven UPower KbdBacklight monitor (zero-CPU sleeping D-Bus listener whenever hardware exists)
     Process {
         id: kbdMonitorProc
-        running: power.kbdSyncActive && power.hasKeyboardBacklight
+        running: power.hasKeyboardBacklight
         command: [
             "gdbus", "monitor",
             "--system",
@@ -525,6 +543,11 @@ Singleton {
         onExited: (exitCode, exitStatus) => {
             if (exitCode !== 0 && power.internalDisplays.length === 0) {
                 power.internalDisplays = [];
+            }
+            if (power._rescanBacklightQueued) {
+                power._rescanBacklightQueued = false;
+                backlightScanProc.running = true;
+                return;
             }
             power.updateRefreshingFlag();
         }
@@ -681,7 +704,7 @@ Singleton {
     }
 
     Component.onDestruction: {
-        kbdSyncActive = false;
+        startupGuardTimer.stop();
         kbdMonitorProc.running = false;
         backlightDebounce.stop();
         kbdDebounce.stop();
