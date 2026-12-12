@@ -42,7 +42,33 @@ Item {
                     radius: 10
                     color: Theme.accentSurface(chrome.accentColor, 0.2)
 
+                    TimerGaugeIcon {
+                        visible: chrome.islandId === "timer" || chrome.islandId === "countdown"
+                        anchors.centerIn: parent
+                        iconSize: 13
+                        strokeWidth: 1.7
+                        iconColor: chrome.accentColor
+                    }
+
+                    VoiceRecIcon {
+                        visible: chrome.islandId === "voicerec"
+                        anchors.centerIn: parent
+                        iconSize: 13
+                        iconColor: chrome.accentColor
+                    }
+
+                    VideoCameraIcon {
+                        visible: chrome.islandId === "videorec"
+                        anchors.centerIn: parent
+                        iconSize: 13
+                        iconColor: chrome.accentColor
+                    }
+
                     IconGlyph {
+                        visible: chrome.islandId !== "timer"
+                            && chrome.islandId !== "countdown"
+                            && chrome.islandId !== "voicerec"
+                            && chrome.islandId !== "videorec"
                         anchors.centerIn: parent
                         glyph: chrome.icon
                         color: chrome.accentColor

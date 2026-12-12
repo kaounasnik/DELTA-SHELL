@@ -25,6 +25,7 @@ Never ship any of these patterns:
 - **Frosted Pill Wells (Idle -> Hover -> Active):**
   - **Idle button well:** Soft neutral translucent fill (`Qt.rgba(1, 1, 1, 0.10)`) with **zero colored border**, holding a crisp semantic or `#F5F5F7` glyph.
   - **Hover / Keyboard Focus:** Smoothly lift the fill—either brighter frosted glass (`Qt.rgba(1, 1, 1, 0.18)`) or a clean **solid Apple semantic fill** (`Theme.critical`, `Theme.positive`, `Theme.focus`, `Theme.telemetry`) with the icon inverting cleanly to pure `#FFFFFF` (just like iOS Control Center active toggles).
+  - **Standardized Toggle-Active Blue (`Theme.toggleActiveBlue` / `Theme.connectivity`, `#0A84FF`):** All future toggleable system controls (`islandType: "toggle"` or similar on/off utility toggles without a fixed semantic color like red/orange/green) MUST use this exact System Services activated blue (`Theme.toggleActiveBlue`, `#0A84FF`) with a pure `#FFFFFF` glyph when active and the neutral frosted well (`Qt.rgba(1, 1, 1, 0.10)`) when off. Never invent one-off custom blues (e.g. `#669DF6`) for utility toggles.
   - **Active press:** Subtle tactile squeeze (`scale: 0.94`) with slight brightness dip (`0.9` opacity) on release rebound.
 - **Typography:** Clean sans-serif hierarchy—`Font.DemiBold` for primary titles and numerals, `Font.Medium` for controls, `Font.Regular` for secondary `#8E8E93` metadata. Always set `font.features: ({ "tnum": 1 })` on clocks, percentages, and timers.
 

@@ -45,6 +45,7 @@ Singleton {
     readonly property color critical: resolveAccent("critical", "#FF453A")
     readonly property color positive: resolveAccent("positive", "#30D158")
     readonly property color connectivity: resolveAccent("connectivity", "#0A84FF")
+    readonly property color toggleActiveBlue: connectivity
     readonly property color telemetry: resolveAccent("telemetry", "#64D2FF")
     readonly property color focus: resolveAccent("focus", "#BF5AF2")
     readonly property color security: resolveAccent("security", "#5E5CE6")
@@ -52,6 +53,9 @@ Singleton {
     readonly property color memoryIndigo: resolveAccent("memoryIndigo", "#7D7AFF")
     readonly property color diskTeal: resolveAccent("diskTeal", "#66D4CF")
     readonly property color airplaneOrange: resolveAccent("airplaneOrange", "#FFB340")
+    readonly property color autoRotateBlue: toggleActiveBlue
+    readonly property color timerOrange: resolveAccent("timerOrange", "#FFB340")
+    readonly property color countdownBlue: resolveAccent("countdownBlue", "#5AC8FA")
     readonly property color mutedGrey: resolveAccent("mutedGrey", "#8E8E93")
 
     readonly property var accentPalette: ({
@@ -60,6 +64,7 @@ Singleton {
         critical: critical,
         positive: positive,
         connectivity: connectivity,
+        toggleActiveBlue: toggleActiveBlue,
         telemetry: telemetry,
         focus: focus,
         security: security,
@@ -67,6 +72,9 @@ Singleton {
         memoryIndigo: memoryIndigo,
         diskTeal: diskTeal,
         airplaneOrange: airplaneOrange,
+        autoRotateBlue: autoRotateBlue,
+        timerOrange: timerOrange,
+        countdownBlue: countdownBlue,
         mutedGrey: mutedGrey,
         systemAccent: systemAccent
     })

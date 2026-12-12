@@ -20,6 +20,10 @@ Item {
     readonly property bool isPowerTile: islandMeta.id === "power"
     readonly property bool isAirplaneTile: islandMeta.id === "airplane"
     readonly property bool isAutoRotateTile: islandMeta.id === "autorotate"
+    readonly property bool isColorPickerTile: islandMeta.id === "colorpicker"
+    readonly property bool isGaugeTile: islandMeta.id === "timer" || islandMeta.id === "countdown"
+    readonly property bool isVoiceRecTile: islandMeta.id === "voicerec"
+    readonly property bool isVideoRecTile: islandMeta.id === "videorec"
     readonly property bool isActive: isActionTile
         ? actionActive
         : (isToggleTile ? toggleActive : (docked || detached))
@@ -230,8 +234,78 @@ Item {
                     }
                 }
 
+                ColorPickerIcon {
+                    visible: tile.isColorPickerTile
+                    anchors.centerIn: parent
+                    iconSize: 20
+                    strokeWidth: 1.9
+                    iconColor: (tile.isActive || tileArea.containsMouse)
+                        ? tile.accentColor
+                        : Theme.tileOffIcon
+
+                    Behavior on iconColor {
+                        ColorAnimation {
+                            duration: Theme.scaledDuration(140)
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+                }
+
+                TimerGaugeIcon {
+                    visible: tile.isGaugeTile
+                    anchors.centerIn: parent
+                    iconSize: 20
+                    strokeWidth: 1.95
+                    iconColor: tile.isActive ? tile.accentColor : Theme.tileOffIcon
+
+                    Behavior on iconColor {
+                        ColorAnimation {
+                            duration: Theme.scaledDuration(140)
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+                }
+
+                VoiceRecIcon {
+                    visible: tile.isVoiceRecTile
+                    anchors.centerIn: parent
+                    iconSize: 20
+                    iconColor: (tile.isActive || tileArea.containsMouse)
+                        ? tile.accentColor
+                        : Theme.tileOffIcon
+
+                    Behavior on iconColor {
+                        ColorAnimation {
+                            duration: Theme.scaledDuration(140)
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+                }
+
+                VideoCameraIcon {
+                    visible: tile.isVideoRecTile
+                    anchors.centerIn: parent
+                    iconSize: 20
+                    iconColor: tile.isActive
+                        ? (RecordingService.videoRecording ? tile.accentColor : Theme.positive)
+                        : Theme.tileOffIcon
+
+                    Behavior on iconColor {
+                        ColorAnimation {
+                            duration: Theme.scaledDuration(140)
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+                }
+
                 IconGlyph {
-                    visible: !tile.isPowerTile && !tile.isAirplaneTile && !tile.isAutoRotateTile
+                    visible: !tile.isPowerTile
+                        && !tile.isAirplaneTile
+                        && !tile.isAutoRotateTile
+                        && !tile.isColorPickerTile
+                        && !tile.isGaugeTile
+                        && !tile.isVoiceRecTile
+                        && !tile.isVideoRecTile
                     anchors.centerIn: parent
                     glyph: tile.islandMeta.icon || "\uf111"
                     color: {
@@ -347,6 +421,12 @@ Item {
                 } else if (tile.islandMeta.id === "tray") {
                     ShellState.toggleTray();
                 }
+                return;
+            }
+
+            if (tile.isVoiceRecTile) {
+                ShellState.controlCenterOpen = false;
+                RecordingService.stageVoiceRecorder();
                 return;
             }
 

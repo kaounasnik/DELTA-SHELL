@@ -108,7 +108,7 @@ Singleton {
             hasExtended: false,
             hasExpanded: false,
             icon: "\uf2f1",
-            accentToken: "telemetry",
+            accentToken: "toggleActiveBlue",
             componentUrl: "",
             supportedStages: []
         },
@@ -120,7 +120,7 @@ Singleton {
             hasExtended: false,
             hasExpanded: false,
             icon: "\uf085",
-            accentToken: "connectivity",
+            accentToken: "toggleActiveBlue",
             componentUrl: "",
             supportedStages: []
         },
@@ -203,6 +203,28 @@ Singleton {
             supportedStages: ["minimal", "extended", "expanded"]
         },
         {
+            id: "voicerec",
+            name: "Voice Rec",
+            category: "Media",
+            islandType: "standard",
+            hasExpanded: false,
+            icon: "\uf130",
+            accentToken: "critical",
+            componentUrl: Qt.resolvedUrl("../islands/voicerec/VoiceRecIsland.qml").toString(),
+            supportedStages: ["minimal", "extended"]
+        },
+        {
+            id: "videorec",
+            name: "Video Rec",
+            category: "Media",
+            islandType: "standard",
+            hasExpanded: true,
+            icon: "\uf03d",
+            accentToken: "critical",
+            componentUrl: Qt.resolvedUrl("../islands/videorec/VideoRecIsland.qml").toString(),
+            supportedStages: ["minimal", "extended", "expanded"]
+        },
+        {
             id: "cpu",
             name: "CPU",
             category: "Telemetry",
@@ -256,6 +278,39 @@ Singleton {
             accentToken: "diskTeal",
             componentUrl: Qt.resolvedUrl("../islands/disk/DiskIsland.qml").toString(),
             supportedStages: ["minimal", "extended"]
+        },
+        {
+            id: "colorpicker",
+            name: "Color Picker",
+            category: "Utilities",
+            islandType: "action",
+            hasExpanded: false,
+            icon: "\uf1fb",
+            accentToken: "neutral",
+            componentUrl: "",
+            supportedStages: ["minimal"]
+        },
+        {
+            id: "timer",
+            name: "Timer",
+            category: "Utilities",
+            islandType: "standard",
+            hasExpanded: false,
+            icon: "\uf2f2",
+            accentToken: "timerOrange",
+            componentUrl: Qt.resolvedUrl("../islands/timer/TimerIsland.qml").toString(),
+            supportedStages: ["minimal", "extended"]
+        },
+        {
+            id: "countdown",
+            name: "Countdown",
+            category: "Utilities",
+            islandType: "standard",
+            hasExpanded: true,
+            icon: "\uf252",
+            accentToken: "countdownBlue",
+            componentUrl: Qt.resolvedUrl("../islands/countdown/CountdownIsland.qml").toString(),
+            supportedStages: ["minimal", "extended", "expanded"]
         }
     ]
 

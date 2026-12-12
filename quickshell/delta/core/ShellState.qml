@@ -41,6 +41,7 @@ Singleton {
     property string hoveredId: ""
     property string hoveredScreen: ""
     property string expandedId: ""
+    property string stagedExtendedId: ""
     property string reorderingId: ""
 
     onExpandedIdChanged: {
@@ -48,12 +49,18 @@ Singleton {
             hoveredId = "";
             hoveredScreen = "";
         }
+        if (expandedId !== "" && stagedExtendedId !== "") {
+            stagedExtendedId = "";
+        }
     }
 
     onReorderingIdChanged: {
         if (reorderingId !== "" && hoveredId !== "") {
             hoveredId = "";
             hoveredScreen = "";
+        }
+        if (reorderingId !== "" && stagedExtendedId !== "") {
+            stagedExtendedId = "";
         }
     }
 
@@ -79,6 +86,11 @@ Singleton {
 
     // Emitted when a caller injects a query (e.g. ">") while launcher is already open
     signal launcherQueryInjected(string query)
+
+    // Color Picker process coordination state (transient, never persisted)
+    property bool _pickerExited: false
+    property bool _pickerStdoutDone: false
+    property int _pickerExitCode: 0
 
     // True once initial state.json read completes or initializes
     property bool hydrated: false
@@ -372,6 +384,28 @@ Singleton {
         return homeIds.indexOf(id) !== -1;
     }
 
+    function isTransientOnly(id) {
+        return id === "voicerec";
+    }
+
+    function dockTransientIsland(id) {
+        if (!IslandRegistry.exists(id) || !IslandRegistry.isStandard(id)) {
+            return false;
+        }
+        if (isDetached(id)) {
+            return redockIsland(id);
+        }
+        if (!isDocked(id)) {
+            const next = dockedIds.slice();
+            next.push(id);
+            dockedIds = next;
+            if (!isTransientOnly(id)) {
+                persistState();
+            }
+        }
+        return true;
+    }
+
     function toggleHome(id) {
         if (!IslandRegistry.exists(id)) {
             console.warn("[Delta] Cannot toggle Home for unknown island:", id);
@@ -416,8 +450,34 @@ Singleton {
         if (id === "brightness") {
             return openBrightnessOverlay();
         }
+        if (id === "colorpicker") {
+            return launchColorPicker();
+        }
         console.warn("[Delta] Unhandled action island:", id);
         return false;
+    }
+
+    function launchColorPicker() {
+        if (screenLocked) {
+            return false;
+        }
+        closeAllOverlays();
+        colorPickerDelayTimer.restart();
+        return true;
+    }
+
+    function maybeNotifyColorPicker() {
+        if (!_pickerExited || !_pickerStdoutDone) {
+            return;
+        }
+        const raw = String(colorPickerStdout.text || "").trim();
+        const match = /#[0-9A-Fa-f]{6}\b/.exec(raw);
+        if (_pickerExitCode === 0 && match && match.length > 0) {
+            const hex = match[0].toUpperCase();
+            colorNotifyProc.running = false;
+            colorNotifyProc.command = ["notify-send", "-a", "Delta Shell", "Color Copied", hex];
+            colorNotifyProc.running = true;
+        }
     }
 
     function activateIsland(id) {
@@ -442,7 +502,9 @@ Singleton {
             const next = dockedIds.slice();
             next.push(id);
             dockedIds = next;
-            persistState();
+            if (!isTransientOnly(id)) {
+                persistState();
+            }
         }
         return true;
     }
@@ -457,6 +519,9 @@ Singleton {
         if (expandedId === id) {
             expandedId = "";
             islandNeedsKeyboard = false;
+        }
+        if (stagedExtendedId === id) {
+            stagedExtendedId = "";
         }
         if (reorderingId === id) {
             reorderingId = "";
@@ -507,6 +572,9 @@ Singleton {
         if (expandedId === id) {
             expandedId = "";
             islandNeedsKeyboard = false;
+        }
+        if (stagedExtendedId === id) {
+            stagedExtendedId = "";
         }
         if (reorderingId === id) {
             reorderingId = "";
@@ -734,7 +802,7 @@ Singleton {
             hoveredScreen = "";
             return;
         }
-        if (reorderingId !== "" || expandedId !== "") {
+        if (reorderingId !== "" || expandedId !== "" || stagedExtendedId !== "") {
             return;
         }
         if (isDocked(id) && IslandRegistry.supportsStage(id, "extended")) {
@@ -743,6 +811,39 @@ Singleton {
             }
             hoveredScreen = (typeof screenName === "string") ? screenName : "";
             hoveredId = id;
+        }
+    }
+
+    function setStagedExtended(id) {
+        if (id === "") {
+            stagedExtendedId = "";
+            return;
+        }
+        if (!IslandRegistry.exists(id) || !IslandRegistry.supportsStage(id, "extended")) {
+            return;
+        }
+        if (controlCenterOpen) controlCenterOpen = false;
+        if (launcherOpen) {
+            launcherOpen = false;
+            launcherInitialQuery = "";
+        }
+        if (wallpaperCarouselOpen) wallpaperCarouselOpen = false;
+        if (powerOverlayOpen) powerOverlayOpen = false;
+        if (brightnessOverlayOpen) brightnessOverlayOpen = false;
+        if (hotIslandId !== "") clearHotIsland();
+        expandedId = "";
+        islandNeedsKeyboard = false;
+        hoveredId = "";
+        hoveredScreen = "";
+        if (!isDocked(id)) {
+            dockTransientIsland(id);
+        }
+        stagedExtendedId = id;
+    }
+
+    function clearStagedExtended() {
+        if (stagedExtendedId !== "") {
+            stagedExtendedId = "";
         }
     }
 
@@ -775,6 +876,7 @@ Singleton {
 
     function collapseAll() {
         expandedId = "";
+        stagedExtendedId = "";
         hoveredId = "";
         hoveredScreen = "";
         reorderingId = "";
@@ -942,7 +1044,13 @@ Singleton {
         if (!hydrated) {
             return;
         }
-        stateAdapter.dockedIds = dockedIds.slice();
+        const persistedDocked = [];
+        for (let i = 0; i < dockedIds.length; ++i) {
+            if (!isTransientOnly(dockedIds[i])) {
+                persistedDocked.push(dockedIds[i]);
+            }
+        }
+        stateAdapter.dockedIds = persistedDocked;
         stateAdapter.homeIds = homeIds.slice();
         stateAdapter.currentWallpaper = currentWallpaper;
         stateAdapter.dndEnabled = dndEnabled;
@@ -961,6 +1069,50 @@ Singleton {
                 state.clearHotIsland();
             }
         }
+    }
+
+    Timer {
+        id: colorPickerDelayTimer
+        interval: 150
+        repeat: false
+        onTriggered: {
+            state._pickerExited = false;
+            state._pickerStdoutDone = false;
+            state._pickerExitCode = 0;
+            colorPickerProc.running = false;
+            colorPickerProc.command = ["hyprpicker", "-a", "-f", "hex"];
+            colorPickerProc.running = true;
+        }
+    }
+
+    Process {
+        id: colorPickerProc
+
+        stdout: StdioCollector {
+            id: colorPickerStdout
+            onStreamFinished: {
+                state._pickerStdoutDone = true;
+                state.maybeNotifyColorPicker();
+            }
+        }
+
+        onExited: (exitCode, exitStatus) => {
+            state._pickerExitCode = exitCode;
+            state._pickerExited = true;
+            state.maybeNotifyColorPicker();
+        }
+    }
+
+    Process {
+        id: colorNotifyProc
+    }
+
+    Component.onDestruction: {
+        colorPickerDelayTimer.stop();
+        hotHideTimer.stop();
+        colorPickerProc.running = false;
+        colorNotifyProc.running = false;
+        wallpaperScanProc.running = false;
     }
 
     Process {
@@ -990,7 +1142,7 @@ Singleton {
             const savedDocked = stateAdapter.dockedIds || [];
             for (let i = 0; i < savedDocked.length; ++i) {
                 const id = savedDocked[i];
-                if (IslandRegistry.isStandard(id) && validDocked.indexOf(id) === -1) {
+                if (IslandRegistry.isStandard(id) && !state.isTransientOnly(id) && validDocked.indexOf(id) === -1) {
                     validDocked.push(id);
                 }
             }

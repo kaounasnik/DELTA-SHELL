@@ -11,3 +11,7 @@ BrightnessControls 1.0 BrightnessControls.qml
 SparklineGraph 1.0 SparklineGraph.qml
 AirplaneIcon 1.0 AirplaneIcon.qml
 AutoRotateIcon 1.0 AutoRotateIcon.qml
+ColorPickerIcon 1.0 ColorPickerIcon.qml
+TimerGaugeIcon 1.0 TimerGaugeIcon.qml
+VideoCameraIcon 1.0 VideoCameraIcon.qml
+VoiceRecIcon 1.0 VoiceRecIcon.qml

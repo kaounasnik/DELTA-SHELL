@@ -89,10 +89,13 @@ Scope {
             }
             return list;
         }
-        active: (ShellState.expandedId !== "" || hostScope.activeTrayItem !== null) && windows.length > 0
+        active: (ShellState.expandedId !== "" || ShellState.stagedExtendedId !== "" || hostScope.activeTrayItem !== null) && windows.length > 0
         onCleared: {
             if (ShellState.expandedId !== "") {
                 ShellState.collapseAll();
+            }
+            if (ShellState.stagedExtendedId !== "") {
+                ShellState.clearStagedExtended();
             }
             if (hostScope.activeTrayItem !== null) {
                 hostScope.closeTrayMenu();
@@ -116,7 +119,7 @@ Scope {
             readonly property bool showTrayStrip: ShellState.trayEnabled && trayStrip.hasItems
             readonly property bool trayMenuOpenHere: hostScope.activeTrayItem !== null
                 && (hostScope.activeTrayScreen === "" || hostScope.activeTrayScreen === screenName)
-            readonly property bool hasExpandedIsland: ShellState.expandedId !== ""
+            readonly property bool hasExpandedIsland: ShellState.expandedId !== "" || ShellState.stagedExtendedId !== ""
             readonly property bool hasHotIsland: ShellState.hotIslandId !== ""
             readonly property bool showTopCapsule: !isFullscreen
             readonly property bool shouldShowHost: !isFullscreen || hasHotIsland || hasExpandedIsland
@@ -137,6 +140,8 @@ Scope {
             readonly property var stripMetrics: {
                 const ids = ShellState.dockedIds || [];
                 const _spotifyDep = MediaService.isSpotify;
+                const _timerDep = TimerService.swMinimalWidth;
+                const _countdownDep = TimerService.cdMinimalWidth;
                 const positions = ({});
                 let cursorX = 0;
                 for (let i = 0; i < ids.length; ++i) {
@@ -174,6 +179,11 @@ Scope {
                 if (ShellState.expandedId !== "") {
                     return ShellState.expandedId;
                 }
+                if (ShellState.stagedExtendedId !== ""
+                    && ShellState.isDocked(ShellState.stagedExtendedId)
+                    && IslandRegistry.supportsStage(ShellState.stagedExtendedId, "extended")) {
+                    return ShellState.stagedExtendedId;
+                }
                 if (ShellState.hotIslandId !== "") {
                     return ShellState.hotIslandId;
                 }
@@ -191,6 +201,9 @@ Scope {
                 }
                 if (ShellState.expandedId === desiredStageId) {
                     return "expanded";
+                }
+                if (ShellState.stagedExtendedId === desiredStageId) {
+                    return "extended";
                 }
                 if (ShellState.hotIslandId === desiredStageId) {
                     if (desiredStageId === "brightness") {
@@ -313,6 +326,12 @@ Scope {
                 if (id === "media") {
                     return MediaService.isSpotify ? 72 : Theme.islandMinimalSize;
                 }
+                if (id === "timer") {
+                    return TimerService.swMinimalWidth;
+                }
+                if (id === "countdown") {
+                    return TimerService.cdMinimalWidth;
+                }
                 return IslandRegistry.minimalWidthFor(id);
             }
 
@@ -426,7 +445,7 @@ Scope {
             }
 
             function notifySlotHoverEnter(id) {
-                if (ShellState.reorderingId !== "" || ShellState.expandedId !== "" || hostScope.activeTrayItem !== null) {
+                if (ShellState.reorderingId !== "" || ShellState.expandedId !== "" || ShellState.stagedExtendedId !== "" || hostScope.activeTrayItem !== null) {
                     return;
                 }
                 if (!IslandRegistry.supportsStage(id, "extended")) {
@@ -451,6 +470,15 @@ Scope {
                 }
                 if (id === "netusage") {
                     return { w: Theme.islandExtendedWidth, h: 116 };
+                }
+                if (id === "countdown" && mode === "expanded") {
+                    return { w: Theme.islandExpandedWidth, h: 180 };
+                }
+                if (id === "voicerec") {
+                    return { w: 288, h: 60 };
+                }
+                if (id === "videorec") {
+                    return mode === "expanded" ? { w: 420, h: 224 } : { w: 288, h: 60 };
                 }
                 return mode === "expanded"
                     ? { w: Theme.islandExpandedWidth, h: Theme.islandExpandedHeight }

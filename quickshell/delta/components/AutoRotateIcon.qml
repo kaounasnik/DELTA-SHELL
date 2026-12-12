@@ -5,7 +5,7 @@ import "../core"
 Item {
     id: root
 
-    property color iconColor: Theme.telemetry
+    property color iconColor: Theme.toggleActiveBlue
     property real iconSize: 20
     property real strokeWidth: 2.0
 

@@ -15,9 +15,18 @@ Item {
     property bool stageHighlighted: false
 
     readonly property var meta: IslandRegistry.get(islandId)
-    readonly property int preferredMinimalW: islandId === "media"
-        ? (MediaService.isSpotify ? 72 : Theme.islandMinimalSize)
-        : IslandRegistry.minimalWidthFor(islandId)
+    readonly property int preferredMinimalW: {
+        if (islandId === "media") {
+            return MediaService.isSpotify ? 72 : Theme.islandMinimalSize;
+        }
+        if (islandId === "timer") {
+            return TimerService.swMinimalWidth;
+        }
+        if (islandId === "countdown") {
+            return TimerService.cdMinimalWidth;
+        }
+        return IslandRegistry.minimalWidthFor(islandId);
+    }
     readonly property bool supportsExtended: IslandRegistry.supportsStage(islandId, "extended")
     readonly property bool supportsExpanded: IslandRegistry.supportsStage(islandId, "expanded")
 
