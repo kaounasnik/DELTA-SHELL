@@ -10,6 +10,7 @@ Singleton {
 
     // Docked standard island IDs displayed inside the top-center Dynamic Island
     property var dockedIds: []
+    readonly property var activeIds: dockedIds
 
     // Persisted island IDs pinned to the Control Center "Home" tab (starts empty by default)
     property var homeIds: []
@@ -19,6 +20,11 @@ Singleton {
 
     // Persisted Do Not Disturb state
     property bool dndEnabled: false
+
+    // Persisted Batch 1C toggle states
+    property bool autoRotateEnabled: false
+    property bool trayEnabled: true
+    property bool airplaneEnabled: false
 
     // Discovered wallpaper catalog: [{ fileName, filePath, fileUrl }]
     property var wallpaperList: []
@@ -33,7 +39,23 @@ Singleton {
 
     // Transient interaction state for docked islands (only one expanded at a time)
     property string hoveredId: ""
+    property string hoveredScreen: ""
     property string expandedId: ""
+    property string reorderingId: ""
+
+    onExpandedIdChanged: {
+        if (hoveredId !== "") {
+            hoveredId = "";
+            hoveredScreen = "";
+        }
+    }
+
+    onReorderingIdChanged: {
+        if (reorderingId !== "" && hoveredId !== "") {
+            hoveredId = "";
+            hoveredScreen = "";
+        }
+    }
 
     // True strictly while an expanded docked island has an active text input (e.g. Wi-Fi PSK)
     property bool islandNeedsKeyboard: false
@@ -297,6 +319,43 @@ Singleton {
         return dndEnabled;
     }
 
+    function setAutoRotateEnabled(val) {
+        const next = !!val;
+        if (autoRotateEnabled === next) {
+            return;
+        }
+        autoRotateEnabled = next;
+        persistState();
+    }
+
+    function toggleAutoRotate() {
+        setAutoRotateEnabled(!autoRotateEnabled);
+        return autoRotateEnabled;
+    }
+
+    function setTrayEnabled(val) {
+        const next = !!val;
+        if (trayEnabled === next) {
+            return;
+        }
+        trayEnabled = next;
+        persistState();
+    }
+
+    function toggleTray() {
+        setTrayEnabled(!trayEnabled);
+        return trayEnabled;
+    }
+
+    function setAirplaneEnabled(val) {
+        const next = !!val;
+        if (airplaneEnabled === next) {
+            return;
+        }
+        airplaneEnabled = next;
+        persistState();
+    }
+
     function isDocked(id) {
         return dockedIds.indexOf(id) !== -1;
     }
@@ -371,6 +430,10 @@ Singleton {
             return triggerActionIsland(id);
         }
 
+        if (IslandRegistry.isToggle(id)) {
+            return false;
+        }
+
         if (isDetached(id)) {
             return redockIsland(id);
         }
@@ -389,10 +452,14 @@ Singleton {
 
         if (hoveredId === id) {
             hoveredId = "";
+            hoveredScreen = "";
         }
         if (expandedId === id) {
             expandedId = "";
             islandNeedsKeyboard = false;
+        }
+        if (reorderingId === id) {
+            reorderingId = "";
         }
         if (hotIslandId === id) {
             clearHotIsland();
@@ -427,15 +494,22 @@ Singleton {
             console.warn("[Delta] Cannot detach non-standard or unknown island:", id);
             return false;
         }
+        if (!IslandRegistry.supportsStage(id, "extended") && !IslandRegistry.supportsStage(id, "expanded")) {
+            return false;
+        }
 
         const resolvedMode = normalizeDetachMode(id, mode);
 
         if (hoveredId === id) {
             hoveredId = "";
+            hoveredScreen = "";
         }
         if (expandedId === id) {
             expandedId = "";
             islandNeedsKeyboard = false;
+        }
+        if (reorderingId === id) {
+            reorderingId = "";
         }
         if (hotIslandId === id) {
             clearHotIsland();
@@ -508,6 +582,82 @@ Singleton {
         return true;
     }
 
+    function reorderIsland(id, targetIndex, deferPersist) {
+        const fromIdx = dockedIds.indexOf(id);
+        if (fromIdx === -1) {
+            return false;
+        }
+        const clamped = Math.max(0, Math.min(dockedIds.length - 1, Math.round(targetIndex)));
+        if (fromIdx === clamped) {
+            return false;
+        }
+
+        const nextDocked = dockedIds.slice();
+        nextDocked.splice(fromIdx, 1);
+        nextDocked.splice(clamped, 0, id);
+        dockedIds = nextDocked;
+
+        // Keep matching relative order in homeIds for pinned islands while preserving non-docked slots
+        if (homeIds.length > 1) {
+            const dockedPositions = [];
+            const dockedInHome = [];
+            for (let i = 0; i < homeIds.length; ++i) {
+                if (nextDocked.indexOf(homeIds[i]) !== -1) {
+                    dockedPositions.push(i);
+                    dockedInHome.push(homeIds[i]);
+                }
+            }
+            if (dockedInHome.length > 1) {
+                dockedInHome.sort((a, b) => nextDocked.indexOf(a) - nextDocked.indexOf(b));
+                const nextHome = homeIds.slice();
+                let homeChanged = false;
+                for (let k = 0; k < dockedPositions.length; ++k) {
+                    const pos = dockedPositions[k];
+                    if (nextHome[pos] !== dockedInHome[k]) {
+                        nextHome[pos] = dockedInHome[k];
+                        homeChanged = true;
+                    }
+                }
+                if (homeChanged) {
+                    homeIds = nextHome;
+                }
+            }
+        }
+
+        if (!deferPersist) {
+            persistState();
+        }
+        return true;
+    }
+
+    function beginReorder(id) {
+        if (!isDocked(id)) {
+            return false;
+        }
+        if (hotIslandId !== "") {
+            clearHotIsland();
+        }
+        if (expandedId !== "") {
+            expandedId = "";
+            islandNeedsKeyboard = false;
+        }
+        if (hoveredId !== "") {
+            hoveredId = "";
+            hoveredScreen = "";
+        }
+        reorderingId = id;
+        return true;
+    }
+
+    function endReorder(id) {
+        if (reorderingId === "" || (id && reorderingId !== id)) {
+            return false;
+        }
+        reorderingId = "";
+        persistState();
+        return true;
+    }
+
     function setHotPauseSource(sourceKey, paused) {
         const key = String(sourceKey || "");
         if (key.length === 0) {
@@ -531,7 +681,7 @@ Singleton {
         if (id !== "audio" && id !== "brightness" && id !== "notifications") {
             return false;
         }
-        if (screenLocked || polkitOpen || powerOverlayOpen || controlCenterOpen) {
+        if (screenLocked || polkitOpen || powerOverlayOpen || controlCenterOpen || reorderingId !== "") {
             return false;
         }
         if (id === "brightness" && brightnessOverlayOpen) {
@@ -539,6 +689,11 @@ Singleton {
         }
         if (expandedId === id) {
             return false;
+        }
+
+        if (hoveredId !== "" && hoveredId !== id) {
+            hoveredId = "";
+            hoveredScreen = "";
         }
 
         const defaultMs = (id === "notifications") ? 4000 : 2200;
@@ -573,8 +728,20 @@ Singleton {
         }
     }
 
-    function setHovered(id) {
-        if (id === "" || isDocked(id)) {
+    function setHovered(id, screenName) {
+        if (id === "") {
+            hoveredId = "";
+            hoveredScreen = "";
+            return;
+        }
+        if (reorderingId !== "" || expandedId !== "") {
+            return;
+        }
+        if (isDocked(id) && IslandRegistry.supportsStage(id, "extended")) {
+            if (hotIslandId !== "" && hotIslandId !== id) {
+                clearHotIsland();
+            }
+            hoveredScreen = (typeof screenName === "string") ? screenName : "";
             hoveredId = id;
         }
     }
@@ -596,7 +763,8 @@ Singleton {
         if (expandedId === "") {
             islandNeedsKeyboard = false;
         } else {
-            hoveredId = isDocked(id) ? id : "";
+            hoveredId = "";
+            hoveredScreen = "";
             controlCenterOpen = false;
             launcherOpen = false;
             wallpaperCarouselOpen = false;
@@ -608,6 +776,8 @@ Singleton {
     function collapseAll() {
         expandedId = "";
         hoveredId = "";
+        hoveredScreen = "";
+        reorderingId = "";
         islandNeedsKeyboard = false;
     }
 
@@ -776,6 +946,9 @@ Singleton {
         stateAdapter.homeIds = homeIds.slice();
         stateAdapter.currentWallpaper = currentWallpaper;
         stateAdapter.dndEnabled = dndEnabled;
+        stateAdapter.autoRotateEnabled = autoRotateEnabled;
+        stateAdapter.trayEnabled = trayEnabled;
+        stateAdapter.airplaneEnabled = airplaneEnabled;
         stateFile.writeAdapter();
     }
 
@@ -824,6 +997,9 @@ Singleton {
             state.dockedIds = validDocked;
             state.currentWallpaper = stateAdapter.currentWallpaper || "";
             state.dndEnabled = stateAdapter.dndEnabled === true;
+            state.autoRotateEnabled = stateAdapter.autoRotateEnabled === true;
+            state.trayEnabled = stateAdapter.trayEnabled !== false;
+            state.airplaneEnabled = stateAdapter.airplaneEnabled === true;
 
             const validHome = [];
             const savedHome = stateAdapter.homeIds || [];
@@ -846,6 +1022,9 @@ Singleton {
             state.dockedIds = [];
             state.homeIds = [];
             state.dndEnabled = false;
+            state.autoRotateEnabled = false;
+            state.trayEnabled = true;
+            state.airplaneEnabled = false;
             state.hydrated = true;
 
             if (error === FileViewError.FileNotFound) {
@@ -861,6 +1040,9 @@ Singleton {
             property list<string> homeIds: []
             property string currentWallpaper: ""
             property bool dndEnabled: false
+            property bool autoRotateEnabled: false
+            property bool trayEnabled: true
+            property bool airplaneEnabled: false
         }
     }
 }

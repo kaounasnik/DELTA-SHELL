@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import "../core"
 import "../components"
+import "../services"
 
 Item {
     id: tile
@@ -10,13 +11,21 @@ Item {
     property bool docked: false
     property bool detached: false
     property bool actionActive: false
+    property bool toggleActive: false
     property bool isHome: false
     property bool inHomeTab: false
 
     readonly property bool isActionTile: islandMeta.islandType === "action"
+    readonly property bool isToggleTile: islandMeta.islandType === "toggle"
     readonly property bool isPowerTile: islandMeta.id === "power"
-    readonly property bool isActive: isActionTile ? actionActive : (docked || detached)
-    readonly property color accentColor: Theme.accentByToken(islandMeta.accentToken)
+    readonly property bool isAirplaneTile: islandMeta.id === "airplane"
+    readonly property bool isAutoRotateTile: islandMeta.id === "autorotate"
+    readonly property bool isActive: isActionTile
+        ? actionActive
+        : (isToggleTile ? toggleActive : (docked || detached))
+    readonly property color accentColor: islandMeta.id === "media"
+        ? MediaService.coverAccent
+        : Theme.accentByToken(islandMeta.accentToken)
     property real pulseScale: 1.0
 
     // Bare cell — no outer card rectangle, strictly circle + centered label
@@ -55,14 +64,27 @@ Item {
                 }
             }
 
-            // Pure #000000 circular minimal island body
+            // Pure #000000 circular minimal island body (or Apple HIG solid/frosted fill for toggle tiles)
             Rectangle {
                 id: islandCircle
                 anchors.fill: parent
                 radius: width / 2
-                color: Theme.bgPill
-                border.width: 1
+                color: {
+                    if (tile.isToggleTile) {
+                        if (tile.isActive) {
+                            if (tileArea.pressed) return Qt.darker(tile.accentColor, 1.08);
+                            return tileArea.containsMouse ? Qt.lighter(tile.accentColor, 1.06) : tile.accentColor;
+                        }
+                        if (tileArea.pressed) return Qt.rgba(1, 1, 1, 0.14);
+                        return tileArea.containsMouse ? Qt.rgba(1, 1, 1, 0.18) : Qt.rgba(1, 1, 1, 0.10);
+                    }
+                    return Theme.bgPill;
+                }
+                border.width: tile.isToggleTile ? 0 : 1
                 border.color: {
+                    if (tile.isToggleTile) {
+                        return "transparent";
+                    }
                     if (tile.isPowerTile) {
                         if (tileArea.pressed) return Theme.accentSurface(tile.accentColor, 0.72);
                         if (tile.isActive || tileArea.containsMouse) return Theme.accentSurface(tile.accentColor, 0.58);
@@ -78,6 +100,13 @@ Item {
                 }
                 antialiasing: true
                 transformOrigin: Item.Center
+
+                Behavior on color {
+                    ColorAnimation {
+                        duration: Theme.scaledDuration(150)
+                        easing.type: Easing.OutCubic
+                    }
+                }
 
                 states: [
                     State {
@@ -123,8 +152,9 @@ Item {
                     }
                 }
 
-                // Soft inner semantic tint when active
+                // Soft inner semantic tint when active (non-toggle tiles only)
                 Rectangle {
+                    visible: !tile.isToggleTile
                     anchors.fill: parent
                     anchors.margins: 1
                     radius: width / 2
@@ -169,11 +199,46 @@ Item {
                     }
                 }
 
+                AirplaneIcon {
+                    visible: tile.isAirplaneTile
+                    anchors.centerIn: parent
+                    iconSize: 20
+                    iconColor: tile.isActive ? tile.accentColor : Theme.tileOffIcon
+
+                    Behavior on iconColor {
+                        ColorAnimation {
+                            duration: Theme.scaledDuration(140)
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+                }
+
+                AutoRotateIcon {
+                    visible: tile.isAutoRotateTile
+                    anchors.centerIn: parent
+                    iconSize: 21
+                    strokeWidth: 2.0
+                    iconColor: tile.isActive
+                        ? "#FFFFFF"
+                        : (tileArea.containsMouse ? Theme.textPrimary : Qt.rgba(1, 1, 1, 0.72))
+
+                    Behavior on iconColor {
+                        ColorAnimation {
+                            duration: Theme.scaledDuration(140)
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+                }
+
                 IconGlyph {
-                    visible: !tile.isPowerTile
+                    visible: !tile.isPowerTile && !tile.isAirplaneTile && !tile.isAutoRotateTile
                     anchors.centerIn: parent
                     glyph: tile.islandMeta.icon || "\uf111"
                     color: {
+                        if (tile.isToggleTile) {
+                            if (tile.isActive) return "#FFFFFF";
+                            return tileArea.containsMouse ? Theme.textPrimary : Qt.rgba(1, 1, 1, 0.72);
+                        }
                         if (tile.isActive) return tile.accentColor;
                         if (tile.isActionTile && tileArea.containsMouse) return tile.accentColor;
                         return Theme.tileOffIcon;
@@ -189,7 +254,7 @@ Item {
             // Detached/pinned badge shown exclusively for standard detached islands
             Rectangle {
                 id: pinBadge
-                visible: !tile.isActionTile && tile.detached
+                visible: !tile.isActionTile && !tile.isToggleTile && tile.detached
                 anchors.top: parent.top
                 anchors.right: parent.right
                 anchors.topMargin: -2
@@ -273,6 +338,15 @@ Item {
 
             if (tile.isActionTile) {
                 ShellState.triggerActionIsland(tile.islandMeta.id);
+                return;
+            }
+
+            if (tile.isToggleTile) {
+                if (tile.islandMeta.id === "autorotate") {
+                    AutoRotateService.toggle();
+                } else if (tile.islandMeta.id === "tray") {
+                    ShellState.toggleTray();
+                }
                 return;
             }
 

@@ -4,10 +4,10 @@
 Replace the stock CachyOS Noctalia setup with a custom, zero-bloat, Apple-inspired Dynamic Island desktop shell built in Quickshell v0.3+ and Hyprland 0.57.2+ Lua. All active minimal islands live grouped inside a single top `#000000` capsule reserving a fixed non-overlapping exclusive zone, with seamless hover (`extended`), click (`expanded`), and floating (`DetachedHost`) transitions.
 
 ## Architecture Map
-- `quickshell/delta/shell.qml` — Root entrypoint; instantiates hosts, overlays, and eager services (`NetworkService`, `NotifService`).
-- `quickshell/delta/core/` — `Theme.qml`, `Settings.qml`, `ShellState.qml`, `IslandRegistry.qml`, `IslandHost.qml`, `DetachedHost.qml`, `ControlCenter.qml`, `WorkspaceDots.qml`, `IpcRouter.qml`, `PolkitOverlay.qml`, `PowerOverlay.qml`, `BrightnessOverlay.qml`.
-- `quickshell/delta/components/` — Reusable primitives (`PillSurface.qml`, `IconGlyph.qml`, `RingProgress.qml`, `DeltaSlider.qml`, `IslandChrome.qml`, `IslandTile.qml`).
-- `quickshell/delta/services/` — Native singletons (`SystemService`, `HyprlandService`, `PowerService`, `AudioService`, `NetworkService`, `BluetoothService`, `NotifService`).
+- `quickshell/delta/shell.qml` — Root entrypoint; instantiates hosts, overlays, and eager services (`PolkitService`, `NetworkService`, `NotifService`, `AudioService`, `PowerService`).
+- `quickshell/delta/core/` — `Theme.qml`, `Settings.qml`, `ShellState.qml`, `IslandRegistry.qml`, `IslandHost.qml`, `DetachedHost.qml`, `WorkspaceDots.qml`, `IpcRouter.qml`, `PolkitOverlay.qml`, `PowerOverlay.qml`, `BrightnessOverlay.qml`, `LockScreen.qml`.
+- `quickshell/delta/components/` — Reusable primitives (`PillSurface.qml`, `IconGlyph.qml`, `RingProgress.qml`, `DeltaSlider.qml`, `AppleCapsuleSlider.qml`, `IslandChrome.qml`, `SparklineGraph.qml`, `AirplaneIcon.qml`, `AutoRotateIcon.qml`).
+- `quickshell/delta/services/` — Native singletons (`SystemService`, `HyprlandService`, `PowerService`, `AudioService`, `NetworkService`, `BluetoothService`, `NotifService`, `PolkitService`, `TelemetryService`, `MediaService`, `AirplaneService`, `AutoRotateService`).
 - `quickshell/delta/islands/` — Pluggable island modules.
 
 ## Completed Phases
@@ -21,8 +21,18 @@ Replace the stock CachyOS Noctalia setup with a custom, zero-bloat, Apple-inspir
   - Volume & Audio Input/Output Switcher (PipeWire + native `wpctl`/`brightnessctl`/`playerctl` hardware keys)
   - Wi-Fi (4-segment ring, inline PSK entry), Bluetooth (`Discoverable` toggle), Auto-appear Ethernet
   - Calendar (red Sundays, week strip, monthly grid), Notifications (live 4s toast + feed), Do Not Disturb (2-stage purple half-moon)
+- **Phase 3 (Deferred to Phase 7):** Noctalia eviction and modular Hyprland Lua config migration are intentionally skipped for now and folded into the endgame Phase 7 system-aware installer.
 
-## Upcoming Phases
-- **Phase 3 (Next):** Evict Noctalia completely; build clean modular `~/delta-shell/hypr/` Lua config (window modes keybinds, layer rules, autostart, lockscreen) symlinked to `~/.config/hypr/`; verify zero Noctalia leftovers.
-- **Phase 4:** Wave 2 Islands (Media/MPRIS, System Telemetry/Resources, Clipboard, Screenshot/Screenrecord, Timer/Stopwatch, etc. — exact specs TBD).
-- **Phase 5:** Delta Shell Settings App (configure `Home` dock islands, `systemAccent`, wallpaper paths, behavior toggles) + repo install/bootstrap script.
+## Active & Upcoming Phases
+- **Phase 4 (In Progress):** Wave 2 Islands — 6 Island Batches:
+  - **Batch 1 (Done):**
+    - **Batch 1A (Done):** Hardware Telemetry Suite (`TelemetryService`, `SparklineGraph`, CPU, GPU, Memory, Network Usage, Disk)
+    - **Batch 1B (Done):** Native MPRIS Media Player (`MediaService`, `MediaIsland` with album-art dynamic accent & Spotify pill)
+    - **Batch 1C (Done):** Keyboard Layout (minimal-only), Airplane Mode (`AirplaneService`, 2-stage), 2-in-1 Automatic Rotation Toggle (`AutoRotateService`, Control Center toggle), Native System Services / Tray (`SystemTrayStrip` + Wayland `TrayContextMenu`)
+  - **Batches 2–6:** Remaining Wave 2 island batches (Productivity/Timers, Weather, Utilities, etc. — exact batch specs tracked as each starts)
+- **Phase 5:** Delta Shell Settings App (dedicated settings interface — spec TBD).
+- **Phase 6:** System Integration & Hardware Modes:
+  - Custom Hyprland keybinds
+  - Caelestia terminal / clipboard / screenshot ports
+  - ThinkPad Yoga 2-in-1 tablet/orientation mode toggle in Hot Settings
+- **Phase 7 (Endgame):** System-aware CachyOS Hyprland installer (evicts Noctalia cleanly, deploys modular `~/delta-shell/hypr/` Lua config, detects workstation vs. laptop/2-in-1 hardware, and installs/bootstraps Delta Shell end-to-end).

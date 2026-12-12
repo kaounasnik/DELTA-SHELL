@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import Quickshell
 import "."
 import "../components"
+import "../services"
 
 Scope {
     id: detachedHost
@@ -16,7 +17,11 @@ Scope {
             required property string modelData
             readonly property string islandId: modelData
             readonly property var meta: IslandRegistry.get(islandId)
-            readonly property color accentColor: IslandRegistry.accentColor(islandId)
+            readonly property color accentColor: (detachedLoader.active
+                && detachedLoader.item
+                && detachedLoader.item["dynamicAccent"] !== undefined)
+                ? detachedLoader.item.dynamicAccent
+                : (islandId === "media" ? MediaService.coverAccent : IslandRegistry.accentColor(islandId))
             readonly property string pinnedMode: ShellState.detachedMode(islandId)
 
             // Padding and pre-load mode fallbacks before LazyLoader finishes compiling

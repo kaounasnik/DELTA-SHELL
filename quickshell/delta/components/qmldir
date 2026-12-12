@@ -8,3 +8,6 @@ KeyboardBacklightIcon 1.0 KeyboardBacklightIcon.qml
 PowerActionIcon 1.0 PowerActionIcon.qml
 AppleCapsuleSlider 1.0 AppleCapsuleSlider.qml
 BrightnessControls 1.0 BrightnessControls.qml
+SparklineGraph 1.0 SparklineGraph.qml
+AirplaneIcon 1.0 AirplaneIcon.qml
+AutoRotateIcon 1.0 AutoRotateIcon.qml

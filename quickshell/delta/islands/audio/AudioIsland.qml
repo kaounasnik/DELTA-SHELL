@@ -121,6 +121,10 @@ Item {
         WheelHandler {
             acceptedDevices: PointerDevice.AllDevices
             onWheel: event => {
+                if (event.modifiers & Qt.ShiftModifier) {
+                    event.accepted = false;
+                    return;
+                }
                 const delta = (Math.abs(event.angleDelta.y) >= Math.abs(event.angleDelta.x))
                     ? event.angleDelta.y
                     : event.angleDelta.x;

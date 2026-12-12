@@ -5,6 +5,7 @@ import Quickshell.Wayland
 import Quickshell.Hyprland
 import "../core"
 import "../components"
+import "../services"
 
 PanelWindow {
     id: ccWindow
@@ -467,6 +468,8 @@ PanelWindow {
                                     detached: ShellState.detachedIds.indexOf(modelData.id) !== -1
                                     actionActive: (modelData.id === "power" && ShellState.powerOverlayOpen)
                                         || (modelData.id === "brightness" && ShellState.brightnessOverlayOpen)
+                                    toggleActive: (modelData.id === "autorotate" && AutoRotateService.enabled)
+                                        || (modelData.id === "tray" && ShellState.trayEnabled)
                                     isHome: ShellState.homeIds.indexOf(modelData.id) !== -1
                                     inHomeTab: ccWindow.selectedCategory === "Home"
                                 }

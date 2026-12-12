@@ -48,6 +48,11 @@ Singleton {
     readonly property color telemetry: resolveAccent("telemetry", "#64D2FF")
     readonly property color focus: resolveAccent("focus", "#BF5AF2")
     readonly property color security: resolveAccent("security", "#5E5CE6")
+    readonly property color gpuGreen: resolveAccent("gpuGreen", "#76B900")
+    readonly property color memoryIndigo: resolveAccent("memoryIndigo", "#7D7AFF")
+    readonly property color diskTeal: resolveAccent("diskTeal", "#66D4CF")
+    readonly property color airplaneOrange: resolveAccent("airplaneOrange", "#FFB340")
+    readonly property color mutedGrey: resolveAccent("mutedGrey", "#8E8E93")
 
     readonly property var accentPalette: ({
         neutral: neutral,
@@ -58,6 +63,11 @@ Singleton {
         telemetry: telemetry,
         focus: focus,
         security: security,
+        gpuGreen: gpuGreen,
+        memoryIndigo: memoryIndigo,
+        diskTeal: diskTeal,
+        airplaneOrange: airplaneOrange,
+        mutedGrey: mutedGrey,
         systemAccent: systemAccent
     })
 

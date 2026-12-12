@@ -89,6 +89,42 @@ Singleton {
             supportedStages: ["minimal", "extended", "expanded"]
         },
         {
+            id: "kbdlayout",
+            name: "Keyboard",
+            category: "System",
+            islandType: "standard",
+            hasExtended: false,
+            hasExpanded: false,
+            icon: "\uf11c",
+            accentToken: "mutedGrey",
+            componentUrl: Qt.resolvedUrl("../islands/kbdlayout/KbdLayoutIsland.qml").toString(),
+            supportedStages: ["minimal"]
+        },
+        {
+            id: "autorotate",
+            name: "Auto-Rotate",
+            category: "System",
+            islandType: "toggle",
+            hasExtended: false,
+            hasExpanded: false,
+            icon: "\uf2f1",
+            accentToken: "telemetry",
+            componentUrl: "",
+            supportedStages: []
+        },
+        {
+            id: "tray",
+            name: "System Services",
+            category: "System",
+            islandType: "toggle",
+            hasExtended: false,
+            hasExpanded: false,
+            icon: "\uf085",
+            accentToken: "connectivity",
+            componentUrl: "",
+            supportedStages: []
+        },
+        {
             id: "brightness",
             name: "Brightness",
             category: "System",
@@ -142,6 +178,84 @@ Singleton {
             accentToken: "positive",
             componentUrl: Qt.resolvedUrl("../islands/ethernet/EthernetIsland.qml").toString(),
             supportedStages: ["minimal", "extended", "expanded"]
+        },
+        {
+            id: "airplane",
+            name: "Airplane Mode",
+            category: "Connectivity",
+            islandType: "standard",
+            hasExtended: true,
+            hasExpanded: false,
+            icon: "\uf072",
+            accentToken: "airplaneOrange",
+            componentUrl: Qt.resolvedUrl("../islands/airplane/AirplaneIsland.qml").toString(),
+            supportedStages: ["minimal", "extended"]
+        },
+        {
+            id: "media",
+            name: "Media",
+            category: "Media",
+            islandType: "standard",
+            hasExpanded: true,
+            icon: "\uf001",
+            accentToken: "systemAccent",
+            componentUrl: Qt.resolvedUrl("../islands/media/MediaIsland.qml").toString(),
+            supportedStages: ["minimal", "extended", "expanded"]
+        },
+        {
+            id: "cpu",
+            name: "CPU",
+            category: "Telemetry",
+            islandType: "standard",
+            hasExpanded: true,
+            icon: "\uf2db",
+            accentToken: "amber",
+            componentUrl: Qt.resolvedUrl("../islands/cpu/CpuIsland.qml").toString(),
+            supportedStages: ["minimal", "extended", "expanded"]
+        },
+        {
+            id: "gpu",
+            name: "GPU",
+            category: "Telemetry",
+            islandType: "standard",
+            hasExpanded: true,
+            icon: "\udb81\ude1a",
+            accentToken: "gpuGreen",
+            componentUrl: Qt.resolvedUrl("../islands/gpu/GpuIsland.qml").toString(),
+            supportedStages: ["minimal", "extended", "expanded"]
+        },
+        {
+            id: "memory",
+            name: "Memory",
+            category: "Telemetry",
+            islandType: "standard",
+            hasExpanded: true,
+            icon: "\udb80\udf5b",
+            accentToken: "memoryIndigo",
+            componentUrl: Qt.resolvedUrl("../islands/memory/MemoryIsland.qml").toString(),
+            supportedStages: ["minimal", "extended", "expanded"]
+        },
+        {
+            id: "netusage",
+            name: "Network",
+            category: "Telemetry",
+            islandType: "standard",
+            hasExpanded: false,
+            icon: "\uf0ec",
+            accentToken: "telemetry",
+            componentUrl: Qt.resolvedUrl("../islands/netusage/NetUsageIsland.qml").toString(),
+            supportedStages: ["minimal", "extended"]
+        },
+        {
+            id: "disk",
+            name: "Disk",
+            category: "Telemetry",
+            islandType: "standard",
+            hasExpanded: false,
+            icon: "\uf0a0",
+            accentToken: "diskTeal",
+            componentUrl: Qt.resolvedUrl("../islands/disk/DiskIsland.qml").toString(),
+            supportedStages: ["minimal", "extended"]
         }
     ]
 
@@ -163,14 +277,27 @@ Singleton {
         return meta !== null && meta.islandType === "action";
     }
 
+    function isToggle(id) {
+        const meta = get(id);
+        return meta !== null && meta.islandType === "toggle";
+    }
+
     function isStandard(id) {
         const meta = get(id);
-        return meta !== null && meta.islandType !== "action";
+        return meta !== null && meta.islandType === "standard";
+    }
+
+    function hasExtended(id) {
+        const meta = get(id);
+        return meta !== null && meta.hasExtended !== false;
     }
 
     function supportsStage(id, stage) {
         const meta = get(id);
         if (!meta) {
+            return false;
+        }
+        if (stage === "extended" && meta.hasExtended === false) {
             return false;
         }
         if (stage === "expanded" && meta.hasExpanded === false) {

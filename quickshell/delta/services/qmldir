@@ -6,3 +6,7 @@ singleton AudioService 1.0 AudioService.qml
 singleton NetworkService 1.0 NetworkService.qml
 singleton BluetoothService 1.0 BluetoothService.qml
 singleton NotifService 1.0 NotifService.qml
+singleton TelemetryService 1.0 TelemetryService.qml
+singleton MediaService 1.0 MediaService.qml
+singleton AirplaneService 1.0 AirplaneService.qml
+singleton AutoRotateService 1.0 AutoRotateService.qml

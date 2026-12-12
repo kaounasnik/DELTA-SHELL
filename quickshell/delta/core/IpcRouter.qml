@@ -67,5 +67,9 @@ Scope {
         function redock(id: string): bool {
             return ShellState.redockIsland(id);
         }
+
+        function reorder(id: string, targetIndex: int): bool {
+            return ShellState.reorderIsland(id, targetIndex);
+        }
     }
 }

@@ -1,93 +1,122 @@
 import QtQuick
-import QtQuick.Layouts
 import Quickshell
 import "."
 import "../components"
+import "../services"
 
 Item {
     id: slot
 
     required property string islandId
     property var hostWindowRef: null
-    property bool transientSlot: false
+    property Item stripContentRef: null
+    property real targetSlotX: 0
+    property bool animateX: true
+    property bool stageHighlighted: false
 
     readonly property var meta: IslandRegistry.get(islandId)
-    readonly property color accentColor: IslandRegistry.accentColor(islandId)
-    readonly property int preferredMinimalW: IslandRegistry.minimalWidthFor(islandId)
+    readonly property int preferredMinimalW: islandId === "media"
+        ? (MediaService.isSpotify ? 72 : Theme.islandMinimalSize)
+        : IslandRegistry.minimalWidthFor(islandId)
+    readonly property bool supportsExtended: IslandRegistry.supportsStage(islandId, "extended")
     readonly property bool supportsExpanded: IslandRegistry.supportsStage(islandId, "expanded")
-    readonly property bool isExpanded: supportsExpanded && ShellState.expandedId === islandId
-    readonly property bool anotherExpanded: ShellState.expandedId !== "" && !isExpanded
-    readonly property bool isHovered: !transientSlot && ShellState.hoveredId === islandId
-    readonly property bool isHot: ShellState.hotIslandId === islandId
-    readonly property bool childDragging: (islandLoader.active
-        && islandLoader.item
-        && islandLoader.item["dragging"] === true) ? true : false
 
-    readonly property string pauseSourceKey: "slot:"
-        + (hostWindowRef && hostWindowRef.screenName ? hostWindowRef.screenName : "default")
-        + ":" + islandId
-        + (transientSlot ? ":transient" : ":docked")
-    readonly property bool hotInteracting: isHot && (slotHover.hovered || childDragging)
+    property bool draggingSelf: false
+    property real dragVisualX: 0
+    property bool slotReady: false
 
-    readonly property string stage: {
-        if (isExpanded) {
-            return "expanded";
+    Component.onCompleted: Qt.callLater(() => { slotReady = true; })
+
+    implicitWidth: preferredMinimalW
+    implicitHeight: Theme.islandMinimalSize
+    width: preferredMinimalW
+    height: Theme.islandMinimalSize
+
+    x: draggingSelf ? dragVisualX : targetSlotX
+    z: draggingSelf ? 50 : (stageHighlighted ? 10 : 1)
+    scale: draggingSelf ? 1.12 : (dragClickArea.pointerPressed ? 0.94 : 1.0)
+
+    Behavior on width {
+        NumberAnimation {
+            duration: Theme.scaledDuration(180)
+            easing.type: Easing.OutExpo
         }
-        if (isHot) {
-            if (islandId === "notifications") {
-                return "minimal";
-            }
-            if (!anotherExpanded && IslandRegistry.supportsStage(islandId, "extended")) {
-                return "extended";
-            }
-        }
-        if (isHovered && !anotherExpanded && IslandRegistry.supportsStage(islandId, "extended")) {
-            return "extended";
-        }
-        return "minimal";
     }
 
-    implicitWidth: slotLayout.implicitWidth
-    implicitHeight: slotLayout.implicitHeight
+    Behavior on x {
+        enabled: !slot.draggingSelf && slot.animateX && slot.slotReady
+        NumberAnimation {
+            duration: Theme.scaledDuration(200)
+            easing.type: Easing.OutExpo
+        }
+    }
 
-    Layout.alignment: Qt.AlignVCenter
+    Behavior on scale {
+        NumberAnimation {
+            duration: Theme.scaledDuration(160)
+            easing.type: Easing.OutCubic
+        }
+    }
 
-    onHotInteractingChanged: {
-        ShellState.setHotPauseSource(pauseSourceKey, hotInteracting);
+    function triggerPrimaryClick() {
+        if (slot.supportsExpanded) {
+            ShellState.setExpanded(slot.islandId);
+            return;
+        }
+        if (slot.islandId === "dnd") {
+            NotifService.toggleDnd();
+            return;
+        }
+        if (slot.islandId === "kbdlayout") {
+            HyprlandService.cycleKeyboardLayout();
+            return;
+        }
+        if (slot.islandId === "airplane") {
+            AirplaneService.toggle();
+            return;
+        }
+        if (islandLoader.active && islandLoader.item && typeof islandLoader.item.onMinimalClick === "function") {
+            islandLoader.item.onMinimalClick();
+        }
     }
 
     Component.onDestruction: {
-        ShellState.setHotPauseSource(pauseSourceKey, false);
+        if (slot.hostWindowRef && slot.draggingSelf) {
+            slot.hostWindowRef.endSlotReorder(slot.islandId);
+        }
     }
 
-    // Observe pointer hover across the entire slot without stealing clicks from children
+    // Soft frosted Apple halo for active stage target, lifted during drag-to-reorder
+    Rectangle {
+        id: slotHalo
+        anchors.fill: parent
+        radius: height / 2
+        antialiasing: true
+        color: slot.draggingSelf
+            ? Qt.rgba(1, 1, 1, 0.18)
+            : (slot.stageHighlighted
+                ? Qt.rgba(1, 1, 1, 0.12)
+                : (!slot.supportsExtended && slotHover.hovered ? Qt.rgba(1, 1, 1, 0.10) : "transparent"))
+
+        Behavior on color {
+            ColorAnimation {
+                duration: Theme.scaledDuration(150)
+                easing.type: Easing.OutCubic
+            }
+        }
+    }
+
+    // Observe pointer hover without stealing clicks, middle-click, or wheel events
     HoverHandler {
         id: slotHover
         onHoveredChanged: {
-            if (hovered) {
-                hoverExitGrace.stop();
-                if (!slot.transientSlot && !slot.anotherExpanded && !(slot.isHot && slot.islandId === "notifications")) {
-                    ShellState.setHovered(slot.islandId);
-                }
-            } else if (!slot.isExpanded && !slot.transientSlot) {
-                hoverExitGrace.restart();
+            if (hovered && slot.hostWindowRef) {
+                slot.hostWindowRef.notifySlotHoverEnter(slot.islandId);
             }
         }
     }
 
-    // 180ms hover-exit grace prevents edge jitter from snapping the pill shut
-    Timer {
-        id: hoverExitGrace
-        interval: 180
-        repeat: false
-        onTriggered: {
-            if (!slotHover.hovered && !slot.isExpanded && !slot.transientSlot && ShellState.hoveredId === slot.islandId) {
-                ShellState.setHovered("");
-            }
-        }
-    }
-
-    // Asynchronous lazy loader for the island QML component.
+    // Asynchronous lazy loader strictly locked to Stage 1 ("minimal") inside the top capsule
     LazyLoader {
         id: islandLoader
         activeAsync: slot.meta !== null && slot.meta.componentUrl.length > 0
@@ -95,7 +124,10 @@ Item {
 
         onActiveChanged: {
             if (active && item) {
-                item.stage = slot.stage;
+                if (item["suppressLiveToast"] !== undefined) {
+                    item.suppressLiveToast = true;
+                }
+                item.stage = "minimal";
                 item.detached = false;
                 item.windowRef = slot.hostWindowRef;
                 item.parent = islandMount;
@@ -104,12 +136,11 @@ Item {
         }
     }
 
-    // Safe reactive bindings: islandLoader.item is never evaluated while active === false
     Binding {
         when: islandLoader.active
         target: islandLoader.active ? islandLoader.item : null
         property: "stage"
-        value: slot.stage
+        value: "minimal"
     }
 
     Binding {
@@ -126,70 +157,91 @@ Item {
         value: slot.hostWindowRef
     }
 
-    // Active strictly for islands that support Stage 3 (expanded), so 2-stage islands
-    // like Do Not Disturb receive left-click toggles unobstructed.
-    MouseArea {
-        id: slotClickArea
+    // Minimal visual mount (strictly 32px tall; never stretches top bar vertically)
+    Item {
+        id: islandMount
         anchors.fill: parent
-        enabled: slot.supportsExpanded && slot.stage !== "expanded"
-        acceptedButtons: Qt.LeftButton
-        cursorShape: Qt.PointingHandCursor
-        onClicked: ShellState.setExpanded(slot.islandId)
+
+        Rectangle {
+            anchors.centerIn: parent
+            visible: !islandLoader.active
+            width: slot.preferredMinimalW
+            height: Theme.islandMinimalSize
+            radius: Theme.islandMinimalSize / 2
+            color: Theme.tileOffBg
+
+            IconGlyph {
+                anchors.centerIn: parent
+                glyph: slot.meta ? slot.meta.icon : ""
+                color: Theme.tileOffIcon
+                size: Theme.fontMd
+            }
+        }
     }
 
-    ColumnLayout {
-        id: slotLayout
-        anchors.centerIn: parent
-        spacing: slot.stage === "expanded" ? 8 : 0
+    // Unified left-click & 10px drag-to-reorder surface.
+    // Strictly accepts Qt.LeftButton only so MiddleButton (Audio mute) & Wheel (Audio volume) pass through unobstructed.
+    MouseArea {
+        id: dragClickArea
+        anchors.fill: parent
+        z: 10
+        acceptedButtons: Qt.LeftButton
+        preventStealing: slot.draggingSelf
+        cursorShape: slot.draggingSelf ? Qt.ClosedHandCursor : Qt.PointingHandCursor
 
-        // Shared IslandChrome header injected strictly in Stage 3 (expanded)
-        IslandChrome {
-            id: expandedChrome
-            visible: slot.stage === "expanded"
-            Layout.fillWidth: true
-            Layout.leftMargin: 6
-            Layout.rightMargin: 6
-            Layout.topMargin: 4
-            islandId: slot.islandId
-            title: slot.meta ? slot.meta.name : slot.islandId
-            icon: slot.meta ? slot.meta.icon : ""
-            accentColor: slot.accentColor
-            detached: false
-            stage: slot.stage
-            windowRef: slot.hostWindowRef
-            onCollapseRequested: ShellState.setExpanded("")
+        property bool pointerPressed: false
+        property real pressStripX: 0
+        property real pressOffsetInSlot: 0
+
+        onPressed: mouse => {
+            pointerPressed = true;
+            if (!slot.stripContentRef) {
+                return;
+            }
+            const pt = dragClickArea.mapToItem(slot.stripContentRef, mouse.x, mouse.y);
+            pressStripX = pt.x;
+            pressOffsetInSlot = pt.x - slot.x;
         }
 
-        // Visual mount host for the lazy-loaded island Item
-        Item {
-            id: islandMount
-            Layout.alignment: Qt.AlignHCenter | Qt.AlignVCenter
-            Layout.leftMargin: slot.stage === "expanded" ? 6 : 0
-            Layout.rightMargin: slot.stage === "expanded" ? 6 : 0
-            Layout.bottomMargin: slot.stage === "expanded" ? 6 : 0
+        onPositionChanged: mouse => {
+            if (!pointerPressed || !slot.stripContentRef || !slot.hostWindowRef) {
+                return;
+            }
+            const pt = dragClickArea.mapToItem(slot.stripContentRef, mouse.x, mouse.y);
+            if (!slot.draggingSelf) {
+                if (Math.abs(pt.x - pressStripX) >= 10) {
+                    slot.draggingSelf = true;
+                    slot.dragVisualX = slot.hostWindowRef.clampDragX(pt.x - pressOffsetInSlot, slot.width);
+                    slot.hostWindowRef.beginSlotReorder(slot.islandId);
+                    slot.hostWindowRef.updateSlotReorder(slot.islandId, slot.dragVisualX, slot.width);
+                }
+            } else {
+                slot.dragVisualX = slot.hostWindowRef.clampDragX(pt.x - pressOffsetInSlot, slot.width);
+                slot.hostWindowRef.updateSlotReorder(slot.islandId, slot.dragVisualX, slot.width);
+            }
+        }
 
-            implicitWidth: islandLoader.active
-                ? Math.max(slot.stage === "minimal" ? slot.preferredMinimalW : Theme.islandMinimalSize,
-                           islandLoader.item.implicitWidth)
-                : slot.preferredMinimalW
-            implicitHeight: islandLoader.active
-                ? Math.max(Theme.islandMinimalSize, islandLoader.item.implicitHeight)
-                : Theme.islandMinimalSize
+        onReleased: mouse => {
+            const wasDragging = slot.draggingSelf;
+            pointerPressed = false;
+            if (wasDragging) {
+                slot.draggingSelf = false;
+                if (slot.hostWindowRef) {
+                    slot.hostWindowRef.endSlotReorder(slot.islandId);
+                }
+                return;
+            }
+            if (mouse.x >= -6 && mouse.x <= slot.width + 6 && mouse.y >= -6 && mouse.y <= slot.height + 6) {
+                slot.triggerPrimaryClick();
+            }
+        }
 
-            // Lightweight placeholder strictly while async compilation finishes
-            Rectangle {
-                anchors.centerIn: parent
-                visible: !islandLoader.active
-                width: slot.preferredMinimalW
-                height: Theme.islandMinimalSize
-                radius: Theme.islandMinimalSize / 2
-                color: Theme.tileOffBg
-
-                IconGlyph {
-                    anchors.centerIn: parent
-                    glyph: slot.meta ? slot.meta.icon : ""
-                    color: Theme.tileOffIcon
-                    size: Theme.fontMd
+        onCanceled: {
+            pointerPressed = false;
+            if (slot.draggingSelf) {
+                slot.draggingSelf = false;
+                if (slot.hostWindowRef) {
+                    slot.hostWindowRef.endSlotReorder(slot.islandId);
                 }
             }
         }

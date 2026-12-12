@@ -16,6 +16,8 @@ ShellRoot {
     readonly property bool _notifReady: NotifService.serverReady
     readonly property bool _audioReady: AudioService.hasOutput || AudioService.hasInput
     readonly property bool _powerReady: PowerService.hasBattery || PowerService.hasKeyboardBacklight
+    readonly property bool _airplaneReady: AirplaneService.enabled || !AirplaneService.enabled
+    readonly property bool _autoRotateReady: AutoRotateService.available || AutoRotateService.enabled
 
     // Native multi-monitor background wallpaper renderer (WlrLayer.Background)
     WallpaperLayer {

@@ -3,14 +3,79 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Wayland
 import Quickshell.Hyprland
+import Quickshell.Services.SystemTray
 import "."
 import "../components"
 import "../services"
+import "../islands/tray"
 
 Scope {
     id: hostScope
 
-    // Clicking anywhere outside an expanded docked or transient island collapses it cleanly
+    // Shared active System Tray context menu state (at most one menu open across screens)
+    property var activeTrayItem: null
+    property string activeTrayScreen: ""
+    property real activeTrayAnchorX: 0
+
+    function openTrayMenu(item, anchorX, screenName) {
+        if (!item || !item.hasMenu) {
+            return;
+        }
+        if (activeTrayItem === item && activeTrayScreen === screenName) {
+            closeTrayMenu();
+            return;
+        }
+        ShellState.collapseAll();
+        activeTrayScreen = screenName || "";
+        activeTrayAnchorX = anchorX;
+        activeTrayItem = item;
+    }
+
+    function closeTrayMenu() {
+        if (activeTrayItem !== null) {
+            activeTrayItem = null;
+            activeTrayScreen = "";
+        }
+    }
+
+    Connections {
+        target: ShellState
+        function onExpandedIdChanged() {
+            if (ShellState.expandedId !== "") hostScope.closeTrayMenu();
+        }
+        function onControlCenterOpenChanged() {
+            if (ShellState.controlCenterOpen) hostScope.closeTrayMenu();
+        }
+        function onLauncherOpenChanged() {
+            if (ShellState.launcherOpen) hostScope.closeTrayMenu();
+        }
+        function onPowerOverlayOpenChanged() {
+            if (ShellState.powerOverlayOpen) hostScope.closeTrayMenu();
+        }
+        function onBrightnessOverlayOpenChanged() {
+            if (ShellState.brightnessOverlayOpen) hostScope.closeTrayMenu();
+        }
+        function onScreenLockedChanged() {
+            if (ShellState.screenLocked) hostScope.closeTrayMenu();
+        }
+        function onTrayEnabledChanged() {
+            if (!ShellState.trayEnabled) hostScope.closeTrayMenu();
+        }
+    }
+
+    Connections {
+        target: SystemTray.items
+        function onValuesChanged() {
+            if (hostScope.activeTrayItem !== null) {
+                const vals = (SystemTray.items && SystemTray.items.values) ? SystemTray.items.values : [];
+                if (vals.indexOf(hostScope.activeTrayItem) === -1) {
+                    hostScope.closeTrayMenu();
+                }
+            }
+        }
+    }
+
+    // Clicking anywhere outside an expanded docked island or open tray menu collapses it cleanly
     HyprlandFocusGrab {
         id: expandGrab
         windows: {
@@ -24,10 +89,13 @@ Scope {
             }
             return list;
         }
-        active: ShellState.expandedId !== "" && windows.length > 0
+        active: (ShellState.expandedId !== "" || hostScope.activeTrayItem !== null) && windows.length > 0
         onCleared: {
             if (ShellState.expandedId !== "") {
                 ShellState.collapseAll();
+            }
+            if (hostScope.activeTrayItem !== null) {
+                hostScope.closeTrayMenu();
             }
         }
     }
@@ -45,66 +113,441 @@ Scope {
             readonly property string screenName: modelData ? modelData.name : ""
             readonly property bool isFullscreen: HyprlandService.isScreenFullscreen(screenName)
             readonly property bool hasDockedIslands: ShellState.dockedIds.length > 0
+            readonly property bool showTrayStrip: ShellState.trayEnabled && trayStrip.hasItems
+            readonly property bool trayMenuOpenHere: hostScope.activeTrayItem !== null
+                && (hostScope.activeTrayScreen === "" || hostScope.activeTrayScreen === screenName)
             readonly property bool hasExpandedIsland: ShellState.expandedId !== ""
             readonly property bool hasHotIsland: ShellState.hotIslandId !== ""
+            readonly property bool showTopCapsule: !isFullscreen
+            readonly property bool shouldShowHost: !isFullscreen || hasHotIsland || hasExpandedIsland
 
-            // Transient island mounted temporarily when hot (or manually expanded from hot) without mutating dockedIds
-            readonly property string transientIslandId: {
-                if (ShellState.hotIslandId !== "" && !ShellState.isDocked(ShellState.hotIslandId)) {
+            // Strict constant-height top bar geometry (6px top gap + 40px capsule = 46px exclusive zone)
+            readonly property int topGap: 6
+            readonly property int capsuleHeight: 40
+            readonly property int capsulePadH: 4
+            readonly property int stageGap: 6
+            readonly property int fixedExclusiveZone: topGap + capsuleHeight
+            readonly property int screenClampMargin: 12
+
+            // Capped top capsule width for 15+ docked islands
+            readonly property int effectiveScreenWidth: width > 0 ? width : (screen ? screen.width : 1920)
+            readonly property int maxCapsuleWidth: Math.max(240, effectiveScreenWidth - 32)
+
+            // Reactive slot layout metrics inside the horizontal strip
+            readonly property var stripMetrics: {
+                const ids = ShellState.dockedIds || [];
+                const _spotifyDep = MediaService.isSpotify;
+                const positions = ({});
+                let cursorX = 0;
+                for (let i = 0; i < ids.length; ++i) {
+                    const id = ids[i];
+                    const w = slotWidthFor(id);
+                    positions[id] = { x: cursorX, width: w, index: i };
+                    cursorX += w + (i + 1 < ids.length ? Theme.slotSpacing : 0);
+                }
+                return { positions: positions, totalWidth: cursorX };
+            }
+            readonly property real stripNaturalWidth: stripMetrics.totalWidth
+            readonly property real chromeLeftWidth: capsulePadH * 2
+                + workspaceDots.implicitWidth
+                + (hasDockedIslands ? (Theme.slotSpacing * 2 + 1) : 0)
+            readonly property real traySectionWidth: showTrayStrip
+                ? (Theme.slotSpacing * 2 + 1 + trayStrip.implicitWidth)
+                : 0
+            readonly property real maxStripWidth: Math.max(
+                Theme.islandMinimalSize,
+                maxCapsuleWidth - chromeLeftWidth - traySectionWidth
+            )
+            readonly property real visibleStripWidth: hasDockedIslands ? Math.min(stripNaturalWidth, maxStripWidth) : 0
+            readonly property bool stripOverflows: hasDockedIslands && stripNaturalWidth > maxStripWidth + 0.5
+            readonly property real maxStripScrollX: Math.max(0, stripNaturalWidth - visibleStripWidth)
+            readonly property real targetCapsuleWidth: Math.min(
+                maxCapsuleWidth,
+                Math.ceil(chromeLeftWidth + visibleStripWidth + traySectionWidth)
+            )
+
+            // Decoupled Floating Stage resolution (strictly suppressed during drag-to-reorder or open tray menu)
+            readonly property string desiredStageId: {
+                if (ShellState.reorderingId !== "" || hostScope.activeTrayItem !== null) {
+                    return "";
+                }
+                if (ShellState.expandedId !== "") {
+                    return ShellState.expandedId;
+                }
+                if (ShellState.hotIslandId !== "") {
                     return ShellState.hotIslandId;
                 }
-                if (ShellState.expandedId !== "" && !ShellState.isDocked(ShellState.expandedId)) {
-                    return ShellState.expandedId;
+                if (ShellState.hoveredId !== ""
+                    && ShellState.isDocked(ShellState.hoveredId)
+                    && IslandRegistry.supportsStage(ShellState.hoveredId, "extended")) {
+                    return ShellState.hoveredId;
                 }
                 return "";
             }
-            readonly property bool isTransientBrightness: transientIslandId === "brightness"
-            readonly property bool isTransientStandard: transientIslandId !== "" && !isTransientBrightness
-            readonly property bool hasVisibleIslands: hasDockedIslands || transientIslandId !== ""
-            readonly property bool shouldShowHost: !isFullscreen
-                || hasHotIsland
-                || (ShellState.expandedId !== "" && !ShellState.isDocked(ShellState.expandedId))
 
-            readonly property int topGap: 4
+            readonly property string desiredStageMode: {
+                if (desiredStageId === "") {
+                    return "";
+                }
+                if (ShellState.expandedId === desiredStageId) {
+                    return "expanded";
+                }
+                if (ShellState.hotIslandId === desiredStageId) {
+                    if (desiredStageId === "brightness") {
+                        return "brightness";
+                    }
+                    if (desiredStageId === "notifications") {
+                        return "toast";
+                    }
+                    if (IslandRegistry.supportsStage(desiredStageId, "extended")) {
+                        return "extended";
+                    }
+                }
+                return "extended";
+            }
 
-            // Fixed exclusive zone strictly equal to topGap (4) + minimal pill height (32 + 5*2 = 42) = 46px.
-            // NEVER bound to mainPill.height so tiled Hyprland windows stay cleanly below the top bar
-            // while hovering/expanding islands overflows smoothly downward with zero window reflow.
-            readonly property int fixedExclusiveZone: topGap + Theme.islandMinimalSize + Theme.pillPadding * 2
+            readonly property bool stageOpen: desiredStageId !== ""
+            property string renderedStageId: ""
+            property string renderedStageMode: ""
+            property real stageReveal: 0.0
+            property bool stageMorphReady: false
 
+            readonly property bool stageVisible: stageOpen || stageRevealAnim.running || stageReveal > 0.001
+            readonly property bool stageIsBrightness: renderedStageMode === "brightness" && renderedStageId === "brightness"
+            readonly property string stageStandardId: (renderedStageId !== "" && !stageIsBrightness) ? renderedStageId : ""
+            readonly property string stageEffectiveIslandStage: {
+                if (renderedStageMode === "expanded") return "expanded";
+                if (renderedStageMode === "toast") return "toast";
+                return "extended";
+            }
+
+            // Purely reactive 3-zone HoverHandler tracking across minimal strip -> bridge -> floating stage
+            readonly property bool stageChildDragging: floatingStageCard.activeStandardDragging
+                || (stageIsBrightness && hotBrightnessControls.dragging)
+            readonly property string hotPauseKey: "host:" + (screenName.length > 0 ? screenName : "default")
+            readonly property string dragPauseKey: "drag:" + (screenName.length > 0 ? screenName : "default")
+            readonly property bool hotInteracting: hasHotIsland
+                && (bridgeHover.hovered
+                    || floatingCardHover.hovered
+                    || stageChildDragging
+                    || (minimalStripHover.hovered && ShellState.hoveredId === ShellState.hotIslandId))
+            readonly property bool pointerInsideHoverSystem: minimalStripHover.hovered
+                || bridgeHover.hovered
+                || floatingCardHover.hovered
+                || ShellState.hotIslandPaused
+                || ShellState.islandNeedsKeyboard
+            readonly property bool isHoverOwnerScreen: ShellState.hoveredScreen === ""
+                || ShellState.hoveredScreen === screenName
+            readonly property bool shouldCollapseHover: isHoverOwnerScreen
+                && ShellState.hoveredId !== ""
+                && ShellState.expandedId === ""
+                && !pointerInsideHoverSystem
+
+            // Fullscreen / host slide animation state
             property real revealProgress: 1.0
             property bool initialized: false
             property bool fullscreenHotOverlay: false
             readonly property bool hidingAnimRunning: !shouldShowHost
                 && (revealAnim.running || revealProgress > 0.001)
 
-            // Unmap completely once the slide-out completes so zero pointer events are stolen in fullscreen
+            // Unmap completely once hidden so zero pointer events are stolen in fullscreen
             visible: shouldShowHost || hidingAnimRunning
             color: "transparent"
+
             anchors.top: true
+            anchors.left: true
+            anchors.right: true
             margins.top: 0
 
-            // Generous static transparent Wayland surface envelope so morphing
-            // never forces surface reallocation or compositor reflow.
-            implicitWidth: 760
-            implicitHeight: 460
+            // Generous full-width transparent envelope so floating stage never clips on any monitor edge
+            implicitWidth: screen ? screen.width : 1920
+            implicitHeight: 540
 
-            // Reserve fixed top screen space for the minimal bar only; stay 0 in fullscreen even during hot popups
+            // Fixed exclusive zone strictly equal to minimal bar height (46px), 0 in fullscreen
             exclusionMode: ExclusionMode.Normal
             exclusiveZone: isFullscreen ? 0 : fixedExclusiveZone
 
             WlrLayershell.namespace: "delta-island"
-            // Sits on Top normally; promotes strictly to Overlay for transient hot popups over fullscreen apps
             WlrLayershell.layer: fullscreenHotOverlay ? WlrLayer.Overlay : WlrLayer.Top
-            // Switches to OnDemand strictly while an expanded island needs text input (e.g. Wi-Fi PSK)
-            WlrLayershell.keyboardFocus: (shouldShowHost && ShellState.islandNeedsKeyboard)
+            WlrLayershell.keyboardFocus: (shouldShowHost && (ShellState.islandNeedsKeyboard || trayMenuOpenHere))
                 ? WlrKeyboardFocus.OnDemand
                 : WlrKeyboardFocus.None
 
-            // Tight pointer mask covering strictly the centered pill + top-edge pull strip
+            // Exact click-through mask unioning ONLY the top minimal capsule, active hover bridge, floating stage, and active tray menu
             mask: Region {
-                id: pillMask
-                item: hitEnvelope
+                id: hostMask
+
+                Region {
+                    x: hostWindow.showTopCapsule ? Math.floor(topHitEnvelope.x) : 0
+                    y: hostWindow.showTopCapsule ? Math.floor(topHitEnvelope.y) : 0
+                    width: hostWindow.showTopCapsule ? Math.ceil(topHitEnvelope.width) : 0
+                    height: hostWindow.showTopCapsule ? Math.ceil(topHitEnvelope.height) : 0
+                }
+
+                Region {
+                    x: (hostWindow.showTopCapsule && hostWindow.stageOpen) ? Math.floor(hoverBridge.x) : 0
+                    y: (hostWindow.showTopCapsule && hostWindow.stageOpen) ? Math.floor(hoverBridge.y) : 0
+                    width: (hostWindow.showTopCapsule && hostWindow.stageOpen) ? Math.ceil(hoverBridge.width) : 0
+                    height: (hostWindow.showTopCapsule && hostWindow.stageOpen) ? Math.ceil(hoverBridge.height) : 0
+                }
+
+                Region {
+                    x: hostWindow.stageOpen ? Math.floor(floatingStageCard.x) : 0
+                    y: hostWindow.stageOpen ? Math.floor(floatingStageCard.y) : 0
+                    width: hostWindow.stageOpen ? Math.ceil(floatingStageCard.width) : 0
+                    height: hostWindow.stageOpen ? Math.ceil(floatingStageCard.height) : 0
+                }
+
+                Region {
+                    x: (hostWindow.showTopCapsule && hostWindow.trayMenuOpenHere) ? Math.floor(trayContextMenu.x) : 0
+                    y: (hostWindow.showTopCapsule && hostWindow.trayMenuOpenHere) ? Math.floor(trayContextMenu.y) : 0
+                    width: (hostWindow.showTopCapsule && hostWindow.trayMenuOpenHere) ? Math.ceil(trayContextMenu.width) : 0
+                    height: (hostWindow.showTopCapsule && hostWindow.trayMenuOpenHere) ? Math.ceil(trayContextMenu.height) : 0
+                }
+            }
+
+            // =================================================================
+            // HELPERS: SLOT METRICS, MODEL SYNC, REORDERING, HOVER BRIDGE
+            // =================================================================
+            function slotWidthFor(id) {
+                if (id === "media") {
+                    return MediaService.isSpotify ? 72 : Theme.islandMinimalSize;
+                }
+                return IslandRegistry.minimalWidthFor(id);
+            }
+
+            function slotXForId(id) {
+                const info = stripMetrics.positions[id];
+                return info ? info.x : 0;
+            }
+
+            function clampDragX(rawX, slotW) {
+                const maxX = Math.max(0, stripNaturalWidth - slotW);
+                return Math.max(0, Math.min(maxX, rawX));
+            }
+
+            function syncDockedSlotsModel() {
+                const live = ShellState.dockedIds || [];
+                for (let i = dockedSlotsModel.count - 1; i >= 0; --i) {
+                    const entryId = dockedSlotsModel.get(i).slotId;
+                    if (live.indexOf(entryId) === -1) {
+                        dockedSlotsModel.remove(i, 1);
+                    }
+                }
+                for (let j = 0; j < live.length; ++j) {
+                    const id = live[j];
+                    let exists = false;
+                    for (let k = 0; k < dockedSlotsModel.count; ++k) {
+                        if (dockedSlotsModel.get(k).slotId === id) {
+                            exists = true;
+                            break;
+                        }
+                    }
+                    if (!exists) {
+                        dockedSlotsModel.append({ slotId: id });
+                    }
+                }
+            }
+
+            function scrollStripTo(targetX, animate) {
+                const clamped = Math.max(0, Math.min(maxStripScrollX, targetX));
+                stripScrollAnim.stop();
+                if (animate) {
+                    stripScrollAnim.to = clamped;
+                    stripScrollAnim.start();
+                } else {
+                    islandStripFlickable.contentX = clamped;
+                }
+            }
+
+            function beginSlotReorder(id) {
+                collapseTimer.stop();
+                ShellState.beginReorder(id);
+            }
+
+            function updateSlotReorder(id, dragX, slotW) {
+                const ids = ShellState.dockedIds || [];
+                const curIdx = ids.indexOf(id);
+                if (curIdx === -1) {
+                    return;
+                }
+
+                // Gentle auto-scroll when dragging near left/right edges of an overflowing strip
+                if (stripOverflows) {
+                    const viewLeft = islandStripFlickable.contentX;
+                    const viewRight = viewLeft + islandStripFlickable.width;
+                    if (dragX < viewLeft + 22 && viewLeft > 0) {
+                        scrollStripTo(viewLeft - 14, false);
+                    } else if (dragX + slotW > viewRight - 22 && viewLeft < maxStripScrollX) {
+                        scrollStripTo(viewLeft + 14, false);
+                    }
+                }
+
+                const dragCenter = dragX + slotW * 0.5;
+                let targetIdx = curIdx;
+
+                // Walk right across any sibling midpoints crossed
+                while (targetIdx < ids.length - 1) {
+                    const rightId = ids[targetIdx + 1];
+                    const rightInfo = stripMetrics.positions[rightId];
+                    if (!rightInfo) {
+                        break;
+                    }
+                    const rightMid = rightInfo.x + rightInfo.width * 0.5;
+                    if (dragCenter > rightMid) {
+                        targetIdx += 1;
+                    } else {
+                        break;
+                    }
+                }
+
+                // Walk left across any sibling midpoints crossed
+                while (targetIdx > 0 && targetIdx === curIdx) {
+                    const leftId = ids[targetIdx - 1];
+                    const leftInfo = stripMetrics.positions[leftId];
+                    if (!leftInfo) {
+                        break;
+                    }
+                    const leftMid = leftInfo.x + leftInfo.width * 0.5;
+                    if (dragCenter < leftMid) {
+                        targetIdx -= 1;
+                    } else {
+                        break;
+                    }
+                }
+
+                if (targetIdx !== curIdx) {
+                    ShellState.reorderIsland(id, targetIdx, true);
+                }
+            }
+
+            function endSlotReorder(id) {
+                ShellState.endReorder(id);
+            }
+
+            function notifySlotHoverEnter(id) {
+                if (ShellState.reorderingId !== "" || ShellState.expandedId !== "" || hostScope.activeTrayItem !== null) {
+                    return;
+                }
+                if (!IslandRegistry.supportsStage(id, "extended")) {
+                    if (ShellState.hoveredId !== "") {
+                        ShellState.setHovered("");
+                    }
+                    return;
+                }
+                collapseTimer.stop();
+                ShellState.setHovered(id, screenName);
+            }
+
+            function fallbackStageSize(id, mode) {
+                if (mode === "toast") {
+                    return { w: 260, h: 44 };
+                }
+                if (id === "clock") {
+                    return mode === "expanded" ? { w: 212, h: 68 } : { w: 176, h: 54 };
+                }
+                if (id === "media") {
+                    return mode === "expanded" ? { w: 540, h: 244 } : { w: 336, h: 132 };
+                }
+                if (id === "netusage") {
+                    return { w: Theme.islandExtendedWidth, h: 116 };
+                }
+                return mode === "expanded"
+                    ? { w: Theme.islandExpandedWidth, h: Theme.islandExpandedHeight }
+                    : { w: Theme.islandExtendedWidth, h: Theme.islandExtendedHeight };
+            }
+
+            function syncStagePresentation() {
+                if (desiredStageId !== "") {
+                    const wasClosed = !stageVisible || renderedStageId === "" || stageReveal < 0.05;
+                    renderedStageId = desiredStageId;
+                    renderedStageMode = desiredStageMode;
+
+                    if (wasClosed) {
+                        stageMorphReady = false;
+                        Qt.callLater(() => {
+                            if (hostWindow.stageOpen) {
+                                hostWindow.stageMorphReady = true;
+                            }
+                        });
+                    }
+
+                    stageRevealAnim.stop();
+                    stageRevealAnim.to = 1.0;
+                    stageRevealAnim.duration = Theme.scaledDuration(200);
+                    stageRevealAnim.easing.type = Easing.OutExpo;
+                    stageRevealAnim.start();
+                } else {
+                    stageMorphReady = false;
+                    stageRevealAnim.stop();
+                    if (stageReveal > 0.001) {
+                        stageRevealAnim.to = 0.0;
+                        stageRevealAnim.duration = Theme.scaledDuration(130);
+                        stageRevealAnim.easing.type = Easing.InCubic;
+                        stageRevealAnim.start();
+                    } else {
+                        renderedStageId = "";
+                        renderedStageMode = "";
+                    }
+                }
+                Qt.callLater(() => hostMask.changed());
+            }
+
+            // =================================================================
+            // LIFECYCLE, TIMERS & ANIMATIONS
+            // =================================================================
+            Connections {
+                target: ShellState
+                function onDockedIdsChanged() {
+                    hostWindow.syncDockedSlotsModel();
+                }
+                function onHoveredIdChanged() {
+                    if (hostWindow.shouldCollapseHover) {
+                        collapseTimer.restart();
+                    } else if (ShellState.hoveredId === "") {
+                        collapseTimer.stop();
+                    }
+                }
+            }
+
+            ListModel {
+                id: dockedSlotsModel
+            }
+
+            Timer {
+                id: collapseTimer
+                interval: 180
+                repeat: false
+                onTriggered: {
+                    if (!hostWindow.pointerInsideHoverSystem
+                        && ShellState.expandedId === ""
+                        && ShellState.hoveredId !== ""
+                        && hostWindow.isHoverOwnerScreen) {
+                        ShellState.setHovered("");
+                    }
+                }
+            }
+
+            NumberAnimation {
+                id: stripScrollAnim
+                target: islandStripFlickable
+                property: "contentX"
+                duration: Theme.scaledDuration(140)
+                easing.type: Easing.OutCubic
+            }
+
+            NumberAnimation {
+                id: stageRevealAnim
+                target: hostWindow
+                property: "stageReveal"
+                onFinished: {
+                    if (!hostWindow.stageOpen && hostWindow.stageReveal <= 0.001) {
+                        hostWindow.renderedStageId = "";
+                        hostWindow.renderedStageMode = "";
+                        hostWindow.stageMorphReady = false;
+                        hostMask.changed();
+                    }
+                }
             }
 
             NumberAnimation {
@@ -119,20 +562,74 @@ Scope {
             }
 
             Component.onCompleted: {
+                syncDockedSlotsModel();
                 revealProgress = shouldShowHost ? 1.0 : 0.0;
                 fullscreenHotOverlay = isFullscreen && shouldShowHost;
+                if (desiredStageId !== "") {
+                    renderedStageId = desiredStageId;
+                    renderedStageMode = desiredStageMode;
+                    stageReveal = 1.0;
+                    stageMorphReady = true;
+                }
                 initialized = true;
+                Qt.callLater(() => hostMask.changed());
+            }
+
+            Component.onDestruction: {
+                ShellState.setHotPauseSource(hotPauseKey, false);
+                ShellState.setHotPauseSource(dragPauseKey, false);
+            }
+
+            onShouldCollapseHoverChanged: {
+                if (shouldCollapseHover) {
+                    collapseTimer.restart();
+                } else {
+                    collapseTimer.stop();
+                }
+            }
+
+            onDesiredStageIdChanged: {
+                if (initialized) {
+                    syncStagePresentation();
+                }
+            }
+
+            onDesiredStageModeChanged: {
+                if (initialized && desiredStageId !== "") {
+                    renderedStageMode = desiredStageMode;
+                    Qt.callLater(() => hostMask.changed());
+                }
+            }
+
+            onStageChildDraggingChanged: {
+                ShellState.setHotPauseSource(dragPauseKey, stageChildDragging);
+            }
+
+            onHotInteractingChanged: {
+                ShellState.setHotPauseSource(hotPauseKey, hotInteracting);
+            }
+
+            onMaxStripScrollXChanged: {
+                if (islandStripFlickable.contentX > maxStripScrollX) {
+                    scrollStripTo(maxStripScrollX, false);
+                }
             }
 
             onIsFullscreenChanged: {
                 if (isFullscreen) {
                     ShellState.collapseAll();
+                    hostScope.closeTrayMenu();
                     if (!shouldShowHost) {
                         fullscreenHotOverlay = false;
                     }
                 } else {
                     fullscreenHotOverlay = false;
                 }
+                Qt.callLater(() => hostMask.changed());
+            }
+
+            onTrayMenuOpenHereChanged: {
+                Qt.callLater(() => hostMask.changed());
             }
 
             onShouldShowHostChanged: {
@@ -160,176 +657,694 @@ Scope {
 
             onVisibleChanged: {
                 if (visible) {
-                    Qt.callLater(() => pillMask.changed());
+                    Qt.callLater(() => hostMask.changed());
                 }
             }
 
-            // Contiguous centered hit envelope (top-edge touch strip + live unified main pill)
+            // =================================================================
+            // ROOT REVEAL CONTAINER (FULL MONITOR WIDTH x 540px)
+            // =================================================================
             Item {
-                id: hitEnvelope
-
-                anchors.top: parent.top
-                anchors.topMargin: Math.round(-(1.0 - hostWindow.revealProgress) * (Math.max(hostWindow.fixedExclusiveZone, Math.ceil(mainPill.height)) + 16))
-                anchors.horizontalCenter: parent.horizontalCenter
-                width: Math.max(96, mainPill.width)
-                height: hostWindow.topGap + mainPill.height
+                id: hostRoot
+                anchors.fill: parent
                 opacity: hostWindow.revealProgress
                 enabled: hostWindow.shouldShowHost
 
-                onXChanged: pillMask.changed()
-                onYChanged: pillMask.changed()
-                onWidthChanged: pillMask.changed()
-                onHeightChanged: pillMask.changed()
+                readonly property real slideOffsetY: Math.round(
+                    -(1.0 - hostWindow.revealProgress) * (hostWindow.fixedExclusiveZone + 18)
+                )
 
-                // Touch & pointer downward swipe (> 32px) opens Control Center
-                DragHandler {
-                    id: pullDownHandler
-                    target: null
-                    acceptedDevices: PointerDevice.AllDevices
-                    xAxis.enabled: false
-                    yAxis.enabled: true
-                    dragThreshold: 6
+                // -------------------------------------------------------------
+                // 1. CONSTANT-HEIGHT MINIMAL TOP CAPSULE (40px, FULL PILL)
+                // -------------------------------------------------------------
+                Item {
+                    id: topHitEnvelope
+                    visible: hostWindow.showTopCapsule
+                    x: topCapsule.x
+                    y: hostRoot.slideOffsetY
+                    width: Math.max(96, topCapsule.width)
+                    height: hostWindow.topGap + topCapsule.height
 
-                    property bool triggeredThisDrag: false
+                    onXChanged: hostMask.changed()
+                    onYChanged: hostMask.changed()
+                    onWidthChanged: hostMask.changed()
+                    onHeightChanged: hostMask.changed()
 
-                    onActiveChanged: {
-                        if (!active) {
-                            triggeredThisDrag = false;
+                    // Touch & pointer downward swipe (> 32px) opens Control Center (disabled while reordering)
+                    DragHandler {
+                        id: pullDownHandler
+                        target: null
+                        enabled: ShellState.reorderingId === ""
+                        acceptedDevices: PointerDevice.AllDevices
+                        xAxis.enabled: false
+                        yAxis.enabled: true
+                        dragThreshold: 6
+
+                        property bool triggeredThisDrag: false
+
+                        onActiveChanged: {
+                            if (!active) {
+                                triggeredThisDrag = false;
+                            }
                         }
-                    }
 
-                    onCentroidChanged: {
-                        if (!active || triggeredThisDrag || ShellState.controlCenterOpen || hostWindow.isFullscreen) {
-                            return;
-                        }
-                        const dy = centroid.scenePosition.y - centroid.scenePressPosition.y;
-                        if (dy > 32) {
-                            triggeredThisDrag = true;
-                            ShellState.toggleControlCenter();
+                        onCentroidChanged: {
+                            if (!active
+                                || triggeredThisDrag
+                                || ShellState.reorderingId !== ""
+                                || ShellState.controlCenterOpen
+                                || hostWindow.isFullscreen) {
+                                return;
+                            }
+                            const dy = centroid.scenePosition.y - centroid.scenePressPosition.y;
+                            if (dy > 32) {
+                                triggeredThisDrag = true;
+                                ShellState.toggleControlCenter();
+                            }
                         }
                     }
                 }
 
-                // Unified top-center Dynamic Island capsule (#000000)
-                PillSurface {
-                    id: mainPill
+                Rectangle {
+                    id: topCapsule
+                    visible: hostWindow.showTopCapsule
 
-                    anchors.top: parent.top
-                    anchors.topMargin: hostWindow.topGap
-                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: hostWindow.targetCapsuleWidth
+                    height: hostWindow.capsuleHeight
+                    x: Math.round((parent.width - width) * 0.5)
+                    y: hostRoot.slideOffsetY + hostWindow.topGap
+                    radius: height / 2
+                    color: Theme.bgPill
+                    border.width: 1
+                    border.color: Qt.rgba(1, 1, 1, 0.09)
+                    clip: true
+                    antialiasing: true
 
-                    targetWidth: pillRow.implicitWidth + Theme.pillPadding * 2
-                    targetHeight: pillRow.implicitHeight + Theme.pillPadding * 2
-                    targetRadius: {
-                        if (hostWindow.hasExpandedIsland) return Theme.radiusExpanded;
-                        if (hostWindow.isTransientBrightness) return 28;
-                        return Theme.radiusFull;
+                    Behavior on width {
+                        NumberAnimation {
+                            duration: Theme.scaledDuration(200)
+                            easing.type: Easing.OutExpo
+                        }
                     }
-                    springMotion: true
 
-                    onWidthChanged: pillMask.changed()
-                    onHeightChanged: pillMask.changed()
+                    onXChanged: hostMask.changed()
+                    onWidthChanged: hostMask.changed()
 
-                    // Clicking the capsule background opens/closes Control Center
+                    // Clicking empty capsule background opens/closes Control Center
                     MouseArea {
                         anchors.fill: parent
                         acceptedButtons: Qt.LeftButton
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
-                            if (!hostWindow.isFullscreen) {
+                            if (!hostWindow.isFullscreen && ShellState.reorderingId === "") {
                                 ShellState.toggleControlCenter();
                             }
                         }
                     }
 
-                    RowLayout {
-                        id: pillRow
-                        anchors.centerIn: parent
-                        spacing: Theme.slotSpacing
+                    // Permanent 5-dot paged Workspace Manager anchored cleanly on the left
+                    WorkspaceDots {
+                        id: workspaceDots
+                        anchors.left: parent.left
+                        anchors.leftMargin: hostWindow.capsulePadH
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
 
-                        // Permanent 5-dot paged Workspace Manager (always present, never an island)
-                        WorkspaceDots {
-                            id: workspaceDots
+                    // Minimal vertical hairline divider when 1+ docked islands are present
+                    Rectangle {
+                        id: capsuleDivider
+                        visible: hostWindow.hasDockedIslands
+                        anchors.left: workspaceDots.right
+                        anchors.leftMargin: Theme.slotSpacing
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 1
+                        height: 16
+                        color: Theme.borderHairline
+                    }
+
+                    // Clipped horizontal Flickable strip for reorderable docked islands (15+ island overflow safe)
+                    Item {
+                        id: islandStripContainer
+                        visible: hostWindow.hasDockedIslands
+                        anchors.left: capsuleDivider.right
+                        anchors.leftMargin: Theme.slotSpacing
+                        anchors.top: parent.top
+                        anchors.bottom: parent.bottom
+                        width: hostWindow.visibleStripWidth
+
+                        // Zone 1 HoverHandler: reliably tracks pointer across all docked minimal icons without MouseArea theft
+                        HoverHandler {
+                            id: minimalStripHover
                         }
 
-                        // Minimal vertical hairline divider when 1+ docked or transient islands are visible
+                        // Smooth horizontal scrolling via Shift+Wheel (always) or standard wheel over non-wheel icons
+                        WheelHandler {
+                            id: stripWheelHandler
+                            enabled: hostWindow.stripOverflows
+                            acceptedDevices: PointerDevice.AllDevices
+                            onWheel: event => {
+                                const useX = Math.abs(event.angleDelta.x) > Math.abs(event.angleDelta.y);
+                                const delta = useX ? event.angleDelta.x : event.angleDelta.y;
+                                if (delta === 0) {
+                                    return;
+                                }
+                                hostWindow.scrollStripTo(islandStripFlickable.contentX - delta * 0.65, true);
+                                event.accepted = true;
+                            }
+                        }
+
+                        Flickable {
+                            id: islandStripFlickable
+                            anchors.fill: parent
+                            contentWidth: hostWindow.stripNaturalWidth
+                            contentHeight: height
+                            clip: true
+                            boundsBehavior: Flickable.StopAtBounds
+                            flickableDirection: Flickable.HorizontalFlick
+                            interactive: false
+
+                            Item {
+                                id: islandStripContent
+                                width: hostWindow.stripNaturalWidth
+                                height: islandStripFlickable.height
+
+                                Repeater {
+                                    id: dockedRepeater
+                                    model: dockedSlotsModel
+
+                                    delegate: DockedIslandSlot {
+                                        required property string slotId
+                                        islandId: slotId
+                                        hostWindowRef: hostWindow
+                                        stripContentRef: islandStripContent
+                                        y: Math.round((islandStripContent.height - height) * 0.5)
+                                        targetSlotX: hostWindow.slotXForId(slotId)
+                                        stageHighlighted: hostWindow.stageOpen && hostWindow.renderedStageId === slotId
+                                    }
+                                }
+                            }
+                        }
+
+                        // Subtle OLED left edge-fade cue when strip can scroll left
                         Rectangle {
-                            visible: hostWindow.hasVisibleIslands
-                            Layout.alignment: Qt.AlignVCenter
-                            Layout.preferredWidth: 1
-                            Layout.preferredHeight: 16
-                            color: Theme.borderHairline
-                        }
-
-                        // Active docked islands
-                        Repeater {
-                            model: ScriptModel {
-                                values: ShellState.dockedIds
-                            }
-
-                            delegate: DockedIslandSlot {
-                                required property string modelData
-                                islandId: modelData
-                                hostWindowRef: hostWindow
+                            z: 20
+                            visible: hostWindow.stripOverflows && islandStripFlickable.contentX > 1
+                            anchors.left: parent.left
+                            anchors.top: parent.top
+                            anchors.bottom: parent.bottom
+                            anchors.topMargin: 1
+                            anchors.bottomMargin: 1
+                            width: 22
+                            enabled: false
+                            gradient: Gradient {
+                                orientation: Gradient.Horizontal
+                                GradientStop { position: 0.0; color: "#F2000000" }
+                                GradientStop { position: 1.0; color: "#00000000" }
                             }
                         }
 
-                        // Transient hot (or manually expanded from hot) standard island when NOT docked
-                        Repeater {
-                            model: ScriptModel {
-                                values: hostWindow.isTransientStandard ? [hostWindow.transientIslandId] : []
-                            }
-
-                            delegate: DockedIslandSlot {
-                                required property string modelData
-                                islandId: modelData
-                                hostWindowRef: hostWindow
-                                transientSlot: true
+                        // Subtle OLED right edge-fade cue when strip can scroll right
+                        Rectangle {
+                            z: 20
+                            visible: hostWindow.stripOverflows && islandStripFlickable.contentX < hostWindow.maxStripScrollX - 1
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.bottom: parent.bottom
+                            anchors.topMargin: 1
+                            anchors.bottomMargin: 1
+                            width: 22
+                            enabled: false
+                            gradient: Gradient {
+                                orientation: Gradient.Horizontal
+                                GradientStop { position: 0.0; color: "#00000000" }
+                                GradientStop { position: 1.0; color: "#F2000000" }
                             }
                         }
+                    }
 
-                        // Transient promoted thick-capsule Hot Brightness view
-                        Repeater {
-                            model: hostWindow.isTransientBrightness ? 1 : 0
+                    // Whisper-thin hairline divider separating islands from native System Tray apps
+                    Rectangle {
+                        id: trayDivider
+                        visible: hostWindow.showTrayStrip
+                        anchors.left: hostWindow.hasDockedIslands ? islandStripContainer.right : workspaceDots.right
+                        anchors.leftMargin: Theme.slotSpacing
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 1
+                        height: 16
+                        color: Theme.borderHairline
+                    }
 
-                            delegate: Item {
-                                id: hotBrightnessSlot
+                    // Native Quickshell System Services / Tray strip (minimal capsule only, no extended/expanded stages)
+                    SystemTrayStrip {
+                        id: trayStrip
+                        visible: hostWindow.showTrayStrip
+                        anchors.left: trayDivider.right
+                        anchors.leftMargin: Theme.slotSpacing
+                        anchors.verticalCenter: parent.verticalCenter
+                        activeMenuItem: hostWindow.trayMenuOpenHere ? hostScope.activeTrayItem : null
 
-                                readonly property string pauseKey: "hot-brightness:" + hostWindow.screenName
-                                readonly property bool interacting: hotBrightHover.hovered || hotBrightnessControls.dragging
+                        onMenuRequested: (trayItem, anchorItem) => {
+                            let centerX = topCapsule.x + topCapsule.width * 0.5;
+                            if (anchorItem) {
+                                const mapped = anchorItem.mapToItem(hostRoot, anchorItem.width * 0.5, 0);
+                                centerX = mapped.x;
+                            }
+                            hostScope.openTrayMenu(trayItem, centerX, hostWindow.screenName);
+                        }
 
-                                Layout.alignment: Qt.AlignVCenter
-                                // 7px inner padding + 5px pillPadding = 12px concentric margin around 32px (r=16) sliders -> outer r=28
-                                implicitWidth: hotBrightnessControls.implicitWidth + 14
-                                implicitHeight: hotBrightnessControls.implicitHeight + 14
+                        onMenuCloseRequested: hostScope.closeTrayMenu()
+                    }
+                }
 
-                                onInteractingChanged: {
-                                    ShellState.setHotPauseSource(pauseKey, interacting);
+                // -------------------------------------------------------------
+                // 2. ZERO-FLICKER 6px INVISIBLE POINTER BRIDGE
+                // -------------------------------------------------------------
+                Item {
+                    id: hoverBridge
+                    visible: hostWindow.showTopCapsule && hostWindow.stageOpen
+
+                    readonly property bool hasSlotAnchor: hostWindow.stageOpen
+                        && hostWindow.renderedStageId !== ""
+                        && hostWindow.stripMetrics.positions[hostWindow.renderedStageId] !== undefined
+
+                    y: topCapsule.y + topCapsule.height
+                    height: hostWindow.stageGap
+                    x: {
+                        const cardLeft = floatingStageCard.x;
+                        const info = hasSlotAnchor ? hostWindow.stripMetrics.positions[hostWindow.renderedStageId] : null;
+                        if (info) {
+                            const slotLeft = topCapsule.x + islandStripContainer.x + info.x - islandStripFlickable.contentX;
+                            return Math.max(hostWindow.screenClampMargin, Math.floor(Math.min(cardLeft, slotLeft)));
+                        }
+                        return Math.floor(cardLeft);
+                    }
+                    width: {
+                        const cardRight = floatingStageCard.x + floatingStageCard.width;
+                        let rightEdge = cardRight;
+                        const info = hasSlotAnchor ? hostWindow.stripMetrics.positions[hostWindow.renderedStageId] : null;
+                        if (info) {
+                            const slotRight = topCapsule.x + islandStripContainer.x + info.x + info.width - islandStripFlickable.contentX;
+                            rightEdge = Math.max(cardRight, slotRight);
+                        }
+                        return Math.max(1, Math.min(hostWindow.effectiveScreenWidth - hostWindow.screenClampMargin, Math.ceil(rightEdge)) - x);
+                    }
+
+                    onXChanged: hostMask.changed()
+                    onYChanged: hostMask.changed()
+                    onWidthChanged: hostMask.changed()
+                    onHeightChanged: hostMask.changed()
+
+                    // Zone 2 HoverHandler: bridges top minimal strip and floating card seamlessly
+                    HoverHandler {
+                        id: bridgeHover
+                    }
+                }
+
+                // -------------------------------------------------------------
+                // 3. DEDICATED ANCHORED FLOATING STAGE CARD (#000000 OLED PILL)
+                // -------------------------------------------------------------
+                Rectangle {
+                    id: floatingStageCard
+
+                    // Reactive metrics written by the active standard island delegate
+                    property real activeStandardW: 0
+                    property real activeStandardH: 0
+                    property bool activeStandardDragging: false
+                    property color activeStandardAccent: Theme.neutral
+
+                    // Frozen geometry snapshots so fade-out never jumps or collapses while closing
+                    property real latchedW: 272
+                    property real latchedH: 122
+                    property real latchedX: Math.round((hostWindow.effectiveScreenWidth - 272) * 0.5)
+                    property real latchedRadius: 26
+
+                    readonly property var stageMeta: hostWindow.stageStandardId !== ""
+                        ? IslandRegistry.get(hostWindow.stageStandardId)
+                        : null
+
+                    readonly property bool isExpandedMode: hostWindow.renderedStageMode === "expanded"
+                    readonly property bool isToastMode: hostWindow.renderedStageMode === "toast"
+                    readonly property bool isBrightnessMode: hostWindow.stageIsBrightness
+
+                    readonly property real liveContentW: {
+                        if (isBrightnessMode) {
+                            return hotBrightnessControls.implicitWidth;
+                        }
+                        if (activeStandardW > 1) {
+                            return activeStandardW;
+                        }
+                        return hostWindow.fallbackStageSize(hostWindow.renderedStageId, hostWindow.renderedStageMode).w;
+                    }
+
+                    readonly property real liveContentH: {
+                        if (isBrightnessMode) {
+                            return hotBrightnessControls.implicitHeight;
+                        }
+                        if (activeStandardH > 1) {
+                            return activeStandardH;
+                        }
+                        return hostWindow.fallbackStageSize(hostWindow.renderedStageId, hostWindow.renderedStageMode).h;
+                    }
+
+                    readonly property int padH: isBrightnessMode ? 12 : (isExpandedMode ? 12 : 6)
+                    readonly property int padTop: isBrightnessMode ? 12 : (isExpandedMode ? 10 : 6)
+                    readonly property int padBottom: isBrightnessMode ? 12 : (isExpandedMode ? 12 : 6)
+                    readonly property int chromeOverheadH: isExpandedMode ? (stageExpandedChrome.implicitHeight + 8) : 0
+
+                    readonly property real liveTargetW: Math.min(
+                        hostWindow.effectiveScreenWidth - hostWindow.screenClampMargin * 2,
+                        Math.ceil(Math.max(
+                            isExpandedMode ? stageExpandedChrome.implicitWidth : 0,
+                            liveContentW
+                        ) + padH * 2)
+                    )
+
+                    readonly property real liveTargetH: Math.ceil(
+                        liveContentH + chromeOverheadH + padTop + padBottom
+                    )
+
+                    readonly property real liveTargetRadius: {
+                        if (isBrightnessMode) return 28;
+                        if (isToastMode) return Math.min(28, liveTargetH * 0.5);
+                        return Math.min(Math.max(24, Math.min(28, Theme.radiusExpanded)), liveTargetH * 0.5);
+                    }
+
+                    readonly property bool anchoredToDockedSlot: hostWindow.showTopCapsule
+                        && hostWindow.renderedStageId !== ""
+                        && hostWindow.stripMetrics.positions[hostWindow.renderedStageId] !== undefined
+
+                    readonly property real anchorCenterX: {
+                        const info = anchoredToDockedSlot ? hostWindow.stripMetrics.positions[hostWindow.renderedStageId] : null;
+                        if (info) {
+                            const localCenter = info.x + info.width * 0.5 - islandStripFlickable.contentX;
+                            const clampedLocal = Math.max(
+                                info.width * 0.5,
+                                Math.min(Math.max(info.width * 0.5, islandStripFlickable.width - info.width * 0.5), localCenter)
+                            );
+                            return topCapsule.x + islandStripContainer.x + clampedLocal;
+                        }
+                        return hostWindow.effectiveScreenWidth * 0.5;
+                    }
+
+                    readonly property real liveTargetX: Math.round(
+                        Math.max(
+                            hostWindow.screenClampMargin,
+                            Math.min(
+                                Math.max(hostWindow.screenClampMargin, hostWindow.effectiveScreenWidth - liveTargetW - hostWindow.screenClampMargin),
+                                anchorCenterX - liveTargetW * 0.5
+                            )
+                        )
+                    )
+
+                    function latchGeometry() {
+                        if (!hostWindow.stageOpen) {
+                            return;
+                        }
+                        latchedW = liveTargetW;
+                        latchedH = liveTargetH;
+                        latchedX = liveTargetX;
+                        latchedRadius = liveTargetRadius;
+                    }
+
+                    onLiveTargetWChanged: latchGeometry()
+                    onLiveTargetHChanged: latchGeometry()
+                    onLiveTargetXChanged: latchGeometry()
+                    onLiveTargetRadiusChanged: latchGeometry()
+
+                    Connections {
+                        target: hostWindow
+                        function onStageOpenChanged() {
+                            if (hostWindow.stageOpen) {
+                                floatingStageCard.latchGeometry();
+                            }
+                        }
+                    }
+
+                    visible: hostWindow.stageVisible && hostWindow.renderedStageId !== ""
+                    x: latchedX
+                    y: hostRoot.slideOffsetY + (hostWindow.showTopCapsule
+                        ? (hostWindow.topGap + hostWindow.capsuleHeight + hostWindow.stageGap)
+                        : hostWindow.topGap)
+                    width: Math.max(1, latchedW)
+                    height: Math.max(1, latchedH)
+                    radius: Math.min(latchedRadius, Math.min(width, height) * 0.5)
+
+                    color: Theme.bgPill
+                    border.width: 1
+                    border.color: Qt.rgba(1, 1, 1, 0.09)
+                    clip: true
+                    antialiasing: true
+
+                    opacity: hostWindow.stageReveal
+                    scale: 0.94 + 0.06 * hostWindow.stageReveal
+                    transformOrigin: Item.Top
+
+                    Behavior on x {
+                        enabled: hostWindow.stageMorphReady
+                        NumberAnimation {
+                            duration: Theme.scaledDuration(200)
+                            easing.type: Easing.OutExpo
+                        }
+                    }
+
+                    Behavior on width {
+                        enabled: hostWindow.stageMorphReady
+                        NumberAnimation {
+                            duration: Theme.scaledDuration(200)
+                            easing.type: Easing.OutExpo
+                        }
+                    }
+
+                    Behavior on height {
+                        enabled: hostWindow.stageMorphReady
+                        NumberAnimation {
+                            duration: Theme.scaledDuration(200)
+                            easing.type: Easing.OutExpo
+                        }
+                    }
+
+                    Behavior on radius {
+                        enabled: hostWindow.stageMorphReady
+                        NumberAnimation {
+                            duration: Theme.scaledDuration(200)
+                            easing.type: Easing.OutExpo
+                        }
+                    }
+
+                    onXChanged: hostMask.changed()
+                    onYChanged: hostMask.changed()
+                    onWidthChanged: hostMask.changed()
+                    onHeightChanged: hostMask.changed()
+
+                    // Zone 3 HoverHandler: reliably resets on Wayland when pointer leaves PanelWindow.mask
+                    HoverHandler {
+                        id: floatingCardHover
+                    }
+
+                    // Background click surface behind controls: expands extended 3-stage cards, absorbs other clicks
+                    MouseArea {
+                        anchors.fill: parent
+                        acceptedButtons: Qt.LeftButton
+                        cursorShape: (hostWindow.renderedStageMode === "extended"
+                            && IslandRegistry.supportsStage(hostWindow.renderedStageId, "expanded"))
+                            ? Qt.PointingHandCursor
+                            : Qt.ArrowCursor
+                        onClicked: {
+                            if (hostWindow.renderedStageMode === "extended"
+                                && IslandRegistry.supportsStage(hostWindow.renderedStageId, "expanded")) {
+                                ShellState.setExpanded(hostWindow.renderedStageId);
+                            }
+                        }
+                    }
+
+                    // Standard island content container (Extended, Expanded with IslandChrome, or Notification Toast)
+                    ColumnLayout {
+                        id: standardStageLayout
+                        visible: !floatingStageCard.isBrightnessMode
+                        anchors.fill: parent
+                        anchors.leftMargin: floatingStageCard.padH
+                        anchors.rightMargin: floatingStageCard.padH
+                        anchors.topMargin: floatingStageCard.padTop
+                        anchors.bottomMargin: floatingStageCard.padBottom
+                        spacing: floatingStageCard.isExpandedMode ? 8 : 0
+
+                        IslandChrome {
+                            id: stageExpandedChrome
+                            visible: floatingStageCard.isExpandedMode && hostWindow.stageStandardId !== ""
+                            Layout.fillWidth: true
+                            islandId: hostWindow.stageStandardId
+                            title: floatingStageCard.stageMeta ? floatingStageCard.stageMeta.name : hostWindow.stageStandardId
+                            icon: floatingStageCard.stageMeta ? floatingStageCard.stageMeta.icon : ""
+                            accentColor: floatingStageCard.activeStandardAccent
+                            detached: false
+                            stage: "expanded"
+                            windowRef: hostWindow
+                            onCollapseRequested: ShellState.setExpanded("")
+                        }
+
+                        Item {
+                            id: standardStageMount
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+
+                            Repeater {
+                                id: stageRepeater
+                                model: ScriptModel {
+                                    values: hostWindow.stageStandardId !== "" ? [hostWindow.stageStandardId] : []
                                 }
 
-                                Component.onDestruction: {
-                                    ShellState.setHotPauseSource(pauseKey, false);
-                                }
+                                delegate: Item {
+                                    id: stageDelegate
 
-                                // Absorb background clicks inside the brightness hot slot so Control Center does not open
-                                MouseArea {
+                                    required property string modelData
+                                    readonly property var meta: IslandRegistry.get(modelData)
+                                    readonly property real loadedW: stageIslandLoader.active
+                                        ? Math.max(Theme.islandMinimalSize, stageIslandLoader.item.implicitWidth)
+                                        : hostWindow.fallbackStageSize(modelData, hostWindow.renderedStageMode).w
+                                    readonly property real loadedH: stageIslandLoader.active
+                                        ? Math.max(Theme.islandMinimalSize, stageIslandLoader.item.implicitHeight)
+                                        : hostWindow.fallbackStageSize(modelData, hostWindow.renderedStageMode).h
+                                    readonly property bool childDragging: (stageIslandLoader.active
+                                        && stageIslandLoader.item
+                                        && stageIslandLoader.item["dragging"] === true) ? true : false
+                                    readonly property color resolvedAccent: (stageIslandLoader.active
+                                        && stageIslandLoader.item
+                                        && stageIslandLoader.item["dynamicAccent"] !== undefined)
+                                        ? stageIslandLoader.item.dynamicAccent
+                                        : (modelData === "media" ? MediaService.coverAccent : IslandRegistry.accentColor(modelData))
+
                                     anchors.fill: parent
-                                    acceptedButtons: Qt.LeftButton
-                                }
+                                    opacity: stageIslandLoader.active ? 1.0 : 0.0
 
-                                HoverHandler {
-                                    id: hotBrightHover
-                                }
+                                    Behavior on opacity {
+                                        NumberAnimation {
+                                            duration: Theme.scaledDuration(140)
+                                            easing.type: Easing.OutCubic
+                                        }
+                                    }
 
-                                BrightnessControls {
-                                    id: hotBrightnessControls
-                                    anchors.centerIn: parent
-                                    controlWidth: Theme.islandExtendedWidth
-                                    showEmptyFallback: true
+                                    Binding {
+                                        target: floatingStageCard
+                                        property: "activeStandardW"
+                                        value: stageDelegate.loadedW
+                                    }
+
+                                    Binding {
+                                        target: floatingStageCard
+                                        property: "activeStandardH"
+                                        value: stageDelegate.loadedH
+                                    }
+
+                                    Binding {
+                                        target: floatingStageCard
+                                        property: "activeStandardDragging"
+                                        value: stageDelegate.childDragging
+                                    }
+
+                                    Binding {
+                                        target: floatingStageCard
+                                        property: "activeStandardAccent"
+                                        value: stageDelegate.resolvedAccent
+                                    }
+
+                                    LazyLoader {
+                                        id: stageIslandLoader
+                                        activeAsync: stageDelegate.meta !== null && stageDelegate.meta.componentUrl.length > 0
+                                        source: stageDelegate.meta ? stageDelegate.meta.componentUrl : ""
+
+                                        onActiveChanged: {
+                                            if (active && item) {
+                                                if (item["suppressLiveToast"] !== undefined) {
+                                                    item.suppressLiveToast = false;
+                                                }
+                                                item.stage = hostWindow.stageEffectiveIslandStage;
+                                                item.detached = false;
+                                                item.windowRef = hostWindow;
+                                                item.parent = stageDelegate;
+                                                item.anchors.fill = stageDelegate;
+                                            }
+                                        }
+                                    }
+
+                                    Binding {
+                                        when: stageIslandLoader.active
+                                        target: stageIslandLoader.active ? stageIslandLoader.item : null
+                                        property: "stage"
+                                        value: hostWindow.stageEffectiveIslandStage
+                                    }
+
+                                    Binding {
+                                        when: stageIslandLoader.active
+                                        target: stageIslandLoader.active ? stageIslandLoader.item : null
+                                        property: "detached"
+                                        value: false
+                                    }
+
+                                    Binding {
+                                        when: stageIslandLoader.active
+                                        target: stageIslandLoader.active ? stageIslandLoader.item : null
+                                        property: "windowRef"
+                                        value: hostWindow
+                                    }
                                 }
                             }
                         }
                     }
+
+                    // Transient Hot Brightness controls rendered inside the floating stage
+                    BrightnessControls {
+                        id: hotBrightnessControls
+                        visible: floatingStageCard.isBrightnessMode
+                        anchors.centerIn: parent
+                        controlWidth: Theme.islandExtendedWidth
+                        showEmptyFallback: true
+                    }
+                }
+
+                // -------------------------------------------------------------
+                // 4. NATIVE WAYLAND SYSTEM TRAY CONTEXT MENU (#000000 OLED PILL)
+                // -------------------------------------------------------------
+                TrayContextMenu {
+                    id: trayContextMenu
+                    z: 40
+                    open: hostWindow.showTopCapsule && hostWindow.trayMenuOpenHere
+                    visible: open
+                    trayItem: hostWindow.trayMenuOpenHere ? hostScope.activeTrayItem : null
+
+                    x: Math.round(
+                        Math.max(
+                            hostWindow.screenClampMargin,
+                            Math.min(
+                                Math.max(hostWindow.screenClampMargin, hostWindow.effectiveScreenWidth - width - hostWindow.screenClampMargin),
+                                hostScope.activeTrayAnchorX - width * 0.5
+                            )
+                        )
+                    )
+                    y: hostRoot.slideOffsetY + hostWindow.topGap + hostWindow.capsuleHeight + hostWindow.stageGap
+
+                    opacity: open ? 1.0 : 0.0
+                    scale: open ? 1.0 : 0.94
+                    transformOrigin: Item.Top
+
+                    Behavior on opacity {
+                        NumberAnimation {
+                            duration: Theme.scaledDuration(160)
+                            easing.type: Easing.OutExpo
+                        }
+                    }
+
+                    Behavior on scale {
+                        NumberAnimation {
+                            duration: Theme.scaledDuration(180)
+                            easing.type: Easing.OutExpo
+                        }
+                    }
+
+                    onXChanged: hostMask.changed()
+                    onYChanged: hostMask.changed()
+                    onWidthChanged: hostMask.changed()
+                    onHeightChanged: hostMask.changed()
+                    onCloseRequested: hostScope.closeTrayMenu()
                 }
             }
         }

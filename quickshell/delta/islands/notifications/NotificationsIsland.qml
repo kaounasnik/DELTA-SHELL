@@ -12,14 +12,15 @@ Item {
     property string stage: "minimal"
     property bool detached: false
     property var windowRef: null
+    property bool suppressLiveToast: false
 
     readonly property bool isDnd: NotifService.dndEnabled
     readonly property int count: NotifService.unreadCount
     readonly property var toastNotif: NotifService.activeToast
-    readonly property bool showLiveToast: stage === "minimal"
-        && !detached
-        && NotifService.toastVisible
+    readonly property bool showLiveToast: !detached
         && toastNotif !== null
+        && (stage === "toast"
+            || (stage === "minimal" && !suppressLiveToast && NotifService.toastVisible))
 
     readonly property color badgeColor: NotifService.hasCritical ? Theme.critical : Theme.telemetry
 
