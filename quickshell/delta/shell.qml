@@ -23,6 +23,8 @@ ShellRoot {
     readonly property bool _downloadsReady: DownloadService.hasActiveDownloads || !DownloadService.hasActiveDownloads
     readonly property bool _waterReady: WaterService.hydrated || !WaterService.hydrated
     readonly property bool _pomodoroReady: PomodoroService.hydrated || !PomodoroService.hydrated
+    readonly property bool _captureToolsReady: CaptureToolsService.busy || !CaptureToolsService.busy
+    readonly property bool _idleInhibitorReady: IdleInhibitorService.active || !IdleInhibitorService.active
 
     // Native multi-monitor background wallpaper renderer (WlrLayer.Background)
     WallpaperLayer {

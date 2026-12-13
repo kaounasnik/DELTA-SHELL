@@ -4,10 +4,10 @@
 Replace the stock CachyOS Noctalia setup with a custom, zero-bloat, Apple-inspired Dynamic Island desktop shell built in Quickshell v0.3+ and Hyprland 0.57.2+ Lua. All active minimal islands live grouped inside a single top `#000000` capsule reserving a fixed non-overlapping exclusive zone, with seamless hover (`extended`), click (`expanded`), and floating (`DetachedHost`) transitions.
 
 ## Architecture Map
-- `quickshell/delta/shell.qml` — Root entrypoint; instantiates hosts, overlays, and eager services (`PolkitService`, `NetworkService`, `NotifService`, `AudioService`, `PowerService`, `AirplaneService`, `AutoRotateService`, `BluetoothService`, `ProductivityService`, `DownloadService`, `WaterService`, `PomodoroService`).
+- `quickshell/delta/shell.qml` — Root entrypoint; instantiates hosts, overlays, and eager services (`PolkitService`, `NetworkService`, `NotifService`, `AudioService`, `PowerService`, `AirplaneService`, `AutoRotateService`, `BluetoothService`, `ProductivityService`, `DownloadService`, `WaterService`, `PomodoroService`, `CaptureToolsService`, `IdleInhibitorService`).
 - `quickshell/delta/core/` — `Theme.qml`, `Settings.qml`, `ShellState.qml`, `IslandRegistry.qml`, `IslandHost.qml`, `DetachedHost.qml`, `WorkspaceDots.qml`, `IpcRouter.qml`, `PolkitOverlay.qml`, `PowerOverlay.qml`, `BrightnessOverlay.qml`, `LockScreen.qml`.
-- `quickshell/delta/components/` — Reusable primitives (`PillSurface.qml`, `IconGlyph.qml`, `RingProgress.qml`, `DeltaSlider.qml`, `AppleCapsuleSlider.qml`, `IslandChrome.qml`, `SparklineGraph.qml`, `AirplaneIcon.qml`, `AutoRotateIcon.qml`, `ColorPickerIcon.qml`, `TimerGaugeIcon.qml`, `VideoCameraIcon.qml`, `VoiceRecIcon.qml`, `SpiderWebIcon.qml`, `BluetoothDeviceIcon.qml`, `WeatherIcon.qml`, `IssIcon.qml`, `AntigravityLogo.qml`, `PackageBoxIcon.qml`, `FlightMap.qml`, `MarketChart.qml`).
-- `quickshell/delta/services/` — Native singletons (`SystemService`, `HyprlandService`, `PowerService`, `AudioService`, `NetworkService`, `BluetoothService`, `NotifService`, `PolkitService`, `TelemetryService`, `MediaService`, `AirplaneService`, `AutoRotateService`, `RecordingService`, `TimerService`, `ProductivityService`, `LocationService`, `WeatherService`, `IssService`, `AntigravityService`, `PackageService`, `FlightService`, `CryptoService`, `StockService`, `DownloadsService`, `GameAudioService`, `WaterService`, `CigaretteService`, `PomodoroService`).
+- `quickshell/delta/components/` — Reusable primitives (`PillSurface.qml`, `IconGlyph.qml`, `RingProgress.qml`, `DeltaSlider.qml`, `AppleCapsuleSlider.qml`, `IslandChrome.qml`, `SparklineGraph.qml`, `AirplaneIcon.qml`, `AutoRotateIcon.qml`, `ColorPickerIcon.qml`, `TimerGaugeIcon.qml`, `VideoCameraIcon.qml`, `VoiceRecIcon.qml`, `SpiderWebIcon.qml`, `BluetoothDeviceIcon.qml`, `WeatherIcon.qml`, `IssIcon.qml`, `AntigravityLogo.qml`, `PackageBoxIcon.qml`, `FlightMap.qml`, `MarketChart.qml`, `SettingsGearIcon.qml`, `QrCodeIcon.qml`, `TextOcrIcon.qml`, `FanGlyph.qml`, `CaffeineIcon.qml`).
+- `quickshell/delta/services/` — Native singletons (`SystemService`, `HyprlandService`, `PowerService`, `AudioService`, `NetworkService`, `BluetoothService`, `NotifService`, `PolkitService`, `TelemetryService`, `MediaService`, `AirplaneService`, `AutoRotateService`, `RecordingService`, `TimerService`, `ProductivityService`, `LocationService`, `WeatherService`, `IssService`, `AntigravityService`, `PackageService`, `FlightService`, `CryptoService`, `StockService`, `DownloadsService`, `GameAudioService`, `WaterService`, `CigaretteService`, `PomodoroService`, `CaptureToolsService`, `WandaService`, `FanService`, `IdleInhibitorService`).
 - `quickshell/delta/islands/` — Pluggable island modules.
 
 ## Completed Phases
@@ -23,7 +23,7 @@ Replace the stock CachyOS Noctalia setup with a custom, zero-bloat, Apple-inspir
   - Calendar (red Sundays, week strip, monthly grid), Notifications (live 4s toast + feed), Do Not Disturb (2-stage purple half-moon)
 - **Phase 3 (Deferred to Phase 7):** Noctalia eviction and modular Hyprland Lua config migration are intentionally skipped for now and folded into the endgame Phase 7 system-aware installer.
 
-- **Phase 4 (Done):** Wave 2 Islands — 8 Island Batches:
+- **Phase 4 (Done):** Wave 2 Islands — 9 Island Batches:
   - **Batch 1 (Done):**
     - **Batch 1A (Done):** Hardware Telemetry Suite (`TelemetryService`, `SparklineGraph`, CPU, GPU, Memory, Network Usage, Disk)
     - **Batch 1B (Done):** Native MPRIS Media Player (`MediaService`, `MediaIsland` with album-art dynamic accent & Spotify pill)
@@ -45,6 +45,9 @@ Replace the stock CachyOS Noctalia setup with a custom, zero-bloat, Apple-inspir
   - **Batch 8 (Done):** Lifestyle & Focus Suite (`WaterService`, `CigaretteService`, `PomodoroService`):
     - **Batch 8A (Done):** Hydration Tracker (`WaterGlassSprite`, `WaterIsland` with cel-shaded comic tumblers, dynamic hydration reminder & 7-day history) and Cigarette Counter (`BuckshotCigSprite`, `CigaretteIsland` with Buckshot CRT tracker & pacing cooldown)
     - **Batch 8B (Done):** Pomodoro Study Timer (`PomodoroService` wall-clock timer & synthesized `pomodoro_done.wav` completion chime, shared `TomatoIcon`, `PomodoroIsland` with ringed tomato minimal slot, 1:1 full-capsule extended pill with inline play/pause toggle & session dots, and expanded study presets/steppers/toggles)
+  - **Batch 9 (Done):** System Utilities & Quick Capture Suite:
+    - **Batch 9A (Done):** Settings Gear action tile (`SettingsGearIcon`), Region QR Scanner (`QrCodeIcon`), and Live-Text OCR Extractor (`TextOcrIcon`, `CaptureToolsService`, `scripts/region_capture.py`)
+    - **Batch 9B (Done):** Wanda the Fish Quote Island (`WandaService`, animated `ClownfishSprite`, `WandaIsland` with `fortune -s` & `wl-copy`), Cooling Fan Telemetry (`FanService` multi-hardware hwmon + ThinkPad ACPI reader, spinning `FanGlyph`, `FanIsland` 270° radial arc gauge & multi-fan strip), and Caffeine Idle Inhibitor (`IdleInhibitorService` dual-layer Wayland `IdleInhibitor` + `systemd-inhibit` lock with timed presets, steaming `CaffeineIcon`, `IdleInhibitorIsland`)
 
 ## Active & Upcoming Phases
 - **Phase 5:** Delta Shell Settings App (dedicated settings interface — spec TBD).

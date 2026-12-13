@@ -26,3 +26,7 @@ singleton GameAudioService 1.0 GameAudioService.qml
 singleton WaterService 1.0 WaterService.qml
 singleton CigaretteService 1.0 CigaretteService.qml
 singleton PomodoroService 1.0 PomodoroService.qml
+singleton CaptureToolsService 1.0 CaptureToolsService.qml
+singleton WandaService 1.0 WandaService.qml
+singleton FanService 1.0 FanService.qml
+singleton IdleInhibitorService 1.0 IdleInhibitorService.qml

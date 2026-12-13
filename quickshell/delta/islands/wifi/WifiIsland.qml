@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Shapes
 import "../../core"
 import "../../components"
 import "../../services"
@@ -109,8 +110,98 @@ Item {
         }
     }
 
+    // Crisp SF-Symbol-proportioned vector Wi-Fi glyph (deterministic across fonts)
+    component WifiSignalGlyph: Item {
+        id: wifiGlyph
+
+        property real iconSize: 24
+        property color iconColor: Theme.telemetry
+
+        readonly property real u: iconSize / 24.0
+
+        implicitWidth: iconSize
+        implicitHeight: iconSize
+        width: iconSize
+        height: iconSize
+
+        Shape {
+            anchors.centerIn: parent
+            width: wifiGlyph.iconSize
+            height: wifiGlyph.iconSize
+            preferredRendererType: Shape.CurveRenderer
+            antialiasing: true
+
+            // Outer arc
+            ShapePath {
+                fillColor: "transparent"
+                strokeColor: wifiGlyph.iconColor
+                strokeWidth: 2.1 * wifiGlyph.u
+                capStyle: ShapePath.RoundCap
+
+                PathAngleArc {
+                    centerX: 12.0 * wifiGlyph.u
+                    centerY: 18.2 * wifiGlyph.u
+                    radiusX: 13.0 * wifiGlyph.u
+                    radiusY: 13.0 * wifiGlyph.u
+                    startAngle: -135
+                    sweepAngle: 90
+                }
+            }
+
+            // Middle arc
+            ShapePath {
+                fillColor: "transparent"
+                strokeColor: wifiGlyph.iconColor
+                strokeWidth: 2.1 * wifiGlyph.u
+                capStyle: ShapePath.RoundCap
+
+                PathAngleArc {
+                    centerX: 12.0 * wifiGlyph.u
+                    centerY: 18.2 * wifiGlyph.u
+                    radiusX: 9.0 * wifiGlyph.u
+                    radiusY: 9.0 * wifiGlyph.u
+                    startAngle: -135
+                    sweepAngle: 90
+                }
+            }
+
+            // Inner arc
+            ShapePath {
+                fillColor: "transparent"
+                strokeColor: wifiGlyph.iconColor
+                strokeWidth: 2.1 * wifiGlyph.u
+                capStyle: ShapePath.RoundCap
+
+                PathAngleArc {
+                    centerX: 12.0 * wifiGlyph.u
+                    centerY: 18.2 * wifiGlyph.u
+                    radiusX: 5.0 * wifiGlyph.u
+                    radiusY: 5.0 * wifiGlyph.u
+                    startAngle: -135
+                    sweepAngle: 90
+                }
+            }
+
+            // Solid origin dot
+            ShapePath {
+                fillColor: wifiGlyph.iconColor
+                strokeColor: "transparent"
+                strokeWidth: 0
+
+                PathAngleArc {
+                    centerX: 12.0 * wifiGlyph.u
+                    centerY: 18.2 * wifiGlyph.u
+                    radiusX: 1.85 * wifiGlyph.u
+                    radiusY: 1.85 * wifiGlyph.u
+                    startAngle: 0
+                    sweepAngle: 360
+                }
+            }
+        }
+    }
+
     // =========================================================================
-    // STAGE 1: MINIMAL (32x32 4-Segment Telemetry Cyan Ring + Crisp 16px Icon)
+    // STAGE 1: MINIMAL (32x32 4-Segment Telemetry Cyan Ring + Crisp Vector Wi-Fi)
     // =========================================================================
     Item {
         id: minimalView
@@ -128,13 +219,12 @@ Item {
             strokeWidth: 2.5
         }
 
-        IconGlyph {
+        WifiSignalGlyph {
             anchors.centerIn: parent
-            glyph: "\uf1eb"
-            color: (wifiIsland.isOn && wifiIsland.isConnected)
+            iconSize: 20
+            iconColor: (wifiIsland.isOn && wifiIsland.isConnected)
                 ? wifiIsland.accent
                 : Theme.tileOffIcon
-            size: 16
         }
     }
 
@@ -155,12 +245,12 @@ Item {
             Layout.fillWidth: true
             spacing: 8
 
-            IconGlyph {
-                Layout.preferredWidth: 18
+            WifiSignalGlyph {
+                Layout.preferredWidth: 20
+                Layout.preferredHeight: 18
                 Layout.alignment: Qt.AlignVCenter
-                glyph: "\uf1eb"
-                color: (wifiIsland.isOn && wifiIsland.isConnected) ? wifiIsland.accent : Theme.textMuted
-                size: 16
+                iconSize: 18
+                iconColor: (wifiIsland.isOn && wifiIsland.isConnected) ? wifiIsland.accent : Theme.textMuted
             }
 
             Text {
@@ -343,10 +433,9 @@ Item {
                     anchors.centerIn: parent
                     spacing: 6
 
-                    IconGlyph {
-                        glyph: "\uf1eb"
-                        color: wifiIsland.isOn ? wifiIsland.accent : Theme.textMuted
-                        size: Theme.fontXs
+                    WifiSignalGlyph {
+                        iconSize: 13
+                        iconColor: wifiIsland.isOn ? wifiIsland.accent : Theme.textMuted
                     }
 
                     Text {

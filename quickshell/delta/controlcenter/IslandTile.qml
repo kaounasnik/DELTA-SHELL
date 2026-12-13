@@ -5,6 +5,7 @@ import "../core"
 import "../components"
 import "../services"
 import "../islands/pomodoro"
+import "../islands/wanda"
 
 Item {
     id: tile
@@ -18,8 +19,12 @@ Item {
     property bool inHomeTab: false
 
     readonly property bool isActionTile: islandMeta.islandType === "action"
+    readonly property bool isControlCenterOnlyTile: islandMeta.controlCenterOnly === true || isActionTile
     readonly property bool isToggleTile: islandMeta.islandType === "toggle"
     readonly property bool isPowerTile: islandMeta.id === "power"
+    readonly property bool isSettingsTile: islandMeta.id === "delta-settings"
+    readonly property bool isQrScannerTile: islandMeta.id === "qr-scanner"
+    readonly property bool isTextExtractorTile: islandMeta.id === "text-extractor"
     readonly property bool isAirplaneTile: islandMeta.id === "airplane"
     readonly property bool isAutoRotateTile: islandMeta.id === "autorotate"
     readonly property bool isColorPickerTile: islandMeta.id === "colorpicker"
@@ -43,6 +48,9 @@ Item {
     readonly property bool isWaterTile: islandMeta.id === "water"
     readonly property bool isCigarettesTile: islandMeta.id === "cigarettes"
     readonly property bool isPomodoroTile: islandMeta.id === "pomodoro"
+    readonly property bool isWandaTile: islandMeta.id === "wanda"
+    readonly property bool isFanTile: islandMeta.id === "fan"
+    readonly property bool isIdleInhibitorTile: islandMeta.id === "idle-inhibitor"
     readonly property bool isActive: isActionTile
         ? actionActive
         : (isToggleTile ? toggleActive : (docked || detached))
@@ -867,8 +875,117 @@ Item {
                     }
                 }
 
+                // Wanda the Fish clownfish emblem
+                ClownfishSprite {
+                    visible: tile.isWandaTile
+                    anchors.centerIn: parent
+                    width: 26
+                    height: 26
+                    animated: false
+                    muted: !tile.isActive
+                }
+
+                // Cooling Fan yellow 5-blade turbine emblem
+                FanGlyph {
+                    visible: tile.isFanTile
+                    anchors.centerIn: parent
+                    iconSize: 21
+                    iconColor: tile.isActive ? tile.accentColor : Theme.tileOffIcon
+                    spinning: false
+
+                    Behavior on iconColor {
+                        ColorAnimation {
+                            duration: Theme.scaledDuration(140)
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+                }
+
+                // Caffeine / Idle Inhibitor coffee mug emblem
+                CaffeineIcon {
+                    visible: tile.isIdleInhibitorTile
+                    anchors.centerIn: parent
+                    iconSize: 21
+                    active: tile.isActive || IdleInhibitorService.active
+                    animated: false
+                    activeColor: tile.accentColor
+                    inactiveColor: Theme.tileOffIcon
+                }
+
+                // System Settings crisp Apple-grey vector gear
+                SettingsGearIcon {
+                    visible: tile.isSettingsTile
+                    anchors.centerIn: parent
+                    iconSize: 21
+                    iconColor: (tile.isActive || tileArea.containsMouse || tileArea.pressed)
+                        ? Theme.neutral
+                        : "#AEAEB2"
+
+                    Behavior on iconColor {
+                        ColorAnimation {
+                            duration: Theme.scaledDuration(140)
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+                }
+
+                // QR Code Scanner crisp grey vector QR glyph
+                QrCodeIcon {
+                    visible: tile.isQrScannerTile
+                    anchors.centerIn: parent
+                    iconSize: 21
+                    iconColor: (tile.isActive || tileArea.containsMouse || tileArea.pressed)
+                        ? Theme.neutral
+                        : "#AEAEB2"
+                    secondaryColor: (tile.isActive || tileArea.containsMouse || tileArea.pressed)
+                        ? "#AEAEB2"
+                        : tile.accentColor
+
+                    Behavior on iconColor {
+                        ColorAnimation {
+                            duration: Theme.scaledDuration(140)
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+                    Behavior on secondaryColor {
+                        ColorAnimation {
+                            duration: Theme.scaledDuration(140)
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+                }
+
+                // Text OCR crisp grey Live-Text viewfinder vector glyph
+                TextOcrIcon {
+                    visible: tile.isTextExtractorTile
+                    anchors.centerIn: parent
+                    iconSize: 21
+                    iconColor: (tile.isActive || tileArea.containsMouse || tileArea.pressed)
+                        ? Theme.neutral
+                        : "#AEAEB2"
+                    secondaryColor: (tile.isActive || tileArea.containsMouse || tileArea.pressed)
+                        ? "#AEAEB2"
+                        : tile.accentColor
+
+                    Behavior on iconColor {
+                        ColorAnimation {
+                            duration: Theme.scaledDuration(140)
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+                    Behavior on secondaryColor {
+                        ColorAnimation {
+                            duration: Theme.scaledDuration(140)
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+                }
+
                 IconGlyph {
                     visible: !tile.isPowerTile
+                        && !tile.isSettingsTile
+                        && !tile.isQrScannerTile
+                        && !tile.isTextExtractorTile
                         && !tile.isAirplaneTile
                         && !tile.isAutoRotateTile
                         && !tile.isColorPickerTile
@@ -892,6 +1009,9 @@ Item {
                         && !tile.isWaterTile
                         && !tile.isCigarettesTile
                         && !tile.isPomodoroTile
+                        && !tile.isWandaTile
+                        && !tile.isFanTile
+                        && !tile.isIdleInhibitorTile
                     anchors.centerIn: parent
                     glyph: tile.islandMeta.icon || "\uf111"
                     color: {
@@ -996,8 +1116,16 @@ Item {
                 return;
             }
 
-            if (tile.isActionTile) {
-                ShellState.triggerActionIsland(tile.islandMeta.id);
+            if (tile.isControlCenterOnlyTile) {
+                if (tile.isSettingsTile) {
+                    ShellState.openSettingsApp();
+                } else if (tile.isQrScannerTile) {
+                    CaptureToolsService.runQrScan();
+                } else if (tile.isTextExtractorTile) {
+                    CaptureToolsService.runTextExtract();
+                } else {
+                    ShellState.triggerActionIsland(tile.islandMeta.id);
+                }
                 return;
             }
 

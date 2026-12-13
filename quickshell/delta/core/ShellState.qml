@@ -79,13 +79,16 @@ Singleton {
     property bool screenLocked: false
     property bool polkitOpen: false
 
-    // Unified Hot Appearing Island state ("", "audio", "battery", "brightness", "notifications", "btdevices", "water", or "pomodoro")
+    // Unified Hot Appearing Island state ("", "audio", "battery", "brightness", "notifications", "btdevices", "water", "pomodoro", or "idle-inhibitor")
     property string hotIslandId: ""
     property bool hotIslandPaused: false
     property var _hotPauseSources: ({})
 
     // Emitted when a caller injects a query (e.g. ">") while launcher is already open
     signal launcherQueryInjected(string query)
+
+    // Emitted when a capture action ("qr" | "ocr") is triggered via IPC / ShellState
+    signal captureActionRequested(string mode)
 
     // Color Picker process coordination state (transient, never persisted)
     property bool _pickerExited: false
@@ -443,6 +446,11 @@ Singleton {
         return "extended";
     }
 
+    function openSettingsApp() {
+        // TODO(Phase 5): launch Delta Settings app
+        return false;
+    }
+
     function triggerActionIsland(id) {
         if (id === "power") {
             return openPowerOverlay();
@@ -452,6 +460,17 @@ Singleton {
         }
         if (id === "colorpicker") {
             return launchColorPicker();
+        }
+        if (id === "delta-settings") {
+            return openSettingsApp();
+        }
+        if (id === "qr-scanner") {
+            captureActionRequested("qr");
+            return true;
+        }
+        if (id === "text-extractor") {
+            captureActionRequested("ocr");
+            return true;
         }
         console.warn("[Delta] Unhandled action island:", id);
         return false;
@@ -490,7 +509,7 @@ Singleton {
             return triggerActionIsland(id);
         }
 
-        if (IslandRegistry.isToggle(id)) {
+        if (IslandRegistry.isControlCenterOnly(id) || IslandRegistry.isToggle(id)) {
             return false;
         }
 
@@ -746,7 +765,7 @@ Singleton {
     }
 
     function triggerHotIsland(id, durationMs) {
-        if (id !== "audio" && id !== "battery" && id !== "brightness" && id !== "notifications" && id !== "btdevices" && id !== "water" && id !== "pomodoro") {
+        if (id !== "audio" && id !== "battery" && id !== "brightness" && id !== "notifications" && id !== "btdevices" && id !== "water" && id !== "pomodoro" && id !== "idle-inhibitor") {
             return false;
         }
         if (screenLocked || polkitOpen || powerOverlayOpen || controlCenterOpen || reorderingId !== "") {
@@ -768,7 +787,9 @@ Singleton {
             ? 4500
             : ((id === "btdevices" || id === "battery")
                 ? 4000
-                : ((id === "notifications") ? 4000 : 2200));
+                : ((id === "notifications")
+                    ? 4000
+                    : ((id === "idle-inhibitor") ? 2800 : 2200)));
         const resolvedMs = (typeof durationMs === "number" && durationMs > 0)
             ? Math.round(durationMs)
             : defaultMs;

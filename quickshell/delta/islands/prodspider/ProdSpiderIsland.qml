@@ -85,8 +85,8 @@ Item {
 
             SpiderWebIcon {
                 anchors.centerIn: parent
-                iconSize: 18
-                strokeWidth: 1.55
+                iconSize: 28
+                strokeWidth: 1.4
                 iconColor: prodSpider.accent
             }
         }

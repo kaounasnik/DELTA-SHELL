@@ -140,11 +140,25 @@ Singleton {
             name: "Power",
             category: "System",
             islandType: "action",
+            controlCenterOnly: true,
             hasExpanded: false,
             icon: "\uf011",
             accentToken: "critical",
             componentUrl: "",
             supportedStages: ["minimal"]
+        },
+        {
+            id: "delta-settings",
+            name: "Settings",
+            category: "System",
+            islandType: "action",
+            controlCenterOnly: true,
+            hasExtended: false,
+            hasExpanded: false,
+            icon: "\uf013",
+            accentToken: "mutedGrey",
+            componentUrl: "",
+            supportedStages: []
         },
         {
             id: "wifi",
@@ -291,6 +305,30 @@ Singleton {
             supportedStages: ["minimal", "extended"]
         },
         {
+            id: "fan",
+            name: "Fan",
+            category: "System",
+            islandType: "standard",
+            hasExpanded: false,
+            icon: "\uf863",
+            accentToken: "fanYellow",
+            dockedMinimalWidth: 32,
+            componentUrl: Qt.resolvedUrl("../islands/fan/FanIsland.qml").toString(),
+            supportedStages: ["minimal", "extended"]
+        },
+        {
+            id: "idle-inhibitor",
+            name: "Caffeine",
+            category: "System",
+            islandType: "standard",
+            hasExpanded: false,
+            icon: "\uf0f4",
+            accentToken: "caffeineAmber",
+            dockedMinimalWidth: 32,
+            componentUrl: Qt.resolvedUrl("../islands/idleinhibitor/IdleInhibitorIsland.qml").toString(),
+            supportedStages: ["minimal", "extended"]
+        },
+        {
             id: "prodgrid",
             name: "Productivity Grid",
             category: "Productivity",
@@ -340,11 +378,38 @@ Singleton {
             name: "Color Picker",
             category: "Utilities",
             islandType: "action",
+            controlCenterOnly: true,
             hasExpanded: false,
             icon: "\uf1fb",
             accentToken: "neutral",
             componentUrl: "",
             supportedStages: ["minimal"]
+        },
+        {
+            id: "qr-scanner",
+            name: "QR Scan",
+            category: "Utilities",
+            islandType: "action",
+            controlCenterOnly: true,
+            hasExtended: false,
+            hasExpanded: false,
+            icon: "\uf029",
+            accentToken: "mutedGrey",
+            componentUrl: "",
+            supportedStages: []
+        },
+        {
+            id: "text-extractor",
+            name: "Text OCR",
+            category: "Utilities",
+            islandType: "action",
+            controlCenterOnly: true,
+            hasExtended: false,
+            hasExpanded: false,
+            icon: "\uf031",
+            accentToken: "mutedGrey",
+            componentUrl: "",
+            supportedStages: []
         },
         {
             id: "timer",
@@ -469,6 +534,18 @@ Singleton {
             supportedStages: ["minimal", "extended", "expanded"]
         },
         {
+            id: "wanda",
+            name: "Wanda",
+            category: "Utilities",
+            islandType: "standard",
+            hasExpanded: false,
+            icon: "\uf578",
+            accentToken: "wandaOrange",
+            dockedMinimalWidth: 32,
+            componentUrl: Qt.resolvedUrl("../islands/wanda/WandaIsland.qml").toString(),
+            supportedStages: ["minimal", "extended"]
+        },
+        {
             id: "dino",
             name: "Dino Run",
             category: "Games",
@@ -521,6 +598,11 @@ Singleton {
         return meta !== null && meta.islandType === "action";
     }
 
+    function isControlCenterOnly(id) {
+        const meta = get(id);
+        return meta !== null && (meta.controlCenterOnly === true || meta.islandType === "action" || meta.islandType === "toggle");
+    }
+
     function isToggle(id) {
         const meta = get(id);
         return meta !== null && meta.islandType === "toggle";
@@ -528,17 +610,20 @@ Singleton {
 
     function isStandard(id) {
         const meta = get(id);
-        return meta !== null && meta.islandType === "standard";
+        return meta !== null && meta.islandType === "standard" && meta.controlCenterOnly !== true;
     }
 
     function hasExtended(id) {
         const meta = get(id);
-        return meta !== null && meta.hasExtended !== false;
+        return meta !== null && meta.controlCenterOnly !== true && meta.hasExtended !== false;
     }
 
     function supportsStage(id, stage) {
         const meta = get(id);
         if (!meta) {
+            return false;
+        }
+        if (meta.controlCenterOnly === true && stage !== "minimal") {
             return false;
         }
         if (stage === "extended" && meta.hasExtended === false) {

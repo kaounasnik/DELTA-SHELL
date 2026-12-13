@@ -99,6 +99,10 @@ Item {
             AirplaneService.toggle();
             return;
         }
+        if (slot.islandId === "idle-inhibitor") {
+            IdleInhibitorService.toggle();
+            return;
+        }
         if (slot.islandId === "bluetooth") {
             ShellState.setHovered("");
             BluetoothService.openManager();

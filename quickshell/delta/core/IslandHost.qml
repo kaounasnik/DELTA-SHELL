@@ -295,6 +295,13 @@ Scope {
                 ? WlrKeyboardFocus.OnDemand
                 : WlrKeyboardFocus.None
 
+            // Native Wayland zwp_idle_inhibit_manager_v1 hookup for Caffeine / Idle Inhibitor
+            IdleInhibitor {
+                id: waylandIdleInhibitor
+                window: hostWindow
+                enabled: IdleInhibitorService.active
+            }
+
             // Exact click-through mask unioning ONLY the top minimal capsule, active hover bridge, floating stage, and active tray menu
             mask: Region {
                 id: hostMask
@@ -551,6 +558,15 @@ Scope {
                 }
                 if (id === "pomodoro") {
                     return mode === "expanded" ? { w: 364, h: 332 } : { w: 296, h: 84 };
+                }
+                if (id === "wanda") {
+                    return { w: 368, h: 154 };
+                }
+                if (id === "fan") {
+                    return { w: 328, h: 136 };
+                }
+                if (id === "idle-inhibitor") {
+                    return { w: 316, h: 136 };
                 }
                 if (id === "battery") {
                     return mode === "expanded"

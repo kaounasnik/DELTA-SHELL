@@ -24,3 +24,8 @@ PackageBoxIcon 1.0 PackageBoxIcon.qml
 FlightMap 1.0 FlightMap.qml
 MarketChart 1.0 MarketChart.qml
 ChargingFluxVisual 1.0 ChargingFluxVisual.qml
+SettingsGearIcon 1.0 SettingsGearIcon.qml
+QrCodeIcon 1.0 QrCodeIcon.qml
+TextOcrIcon 1.0 TextOcrIcon.qml
+FanGlyph 1.0 FanGlyph.qml
+CaffeineIcon 1.0 CaffeineIcon.qml

@@ -73,6 +73,9 @@ Singleton {
     readonly property color waterBlue: resolveAccent("waterBlue", "#38BDF8")
     readonly property color buckshotRed: resolveAccent("buckshotRed", "#D9483B")
     readonly property color pomodoroRed: resolveAccent("pomodoroRed", "#FF3B30")
+    readonly property color wandaOrange: resolveAccent("wandaOrange", "#FF7A29")
+    readonly property color fanYellow: resolveAccent("fanYellow", "#FFD60A")
+    readonly property color caffeineAmber: resolveAccent("caffeineAmber", "#FF9F0A")
 
     readonly property var accentPalette: ({
         neutral: neutral,
@@ -108,6 +111,9 @@ Singleton {
         waterBlue: waterBlue,
         buckshotRed: buckshotRed,
         pomodoroRed: pomodoroRed,
+        wandaOrange: wandaOrange,
+        fanYellow: fanYellow,
+        caffeineAmber: caffeineAmber,
         systemAccent: systemAccent
     })
 

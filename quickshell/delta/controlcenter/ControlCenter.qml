@@ -476,6 +476,8 @@ PanelWindow {
                                     detached: ShellState.detachedIds.indexOf(modelData.id) !== -1
                                     actionActive: (modelData.id === "power" && ShellState.powerOverlayOpen)
                                         || (modelData.id === "brightness" && ShellState.brightnessOverlayOpen)
+                                        || (modelData.id === "qr-scanner" && CaptureToolsService.busy && CaptureToolsService.activeMode === "qr")
+                                        || (modelData.id === "text-extractor" && CaptureToolsService.busy && CaptureToolsService.activeMode === "ocr")
                                     toggleActive: (modelData.id === "autorotate" && AutoRotateService.enabled)
                                         || (modelData.id === "tray" && ShellState.trayEnabled)
                                     isHome: ShellState.homeIds.indexOf(modelData.id) !== -1

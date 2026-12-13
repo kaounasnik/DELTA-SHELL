@@ -71,5 +71,9 @@ Scope {
         function reorder(id: string, targetIndex: int): bool {
             return ShellState.reorderIsland(id, targetIndex);
         }
+
+        function toggleCaffeine(): bool {
+            return IdleInhibitorService.toggle();
+        }
     }
 }
