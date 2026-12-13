@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Shapes
 import "../core"
 import "../components"
 import "../services"
@@ -31,6 +32,9 @@ Item {
     readonly property bool isIssTile: islandMeta.id === "iss"
     readonly property bool isAntigravityTile: islandMeta.id === "antigravity"
     readonly property bool isPackagesTile: islandMeta.id === "packages"
+    readonly property bool isFlightsTile: islandMeta.id === "flights"
+    readonly property bool isCryptoTile: islandMeta.id === "crypto"
+    readonly property bool isStocksTile: islandMeta.id === "stocks"
     readonly property bool isActive: isActionTile
         ? actionActive
         : (isToggleTile ? toggleActive : (docked || detached))
@@ -411,6 +415,103 @@ Item {
                     }
                 }
 
+                AirplaneIcon {
+                    visible: tile.isFlightsTile
+                    anchors.centerIn: parent
+                    iconSize: 20
+                    rotation: -35
+                    iconColor: tile.isActive ? tile.accentColor : Theme.tileOffIcon
+
+                    Behavior on iconColor {
+                        ColorAnimation {
+                            duration: Theme.scaledDuration(140)
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+                }
+
+                // Crypto vector coin-diamond glyph
+                Shape {
+                    id: cryptoTileShape
+                    visible: tile.isCryptoTile
+                    anchors.centerIn: parent
+                    width: 21
+                    height: 21
+                    preferredRendererType: Shape.CurveRenderer
+                    antialiasing: true
+
+                    property color glyphColor: tile.isActive ? tile.accentColor : Theme.tileOffIcon
+
+                    Behavior on glyphColor {
+                        ColorAnimation {
+                            duration: Theme.scaledDuration(140)
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+
+                    ShapePath {
+                        fillColor: "transparent"
+                        strokeColor: cryptoTileShape.glyphColor
+                        strokeWidth: 1.9
+                        capStyle: ShapePath.RoundCap
+
+                        PathAngleArc {
+                            centerX: 10.5
+                            centerY: 10.5
+                            radiusX: 8.5
+                            radiusY: 8.5
+                            startAngle: 0
+                            sweepAngle: 360
+                        }
+                    }
+
+                    ShapePath {
+                        fillColor: cryptoTileShape.glyphColor
+                        strokeColor: "transparent"
+
+                        startX: 10.5
+                        startY: 5.0
+                        PathLine { x: 14.8; y: 10.5 }
+                        PathLine { x: 10.5; y: 16.0 }
+                        PathLine { x: 6.2; y: 10.5 }
+                        PathLine { x: 10.5; y: 5.0 }
+                    }
+                }
+
+                // Stocks Apple-style rising sparkline glyph
+                Shape {
+                    id: stocksTileShape
+                    visible: tile.isStocksTile
+                    anchors.centerIn: parent
+                    width: 21
+                    height: 21
+                    preferredRendererType: Shape.CurveRenderer
+                    antialiasing: true
+
+                    property color glyphColor: tile.isActive ? tile.accentColor : Theme.tileOffIcon
+
+                    Behavior on glyphColor {
+                        ColorAnimation {
+                            duration: Theme.scaledDuration(140)
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+
+                    ShapePath {
+                        fillColor: "transparent"
+                        strokeColor: stocksTileShape.glyphColor
+                        strokeWidth: 2.2
+                        capStyle: ShapePath.RoundCap
+                        joinStyle: ShapePath.RoundJoin
+
+                        startX: 2.5
+                        startY: 15.0
+                        PathLine { x: 8.0; y: 10.0 }
+                        PathLine { x: 11.8; y: 13.0 }
+                        PathLine { x: 18.5; y: 5.0 }
+                    }
+                }
+
                 IconGlyph {
                     visible: !tile.isPowerTile
                         && !tile.isAirplaneTile
@@ -426,6 +527,9 @@ Item {
                         && !tile.isIssTile
                         && !tile.isAntigravityTile
                         && !tile.isPackagesTile
+                        && !tile.isFlightsTile
+                        && !tile.isCryptoTile
+                        && !tile.isStocksTile
                     anchors.centerIn: parent
                     glyph: tile.islandMeta.icon || "\uf111"
                     color: {

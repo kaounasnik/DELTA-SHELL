@@ -63,6 +63,9 @@ Singleton {
     readonly property color issTurquoise: resolveAccent("issTurquoise", "#5CFCEB")
     readonly property color googleBlue: resolveAccent("googleBlue", "#4285F4")
     readonly property color packagePurple: resolveAccent("packagePurple", "#BF5AF2")
+    readonly property color flightSkyBlue: resolveAccent("flightSkyBlue", "#5AC8FA")
+    readonly property color cryptoOrange: resolveAccent("cryptoOrange", "#F7931A")
+    readonly property color stocksGreen: resolveAccent("stocksGreen", "#30D158")
 
     readonly property var accentPalette: ({
         neutral: neutral,
@@ -88,6 +91,9 @@ Singleton {
         issTurquoise: issTurquoise,
         googleBlue: googleBlue,
         packagePurple: packagePurple,
+        flightSkyBlue: flightSkyBlue,
+        cryptoOrange: cryptoOrange,
+        stocksGreen: stocksGreen,
         systemAccent: systemAccent
     })
 

@@ -387,6 +387,39 @@ Singleton {
             accentToken: "packagePurple",
             componentUrl: Qt.resolvedUrl("../islands/packages/PackageIsland.qml").toString(),
             supportedStages: ["minimal", "extended", "expanded"]
+        },
+        {
+            id: "flights",
+            name: "Flights",
+            category: "Utilities",
+            islandType: "standard",
+            hasExpanded: true,
+            icon: "\uf072",
+            accentToken: "flightSkyBlue",
+            componentUrl: Qt.resolvedUrl("../islands/flights/FlightIsland.qml").toString(),
+            supportedStages: ["minimal", "extended", "expanded"]
+        },
+        {
+            id: "crypto",
+            name: "Crypto",
+            category: "Utilities",
+            islandType: "standard",
+            hasExpanded: true,
+            icon: "\uf15a",
+            accentToken: "cryptoOrange",
+            componentUrl: Qt.resolvedUrl("../islands/crypto/CryptoIsland.qml").toString(),
+            supportedStages: ["minimal", "extended", "expanded"]
+        },
+        {
+            id: "stocks",
+            name: "Stocks",
+            category: "Utilities",
+            islandType: "standard",
+            hasExpanded: true,
+            icon: "\uf201",
+            accentToken: "stocksGreen",
+            componentUrl: Qt.resolvedUrl("../islands/stocks/StockIsland.qml").toString(),
+            supportedStages: ["minimal", "extended", "expanded"]
         }
     ]
 

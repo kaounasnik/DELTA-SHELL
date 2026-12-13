@@ -6,8 +6,8 @@ Replace the stock CachyOS Noctalia setup with a custom, zero-bloat, Apple-inspir
 ## Architecture Map
 - `quickshell/delta/shell.qml` — Root entrypoint; instantiates hosts, overlays, and eager services (`PolkitService`, `NetworkService`, `NotifService`, `AudioService`, `PowerService`, `AirplaneService`, `AutoRotateService`, `BluetoothService`, `ProductivityService`).
 - `quickshell/delta/core/` — `Theme.qml`, `Settings.qml`, `ShellState.qml`, `IslandRegistry.qml`, `IslandHost.qml`, `DetachedHost.qml`, `WorkspaceDots.qml`, `IpcRouter.qml`, `PolkitOverlay.qml`, `PowerOverlay.qml`, `BrightnessOverlay.qml`, `LockScreen.qml`.
-- `quickshell/delta/components/` — Reusable primitives (`PillSurface.qml`, `IconGlyph.qml`, `RingProgress.qml`, `DeltaSlider.qml`, `AppleCapsuleSlider.qml`, `IslandChrome.qml`, `SparklineGraph.qml`, `AirplaneIcon.qml`, `AutoRotateIcon.qml`, `ColorPickerIcon.qml`, `TimerGaugeIcon.qml`, `VideoCameraIcon.qml`, `VoiceRecIcon.qml`, `SpiderWebIcon.qml`, `BluetoothDeviceIcon.qml`, `WeatherIcon.qml`, `IssIcon.qml`, `AntigravityLogo.qml`, `PackageBoxIcon.qml`).
-- `quickshell/delta/services/` — Native singletons (`SystemService`, `HyprlandService`, `PowerService`, `AudioService`, `NetworkService`, `BluetoothService`, `NotifService`, `PolkitService`, `TelemetryService`, `MediaService`, `AirplaneService`, `AutoRotateService`, `RecordingService`, `TimerService`, `ProductivityService`, `LocationService`, `WeatherService`, `IssService`, `AntigravityService`, `PackageService`).
+- `quickshell/delta/components/` — Reusable primitives (`PillSurface.qml`, `IconGlyph.qml`, `RingProgress.qml`, `DeltaSlider.qml`, `AppleCapsuleSlider.qml`, `IslandChrome.qml`, `SparklineGraph.qml`, `AirplaneIcon.qml`, `AutoRotateIcon.qml`, `ColorPickerIcon.qml`, `TimerGaugeIcon.qml`, `VideoCameraIcon.qml`, `VoiceRecIcon.qml`, `SpiderWebIcon.qml`, `BluetoothDeviceIcon.qml`, `WeatherIcon.qml`, `IssIcon.qml`, `AntigravityLogo.qml`, `PackageBoxIcon.qml`, `FlightMap.qml`, `MarketChart.qml`).
+- `quickshell/delta/services/` — Native singletons (`SystemService`, `HyprlandService`, `PowerService`, `AudioService`, `NetworkService`, `BluetoothService`, `NotifService`, `PolkitService`, `TelemetryService`, `MediaService`, `AirplaneService`, `AutoRotateService`, `RecordingService`, `TimerService`, `ProductivityService`, `LocationService`, `WeatherService`, `IssService`, `AntigravityService`, `PackageService`, `FlightService`, `CryptoService`, `StockService`).
 - `quickshell/delta/islands/` — Pluggable island modules.
 
 ## Completed Phases
@@ -23,8 +23,7 @@ Replace the stock CachyOS Noctalia setup with a custom, zero-bloat, Apple-inspir
   - Calendar (red Sundays, week strip, monthly grid), Notifications (live 4s toast + feed), Do Not Disturb (2-stage purple half-moon)
 - **Phase 3 (Deferred to Phase 7):** Noctalia eviction and modular Hyprland Lua config migration are intentionally skipped for now and folded into the endgame Phase 7 system-aware installer.
 
-## Active & Upcoming Phases
-- **Phase 4 (In Progress):** Wave 2 Islands — 6 Island Batches:
+- **Phase 4 (Done):** Wave 2 Islands — 5 Island Batches:
   - **Batch 1 (Done):**
     - **Batch 1A (Done):** Hardware Telemetry Suite (`TelemetryService`, `SparklineGraph`, CPU, GPU, Memory, Network Usage, Disk)
     - **Batch 1B (Done):** Native MPRIS Media Player (`MediaService`, `MediaIsland` with album-art dynamic accent & Spotify pill)
@@ -36,7 +35,11 @@ Replace the stock CachyOS Noctalia setup with a custom, zero-bloat, Apple-inspir
   - **Batch 4 (Done):**
     - **Batch 4A (Done):** Weather (`LocationService`, `WeatherService`, `WeatherIcon`, `WeatherIsland`) and ISS Flyover (`IssService`, `scripts/iss_passes.py`, `IssIcon`, `IssIsland`)
     - **Batch 4B (Done):** Antigravity Token Usage (`AntigravityService`, `scripts/antigravity_quota.py`, `AntigravityLogo`, `AntigravityIsland` with 4-color Google gradient ring & quota bars) and Package Tracking (`PackageService`, `scripts/package_tracker.py`, `PackageBoxIcon`, `PackageIsland` with light purple parcel icon, 3-step roadmap, automatic Greek/English checkpoint scraper, and Wayland clipboard + link launcher)
-  - **Batches 5–6:** Remaining Wave 2 island batches (exact batch specs tracked as each starts)
+  - **Batch 5 (Done):**
+    - **Batch 5A (Done):** Live Flight Tracker (`FlightService`, `scripts/flight_tracker.py`, `FlightMap`, `FlightIsland` with Flighty boarding card, ADS-B telemetry, great-circle dark map, and aircraft specs)
+    - **Batch 5B (Done):** Shared Zero-Key Market Data Engine (`scripts/market_data.py`), Interactive Apple Stocks Chart (`MarketChart`), Crypto Analytics (`CryptoService`, `CryptoIsland` with USD/EUR toggle, sparkline watchlist, live pointer scrubbing & inline add-ticker), and Stock Analytics (`StockService`, `StockIsland` with market session badge, multi-currency US/EU/ETF support, live scrubbing & inline add-ticker)
+
+## Active & Upcoming Phases
 - **Phase 5:** Delta Shell Settings App (dedicated settings interface — spec TBD).
 - **Phase 6:** System Integration & Hardware Modes:
   - Custom Hyprland keybinds

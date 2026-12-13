@@ -21,3 +21,5 @@ WeatherIcon 1.0 WeatherIcon.qml
 IssIcon 1.0 IssIcon.qml
 AntigravityLogo 1.0 AntigravityLogo.qml
 PackageBoxIcon 1.0 PackageBoxIcon.qml
+FlightMap 1.0 FlightMap.qml
+MarketChart 1.0 MarketChart.qml

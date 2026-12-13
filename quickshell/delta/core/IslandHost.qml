@@ -142,6 +142,9 @@ Scope {
                 const _spotifyDep = MediaService.isSpotify;
                 const _timerDep = TimerService.swMinimalWidth;
                 const _countdownDep = TimerService.cdMinimalWidth;
+                const _flightDep = FlightService.minimalWidth;
+                const _cryptoDep = CryptoService.minimalWidth;
+                const _stockDep = StockService.minimalWidth;
                 const positions = ({});
                 let cursorX = 0;
                 for (let i = 0; i < ids.length; ++i) {
@@ -274,7 +277,7 @@ Scope {
 
             // Generous full-width transparent envelope so floating stage never clips on any monitor edge
             implicitWidth: screen ? screen.width : 1920
-            implicitHeight: 540
+            implicitHeight: 620
 
             // Fixed exclusive zone strictly equal to minimal bar height (46px), 0 in fullscreen
             exclusionMode: ExclusionMode.Normal
@@ -331,6 +334,15 @@ Scope {
                 }
                 if (id === "countdown") {
                     return TimerService.cdMinimalWidth;
+                }
+                if (id === "flights") {
+                    return FlightService.minimalWidth;
+                }
+                if (id === "crypto") {
+                    return CryptoService.minimalWidth;
+                }
+                if (id === "stocks") {
+                    return StockService.minimalWidth;
                 }
                 return IslandRegistry.minimalWidthFor(id);
             }
@@ -503,6 +515,15 @@ Scope {
                 }
                 if (id === "packages") {
                     return mode === "expanded" ? { w: 380, h: 334 } : { w: 336, h: 122 };
+                }
+                if (id === "flights") {
+                    return mode === "expanded" ? { w: 428, h: 490 } : { w: 356, h: 126 };
+                }
+                if (id === "crypto") {
+                    return mode === "expanded" ? { w: 420, h: 404 } : { w: 348, h: 176 };
+                }
+                if (id === "stocks") {
+                    return mode === "expanded" ? { w: 420, h: 412 } : { w: 348, h: 186 };
                 }
                 return mode === "expanded"
                     ? { w: Theme.islandExpandedWidth, h: Theme.islandExpandedHeight }

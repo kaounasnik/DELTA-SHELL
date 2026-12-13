@@ -25,6 +25,21 @@ Item {
         if (islandId === "countdown") {
             return TimerService.cdMinimalWidth;
         }
+        if (islandId === "flights") {
+            return (islandLoader.active && islandLoader.item && typeof islandLoader.item.dockedMinimalWidth === "number")
+                ? islandLoader.item.dockedMinimalWidth
+                : FlightService.minimalWidth;
+        }
+        if (islandId === "crypto") {
+            return (islandLoader.active && islandLoader.item && typeof islandLoader.item.dockedMinimalWidth === "number")
+                ? islandLoader.item.dockedMinimalWidth
+                : CryptoService.minimalWidth;
+        }
+        if (islandId === "stocks") {
+            return (islandLoader.active && islandLoader.item && typeof islandLoader.item.dockedMinimalWidth === "number")
+                ? islandLoader.item.dockedMinimalWidth
+                : StockService.minimalWidth;
+        }
         return IslandRegistry.minimalWidthFor(islandId);
     }
     readonly property bool supportsExtended: IslandRegistry.supportsStage(islandId, "extended")

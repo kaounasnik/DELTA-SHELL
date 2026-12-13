@@ -18,3 +18,6 @@ singleton WeatherService 1.0 WeatherService.qml
 singleton IssService 1.0 IssService.qml
 singleton AntigravityService 1.0 AntigravityService.qml
 singleton PackageService 1.0 PackageService.qml
+singleton FlightService 1.0 FlightService.qml
+singleton CryptoService 1.0 CryptoService.qml
+singleton StockService 1.0 StockService.qml
