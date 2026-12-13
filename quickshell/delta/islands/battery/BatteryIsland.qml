@@ -184,7 +184,6 @@ Item {
 
         // High-contrast lightning bolt cutting cleanly through battery center at z: 10
         Shape {
-            id: boltShape
             visible: batVec.showBolt
             anchors.centerIn: shell
             z: 10
@@ -193,33 +192,35 @@ Item {
             preferredRendererType: Shape.CurveRenderer
             antialiasing: true
 
+            // Crisp #000000 backing/outline so bolt slices unmistakably through green fill & dark bg
             ShapePath {
                 fillColor: "#000000"
                 strokeColor: "#000000"
                 strokeWidth: Math.max(2.2, batVec.bodyHeight * 0.24)
                 joinStyle: ShapePath.MiterJoin
 
-                startX: boltShape.width * 0.58; startY: boltShape.height * 0.02
-                PathLine { x: boltShape.width * 0.14; y: boltShape.height * 0.54 }
-                PathLine { x: boltShape.width * 0.48; y: boltShape.height * 0.54 }
-                PathLine { x: boltShape.width * 0.36; y: boltShape.height * 0.98 }
-                PathLine { x: boltShape.width * 0.86; y: boltShape.height * 0.44 }
-                PathLine { x: boltShape.width * 0.52; y: boltShape.height * 0.44 }
-                PathLine { x: boltShape.width * 0.58; y: boltShape.height * 0.02 }
+                startX: width * 0.58; startY: height * 0.02
+                PathLine { x: width * 0.14; y: height * 0.54 }
+                PathLine { x: width * 0.48; y: height * 0.54 }
+                PathLine { x: width * 0.36; y: height * 0.98 }
+                PathLine { x: width * 0.86; y: height * 0.44 }
+                PathLine { x: width * 0.52; y: height * 0.44 }
+                PathLine { x: width * 0.58; y: height * 0.02 }
             }
 
+            // Pure #FFFFFF foreground lightning bolt
             ShapePath {
                 fillColor: "#FFFFFF"
                 strokeColor: "transparent"
                 strokeWidth: 0
 
-                startX: boltShape.width * 0.58; startY: boltShape.height * 0.02
-                PathLine { x: boltShape.width * 0.14; y: boltShape.height * 0.54 }
-                PathLine { x: boltShape.width * 0.48; y: boltShape.height * 0.54 }
-                PathLine { x: boltShape.width * 0.36; y: boltShape.height * 0.98 }
-                PathLine { x: boltShape.width * 0.86; y: boltShape.height * 0.44 }
-                PathLine { x: boltShape.width * 0.52; y: boltShape.height * 0.44 }
-                PathLine { x: boltShape.width * 0.58; y: boltShape.height * 0.02 }
+                startX: width * 0.58; startY: height * 0.02
+                PathLine { x: width * 0.14; y: height * 0.54 }
+                PathLine { x: width * 0.48; y: height * 0.54 }
+                PathLine { x: width * 0.36; y: height * 0.98 }
+                PathLine { x: width * 0.86; y: height * 0.44 }
+                PathLine { x: width * 0.52; y: height * 0.44 }
+                PathLine { x: width * 0.58; y: height * 0.02 }
             }
         }
     }
