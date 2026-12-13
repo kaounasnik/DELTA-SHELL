@@ -23,3 +23,4 @@ AntigravityLogo 1.0 AntigravityLogo.qml
 PackageBoxIcon 1.0 PackageBoxIcon.qml
 FlightMap 1.0 FlightMap.qml
 MarketChart 1.0 MarketChart.qml
+ChargingFluxVisual 1.0 ChargingFluxVisual.qml

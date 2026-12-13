@@ -540,6 +540,23 @@ Scope {
                 if (id === "tetris") {
                     return mode === "expanded" ? { w: 436, h: 492 } : { w: 288, h: 116 };
                 }
+                if (id === "water") {
+                    if (ShellState.hotIslandId === "water" && mode !== "expanded" && WaterService.reminderDue) {
+                        return { w: 312, h: 74 };
+                    }
+                    return mode === "expanded" ? { w: 400, h: 376 } : { w: 344, h: 122 };
+                }
+                if (id === "cigarettes") {
+                    return mode === "expanded" ? { w: 400, h: 384 } : { w: 344, h: 124 };
+                }
+                if (id === "pomodoro") {
+                    return mode === "expanded" ? { w: 364, h: 332 } : { w: 296, h: 84 };
+                }
+                if (id === "battery") {
+                    return mode === "expanded"
+                        ? { w: Theme.islandExpandedWidth, h: PowerService.isPluggedIn ? 256 : 170 }
+                        : { w: PowerService.isPluggedIn ? 288 : Theme.islandExtendedWidth, h: Theme.islandExtendedHeight };
+                }
                 return mode === "expanded"
                     ? { w: Theme.islandExpandedWidth, h: Theme.islandExpandedHeight }
                     : { w: Theme.islandExtendedWidth, h: Theme.islandExtendedHeight };
@@ -1094,9 +1111,10 @@ Scope {
                         return hostWindow.fallbackStageSize(hostWindow.renderedStageId, hostWindow.renderedStageMode).h;
                     }
 
-                    readonly property int padH: isBrightnessMode ? 12 : (isExpandedMode ? 12 : 6)
-                    readonly property int padTop: isBrightnessMode ? 12 : (isExpandedMode ? 10 : 6)
-                    readonly property int padBottom: isBrightnessMode ? 12 : (isExpandedMode ? 12 : 6)
+                    readonly property bool isPomodoroPill: hostWindow.renderedStageId === "pomodoro" && !isExpandedMode
+                    readonly property int padH: isPomodoroPill ? 0 : (isBrightnessMode ? 12 : (isExpandedMode ? 12 : 6))
+                    readonly property int padTop: isPomodoroPill ? 0 : (isBrightnessMode ? 12 : (isExpandedMode ? 10 : 6))
+                    readonly property int padBottom: isPomodoroPill ? 0 : (isBrightnessMode ? 12 : (isExpandedMode ? 12 : 6))
                     readonly property int chromeOverheadH: isExpandedMode ? (stageExpandedChrome.implicitHeight + 8) : 0
 
                     readonly property real liveTargetW: Math.min(
@@ -1120,6 +1138,15 @@ Scope {
                         if (hostWindow.renderedStageId === "btdevices"
                             && ShellState.hotIslandId === "btdevices"
                             && !isExpandedMode) {
+                            return liveTargetH * 0.5;
+                        }
+                        if (hostWindow.renderedStageId === "water"
+                            && ShellState.hotIslandId === "water"
+                            && !isExpandedMode
+                            && WaterService.reminderDue) {
+                            return liveTargetH * 0.5;
+                        }
+                        if (hostWindow.renderedStageId === "pomodoro" && !isExpandedMode) {
                             return liveTargetH * 0.5;
                         }
                         return Math.min(Math.max(24, Math.min(28, Theme.radiusExpanded)), liveTargetH * 0.5);

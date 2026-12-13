@@ -79,7 +79,7 @@ Singleton {
     property bool screenLocked: false
     property bool polkitOpen: false
 
-    // Unified Hot Appearing Island state ("", "audio", "brightness", "notifications", or "btdevices")
+    // Unified Hot Appearing Island state ("", "audio", "battery", "brightness", "notifications", "btdevices", "water", or "pomodoro")
     property string hotIslandId: ""
     property bool hotIslandPaused: false
     property var _hotPauseSources: ({})
@@ -746,7 +746,7 @@ Singleton {
     }
 
     function triggerHotIsland(id, durationMs) {
-        if (id !== "audio" && id !== "brightness" && id !== "notifications" && id !== "btdevices") {
+        if (id !== "audio" && id !== "battery" && id !== "brightness" && id !== "notifications" && id !== "btdevices" && id !== "water" && id !== "pomodoro") {
             return false;
         }
         if (screenLocked || polkitOpen || powerOverlayOpen || controlCenterOpen || reorderingId !== "") {
@@ -764,9 +764,11 @@ Singleton {
             hoveredScreen = "";
         }
 
-        const defaultMs = (id === "btdevices")
-            ? 3500
-            : ((id === "notifications") ? 4000 : 2200);
+        const defaultMs = (id === "water" || id === "pomodoro")
+            ? 4500
+            : ((id === "btdevices" || id === "battery")
+                ? 4000
+                : ((id === "notifications") ? 4000 : 2200));
         const resolvedMs = (typeof durationMs === "number" && durationMs > 0)
             ? Math.round(durationMs)
             : defaultMs;

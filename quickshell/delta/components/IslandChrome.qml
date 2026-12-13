@@ -198,6 +198,120 @@ Item {
                         }
                     }
 
+                    Canvas {
+                        visible: chrome.islandId === "water"
+                        anchors.centerIn: parent
+                        width: 14
+                        height: 14
+                        renderStrategy: Canvas.Cooperative
+                        antialiasing: true
+                        onVisibleChanged: if (visible) requestPaint()
+                        onAvailableChanged: if (available) requestPaint()
+                        onPaint: {
+                            const ctx = getContext("2d");
+                            ctx.clearRect(0, 0, width, height);
+                            ctx.lineJoin = "round";
+                            ctx.lineCap = "round";
+                            ctx.fillStyle = "#38BDF8";
+                            ctx.beginPath();
+                            ctx.moveTo(3.6, 5.5);
+                            ctx.lineTo(10.4, 5.5);
+                            ctx.lineTo(9.8, 10.6);
+                            ctx.quadraticCurveTo(9.6, 11.6, 8.4, 11.6);
+                            ctx.lineTo(5.6, 11.6);
+                            ctx.quadraticCurveTo(4.4, 11.6, 4.2, 10.6);
+                            ctx.closePath();
+                            ctx.fill();
+
+                            ctx.strokeStyle = "#D8F3FF";
+                            ctx.lineWidth = 1.15;
+                            ctx.beginPath();
+                            ctx.moveTo(3.0, 2.6);
+                            ctx.lineTo(4.0, 10.7);
+                            ctx.quadraticCurveTo(4.2, 11.9, 5.6, 11.9);
+                            ctx.lineTo(8.4, 11.9);
+                            ctx.quadraticCurveTo(9.8, 11.9, 10.0, 10.7);
+                            ctx.lineTo(11.0, 2.6);
+                            ctx.closePath();
+                            ctx.stroke();
+                        }
+                    }
+
+                    Canvas {
+                        visible: chrome.islandId === "cigarettes"
+                        anchors.centerIn: parent
+                        width: 14
+                        height: 14
+                        renderStrategy: Canvas.Cooperative
+                        onVisibleChanged: if (visible) requestPaint()
+                        onPaint: {
+                            const ctx = getContext("2d");
+                            ctx.clearRect(0, 0, width, height);
+                            ctx.save();
+                            ctx.translate(7, 7.5);
+                            ctx.rotate(-0.46);
+                            ctx.fillStyle = "#C2854C";
+                            ctx.fillRect(-5.6, -1.5, 3.6, 3.0);
+                            ctx.fillStyle = "#E6DEC8";
+                            ctx.fillRect(-2.0, -1.5, 5.8, 3.0);
+                            ctx.fillStyle = "#FF5722";
+                            ctx.fillRect(3.8, -1.5, 1.8, 3.0);
+                            ctx.restore();
+                        }
+                    }
+
+                    Canvas {
+                        visible: chrome.islandId === "pomodoro"
+                        anchors.centerIn: parent
+                        width: 14
+                        height: 14
+                        renderStrategy: Canvas.Cooperative
+                        antialiasing: true
+                        onVisibleChanged: if (visible) requestPaint()
+                        onAvailableChanged: if (available) requestPaint()
+                        onPaint: {
+                            const ctx = getContext("2d");
+                            ctx.clearRect(0, 0, width, height);
+                            ctx.lineJoin = "round";
+                            ctx.lineCap = "round";
+                            const grad = ctx.createRadialGradient(5.2, 6.4, 0.8, 7.6, 8.8, 6.2);
+                            grad.addColorStop(0.0, "#FF564B");
+                            grad.addColorStop(0.45, "#F0342A");
+                            grad.addColorStop(1.0, "#C61F18");
+                            ctx.fillStyle = grad;
+                            ctx.beginPath();
+                            ctx.moveTo(7.0, 4.9);
+                            ctx.bezierCurveTo(8.8, 3.8, 12.1, 4.8, 11.9, 7.9);
+                            ctx.bezierCurveTo(11.8, 11.1, 9.4, 12.2, 7.0, 12.2);
+                            ctx.bezierCurveTo(4.6, 12.2, 2.2, 11.1, 2.1, 7.9);
+                            ctx.bezierCurveTo(1.9, 4.8, 5.2, 3.8, 7.0, 4.9);
+                            ctx.closePath();
+                            ctx.fill();
+
+                            ctx.fillStyle = "rgba(255, 255, 255, 0.28)";
+                            ctx.beginPath();
+                            ctx.arc(5.1, 6.9, 1.15, 0, Math.PI * 2);
+                            ctx.fill();
+
+                            ctx.fillStyle = "#5BC236";
+                            ctx.beginPath();
+                            ctx.moveTo(7.0, 4.8);
+                            ctx.quadraticCurveTo(5.2, 3.8, 3.9, 5.1);
+                            ctx.quadraticCurveTo(5.6, 5.4, 7.0, 5.0);
+                            ctx.quadraticCurveTo(8.4, 5.4, 10.1, 5.1);
+                            ctx.quadraticCurveTo(8.8, 3.8, 7.0, 4.8);
+                            ctx.closePath();
+                            ctx.fill();
+
+                            ctx.strokeStyle = "#2E7D32";
+                            ctx.lineWidth = 1.2;
+                            ctx.beginPath();
+                            ctx.moveTo(7.0, 4.9);
+                            ctx.lineTo(7.3, 2.4);
+                            ctx.stroke();
+                        }
+                    }
+
                     IconGlyph {
                         visible: chrome.islandId !== "timer"
                             && chrome.islandId !== "countdown"
@@ -213,6 +327,9 @@ Item {
                             && chrome.islandId !== "dino"
                             && chrome.islandId !== "pacman"
                             && chrome.islandId !== "tetris"
+                            && chrome.islandId !== "water"
+                            && chrome.islandId !== "cigarettes"
+                            && chrome.islandId !== "pomodoro"
                         anchors.centerIn: parent
                         glyph: chrome.icon
                         color: chrome.accentColor

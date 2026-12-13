@@ -21,6 +21,8 @@ ShellRoot {
     readonly property bool _bluetoothReady: BluetoothService.hasAdapter || BluetoothService.enabled
     readonly property int _productivityReady: ProductivityService.dataRevision
     readonly property bool _downloadsReady: DownloadService.hasActiveDownloads || !DownloadService.hasActiveDownloads
+    readonly property bool _waterReady: WaterService.hydrated || !WaterService.hydrated
+    readonly property bool _pomodoroReady: PomodoroService.hydrated || !PomodoroService.hydrated
 
     // Native multi-monitor background wallpaper renderer (WlrLayer.Background)
     WallpaperLayer {

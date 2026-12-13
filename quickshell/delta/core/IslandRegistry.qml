@@ -324,6 +324,18 @@ Singleton {
             supportedStages: ["minimal", "extended", "expanded"]
         },
         {
+            id: "pomodoro",
+            name: "Pomodoro",
+            category: "Productivity",
+            islandType: "standard",
+            hasExpanded: true,
+            icon: "\uf017",
+            accentToken: "pomodoroRed",
+            dockedMinimalWidth: 32,
+            componentUrl: Qt.resolvedUrl("../islands/pomodoro/PomodoroIsland.qml").toString(),
+            supportedStages: ["minimal", "extended", "expanded"]
+        },
+        {
             id: "colorpicker",
             name: "Color Picker",
             category: "Utilities",
@@ -432,6 +444,29 @@ Singleton {
             accentToken: "downloadYellow",
             componentUrl: Qt.resolvedUrl("../islands/downloads/DownloadsIsland.qml").toString(),
             supportedStages: ["minimal", "extended"]
+        },
+        {
+            id: "water",
+            name: "Water",
+            category: "Utilities",
+            islandType: "standard",
+            hasExpanded: true,
+            icon: "\uf043",
+            accentToken: "waterBlue",
+            dockedMinimalWidth: 32,
+            componentUrl: Qt.resolvedUrl("../islands/water/WaterIsland.qml").toString(),
+            supportedStages: ["minimal", "extended", "expanded"]
+        },
+        {
+            id: "cigarettes",
+            name: "Cigarettes",
+            category: "Utilities",
+            islandType: "standard",
+            hasExpanded: true,
+            icon: "\uf06d",
+            accentToken: "buckshotRed",
+            componentUrl: Qt.resolvedUrl("../islands/cigarettes/CigaretteIsland.qml").toString(),
+            supportedStages: ["minimal", "extended", "expanded"]
         },
         {
             id: "dino",

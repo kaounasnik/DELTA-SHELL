@@ -515,6 +515,47 @@ def gen_tetris_gameover() -> list[float]:
     return lead + tail
 
 
+def gen_pomodoro_done() -> list[float]:
+    # Warm, non-jarring harmonic bell/marimba completion chime (E5 -> A5 -> C#6)
+    notes = [
+        (note_hz("E5"), 0.00, 0.42, 0.46),
+        (note_hz("A5"), 0.14, 0.48, 0.48),
+        (note_hz("C#6"), 0.28, 0.62, 0.44),
+    ]
+    total_dur = 0.96
+    n = int(SAMPLE_RATE * total_dur)
+    out = [0.0] * n
+    for freq, start_s, dur_s, amp in notes:
+        start_i = int(SAMPLE_RATE * start_s)
+        len_i = min(n - start_i, int(SAMPLE_RATE * dur_s))
+        if len_i <= 0:
+            continue
+        p1 = 0.0
+        p2 = 0.0
+        p3 = 0.0
+        for i in range(len_i):
+            t = i / SAMPLE_RATE
+            p1 += freq / SAMPLE_RATE
+            p2 += (freq * 2.0) / SAMPLE_RATE
+            p3 += (freq * 3.0) / SAMPLE_RATE
+            attack = min(1.0, t / 0.012)
+            decay = math.exp(-t * 5.2)
+            overtone_decay = math.exp(-t * 11.5)
+            sample = (
+                sine(p1) * 0.78
+                + sine(p2) * 0.17 * overtone_decay
+                + sine(p3) * 0.05 * overtone_decay
+            )
+            out[start_i + i] += sample * attack * decay * amp
+    # Gentle tail fade and peak clamp
+    fade_n = int(SAMPLE_RATE * 0.04)
+    for i in range(fade_n):
+        idx = n - 1 - i
+        if idx >= 0:
+            out[idx] *= i / max(1, fade_n)
+    return [max(-0.92, min(0.92, s)) for s in out]
+
+
 CLIPS = {
     "dino_jump": gen_dino_jump,
     "dino_score": gen_dino_score,
@@ -536,6 +577,7 @@ CLIPS = {
     "tetris_tetris": gen_tetris_tetris,
     "tetris_levelup": gen_tetris_levelup,
     "tetris_gameover": gen_tetris_gameover,
+    "pomodoro_done": gen_pomodoro_done,
 }
 
 

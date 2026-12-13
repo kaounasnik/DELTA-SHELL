@@ -4,6 +4,7 @@ import QtQuick.Shapes
 import "../core"
 import "../components"
 import "../services"
+import "../islands/pomodoro"
 
 Item {
     id: tile
@@ -39,6 +40,9 @@ Item {
     readonly property bool isDinoTile: islandMeta.id === "dino"
     readonly property bool isPacmanTile: islandMeta.id === "pacman"
     readonly property bool isTetrisTile: islandMeta.id === "tetris"
+    readonly property bool isWaterTile: islandMeta.id === "water"
+    readonly property bool isCigarettesTile: islandMeta.id === "cigarettes"
+    readonly property bool isPomodoroTile: islandMeta.id === "pomodoro"
     readonly property bool isActive: isActionTile
         ? actionActive
         : (isToggleTile ? toggleActive : (docked || detached))
@@ -677,6 +681,192 @@ Item {
                     }
                 }
 
+                // Water crisp cute comicbook tumbler emblem
+                Canvas {
+                    id: waterTileCanvas
+                    visible: tile.isWaterTile
+                    anchors.centerIn: parent
+                    width: 22
+                    height: 24
+                    renderStrategy: Canvas.Cooperative
+                    antialiasing: true
+
+                    property bool tileActive: tile.isActive
+                    property color glyphColor: tile.isActive ? tile.accentColor : Theme.tileOffIcon
+                    onTileActiveChanged: requestPaint()
+                    onGlyphColorChanged: requestPaint()
+                    onVisibleChanged: if (visible) requestPaint()
+                    onAvailableChanged: if (available) requestPaint()
+
+                    function traceEllipse(ctx, cx, cy, rx, ry) {
+                        ctx.save();
+                        ctx.translate(cx, cy);
+                        ctx.scale(rx, ry);
+                        ctx.arc(0, 0, 1.0, 0, Math.PI * 2, false);
+                        ctx.restore();
+                    }
+
+                    onPaint: {
+                        const ctx = getContext("2d");
+                        ctx.clearRect(0, 0, width, height);
+                        ctx.lineJoin = "round";
+                        ctx.lineCap = "round";
+
+                        const cx = width * 0.5;
+                        const topY = 5.0;
+                        const botY = 19.6;
+                        const topHw = 6.2;
+                        const botHw = 4.9;
+                        const rimRy = 1.6;
+                        const cr = 2.1;
+
+                        // Rounded tumbler path
+                        function tumblerPath() {
+                            ctx.beginPath();
+                            ctx.moveTo(cx - topHw, topY);
+                            ctx.lineTo(cx - botHw, botY - cr);
+                            ctx.quadraticCurveTo(cx - botHw, botY, cx - botHw + cr, botY + 0.3);
+                            ctx.quadraticCurveTo(cx, botY + 0.9, cx + botHw - cr, botY + 0.3);
+                            ctx.quadraticCurveTo(cx + botHw, botY, cx + botHw, botY - cr);
+                            ctx.lineTo(cx + topHw, topY);
+                            ctx.closePath();
+                        }
+
+                        tumblerPath();
+                        ctx.fillStyle = tileActive ? "rgba(216, 243, 255, 0.14)" : "rgba(255, 255, 255, 0.06)";
+                        ctx.fill();
+
+                        // Cel-shaded water inside tumbler
+                        ctx.save();
+                        tumblerPath();
+                        ctx.clip();
+
+                        const waterY = 8.4;
+                        ctx.fillStyle = tileActive ? "#38BDF8" : glyphColor;
+                        ctx.fillRect(cx - topHw - 1, waterY, topHw * 2 + 2, botY - waterY - 1.4);
+
+                        if (tileActive) {
+                            ctx.fillStyle = "#0284C7";
+                            ctx.fillRect(cx + 1.4, waterY, topHw, botY - waterY - 1.4);
+
+                            ctx.fillStyle = "#E0F2FE";
+                            ctx.beginPath();
+                            traceEllipse(ctx, cx, waterY, 5.1, 1.3);
+                            ctx.fill();
+
+                            // Cute bubble
+                            ctx.fillStyle = "rgba(255, 255, 255, 0.90)";
+                            ctx.beginPath();
+                            ctx.arc(cx - 1.1, 13.8, 1.0, 0, Math.PI * 2);
+                            ctx.fill();
+                        }
+                        ctx.restore();
+
+                        // Glossy white streak
+                        ctx.strokeStyle = tileActive ? "rgba(255, 255, 255, 0.80)" : "rgba(255, 255, 255, 0.28)";
+                        ctx.lineWidth = 1.3;
+                        ctx.beginPath();
+                        ctx.moveTo(cx - 3.6, 8.2);
+                        ctx.lineTo(cx - 2.9, 16.0);
+                        ctx.stroke();
+
+                        // Crisp dark-bg-safe soft ice-white contour
+                        ctx.strokeStyle = tileActive ? "#D8F3FF" : glyphColor;
+                        ctx.lineWidth = 1.35;
+                        ctx.beginPath();
+                        ctx.moveTo(cx - topHw, topY);
+                        ctx.lineTo(cx - botHw, botY - cr);
+                        ctx.quadraticCurveTo(cx - botHw, botY, cx - botHw + cr, botY + 0.3);
+                        ctx.quadraticCurveTo(cx, botY + 0.9, cx + botHw - cr, botY + 0.3);
+                        ctx.quadraticCurveTo(cx + botHw, botY, cx + botHw, botY - cr);
+                        ctx.lineTo(cx + topHw, topY);
+                        ctx.stroke();
+
+                        ctx.beginPath();
+                        traceEllipse(ctx, cx, topY, topHw, rimRy);
+                        ctx.stroke();
+                    }
+                }
+
+                // Cigarettes crisp Buckshot lit cigarette emblem
+                Canvas {
+                    id: cigTileCanvas
+                    visible: tile.isCigarettesTile
+                    anchors.centerIn: parent
+                    width: 24
+                    height: 24
+                    renderStrategy: Canvas.Cooperative
+
+                    property bool tileActive: tile.isActive
+                    property color glyphColor: tile.isActive ? tile.accentColor : Theme.tileOffIcon
+                    onTileActiveChanged: requestPaint()
+                    onGlyphColorChanged: requestPaint()
+                    onVisibleChanged: if (visible) requestPaint()
+
+                    onPaint: {
+                        const ctx = getContext("2d");
+                        ctx.clearRect(0, 0, width, height);
+                        ctx.lineJoin = "round";
+                        ctx.lineCap = "round";
+
+                        // Subtle smoke wisp
+                        ctx.strokeStyle = tileActive ? "rgba(230, 222, 200, 0.45)" : "rgba(255, 255, 255, 0.22)";
+                        ctx.lineWidth = 1.25;
+                        ctx.beginPath();
+                        ctx.moveTo(17.8, 7.6);
+                        ctx.bezierCurveTo(19.6, 5.8, 16.5, 4.2, 18.6, 2.2);
+                        ctx.stroke();
+
+                        ctx.save();
+                        ctx.translate(12, 13.5);
+                        ctx.rotate(-0.46);
+
+                        // Paper shaft
+                        ctx.fillStyle = tileActive ? "#E6DEC8" : glyphColor;
+                        ctx.fillRect(-3.0, -2.2, 9.2, 4.4);
+
+                        // Cork filter
+                        ctx.fillStyle = tileActive ? "#C2854C" : Qt.rgba(glyphColor.r, glyphColor.g, glyphColor.b, 0.72);
+                        ctx.fillRect(-8.8, -2.2, 5.8, 4.4);
+
+                        // Ash collar
+                        ctx.fillStyle = tileActive ? "#3A3A3C" : Qt.rgba(glyphColor.r, glyphColor.g, glyphColor.b, 0.45);
+                        ctx.fillRect(6.2, -2.2, 1.6, 4.4);
+
+                        // Glowing Buckshot ember tip
+                        ctx.fillStyle = tileActive ? "#FF5722" : glyphColor;
+                        ctx.fillRect(7.6, -2.1, 1.8, 4.2);
+
+                        if (tileActive) {
+                            ctx.fillStyle = "#FF9F0A";
+                            ctx.fillRect(8.2, -1.2, 1.1, 2.4);
+                        }
+
+                        // Gritty ink outline
+                        ctx.strokeStyle = "#12100E";
+                        ctx.lineWidth = 1.1;
+                        ctx.strokeRect(-8.8, -2.2, 18.2, 4.4);
+
+                        ctx.restore();
+                    }
+                }
+
+                // Pomodoro cute tomato emblem (exact same shared TomatoIcon)
+                TomatoIcon {
+                    visible: tile.isPomodoroTile
+                    anchors.centerIn: parent
+                    width: 24
+                    height: 24
+                    opacity: tile.isActive ? 1.0 : 0.62
+
+                    Behavior on opacity {
+                        NumberAnimation {
+                            duration: Theme.scaledDuration(140)
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+                }
+
                 IconGlyph {
                     visible: !tile.isPowerTile
                         && !tile.isAirplaneTile
@@ -699,6 +889,9 @@ Item {
                         && !tile.isDinoTile
                         && !tile.isPacmanTile
                         && !tile.isTetrisTile
+                        && !tile.isWaterTile
+                        && !tile.isCigarettesTile
+                        && !tile.isPomodoroTile
                     anchors.centerIn: parent
                     glyph: tile.islandMeta.icon || "\uf111"
                     color: {

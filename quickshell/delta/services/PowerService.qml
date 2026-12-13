@@ -40,18 +40,32 @@ Singleton {
         if (!hasBattery) {
             return false;
         }
-        return batteryDev.state === UPowerDeviceState.Charging
-            || batteryDev.state === UPowerDeviceState.PendingCharge;
+        if (batteryDev.state === UPowerDeviceState.Discharging) {
+            return false;
+        }
+        // When a fresh sysfs sample confirms AC is online with 0 W and status != Charging
+        // (e.g. 100% Full or ThinkPad 80% charge threshold), do not wait 30s for UPower to catch up.
+        if (_sysfsSampled && _sysfsHasPowerMetric && _sysfsAcOnline && !_sysfsBatCharging && _sysfsWatts <= 0.1) {
+            return false;
+        }
+        if (batteryDev.state === UPowerDeviceState.Charging || _sysfsBatCharging) {
+            return true;
+        }
+        return batteryDev.state === UPowerDeviceState.PendingCharge && _effectiveRawWatts > 0.1;
     }
 
     readonly property bool isPluggedIn: {
-        if (isCharging) {
-            return true;
-        }
         if (!hasBattery) {
+            return _sysfsAcOnline;
+        }
+        if (batteryDev.state === UPowerDeviceState.Discharging && UPower.onBattery === true) {
             return false;
         }
+        if (isCharging || _sysfsAcOnline) {
+            return true;
+        }
         return batteryDev.state === UPowerDeviceState.FullyCharged
+            || batteryDev.state === UPowerDeviceState.PendingCharge
             || UPower.onBattery === false;
     }
 
@@ -60,7 +74,307 @@ Singleton {
             return false;
         }
         return batteryDev.state === UPowerDeviceState.FullyCharged
-            || (isCharging && percentage >= 100);
+            || (isPluggedIn && percentage >= 100 && chargingWatts <= 0.1);
+    }
+
+    // =========================================================================
+    // LIVE POWER DELIVERY TELEMETRY (sysfs BAT* + ucsi-source-psy-* + UPower)
+    // Zero idle polling: runs once on plug-in (+ 900ms PD settle read) and
+    // every 2s strictly while isPluggedIn AND battery island is open/hot.
+    // =========================================================================
+    property real _sysfsWatts: 0.0
+    property real _sysfsVoltageV: 0.0
+    property real _sysfsCurrentA: 0.0
+    property real _sysfsAdapterMaxWatts: 0.0
+    property bool _sysfsAcOnline: false
+    property bool _sysfsBatCharging: false
+    property bool _sysfsSampled: false
+    property bool _sysfsHasPowerMetric: false
+    property int _wattageViewers: 0
+    property bool _lastPluggedState: false
+    property bool _plugStateInitialized: false
+
+    readonly property real _upowerWatts: {
+        if (!hasBattery || !batteryDev || !batteryDev.ready) {
+            return 0.0;
+        }
+        const st = batteryDev.state;
+        const activeState = (st === UPowerDeviceState.Charging || st === UPowerDeviceState.PendingCharge);
+        if (!activeState && !_sysfsBatCharging) {
+            return 0.0;
+        }
+        const rate = Number(batteryDev.changeRate);
+        if (isNaN(rate)) {
+            return 0.0;
+        }
+        return Math.abs(rate);
+    }
+
+    readonly property real _effectiveRawWatts: {
+        // Once sysfs has returned a valid power_now/current_now sample, trust it (including 0.0 W at Full/charge limit)
+        if (_sysfsSampled && _sysfsHasPowerMetric) {
+            return _sysfsWatts > 0.1 ? _sysfsWatts : 0.0;
+        }
+        if (_sysfsWatts > 0.1) {
+            return _sysfsWatts;
+        }
+        if (_upowerWatts > 0.1) {
+            return _upowerWatts;
+        }
+        return 0.0;
+    }
+
+    readonly property real chargingWatts: {
+        if (!hasBattery || !isPluggedIn) {
+            return 0.0;
+        }
+        return Math.round(_effectiveRawWatts * 10.0) / 10.0;
+    }
+
+    readonly property real chargingVoltageV: {
+        if (!hasBattery || !isPluggedIn) {
+            return 0.0;
+        }
+        if (_sysfsVoltageV > 0.1) {
+            return Math.round(_sysfsVoltageV * 10.0) / 10.0;
+        }
+        return 0.0;
+    }
+
+    readonly property real chargingCurrentA: {
+        if (!hasBattery || !isPluggedIn) {
+            return 0.0;
+        }
+        if (_sysfsCurrentA > 0.005) {
+            return Math.round(_sysfsCurrentA * 100.0) / 100.0;
+        }
+        if (chargingWatts > 0.1 && chargingVoltageV > 1.0) {
+            return Math.round((chargingWatts / chargingVoltageV) * 100.0) / 100.0;
+        }
+        return 0.0;
+    }
+
+    readonly property real adapterMaxWatts: {
+        if (!isPluggedIn || _sysfsAdapterMaxWatts <= 0.1) {
+            return 0.0;
+        }
+        return Math.round(_sysfsAdapterMaxWatts * 10.0) / 10.0;
+    }
+
+    readonly property string chargingTier: {
+        if (!isPluggedIn) {
+            return "battery";
+        }
+        if (chargingWatts >= 30.0) {
+            return "fast";
+        }
+        if (chargingWatts >= 10.0) {
+            return "standard";
+        }
+        if (chargingWatts > 0.1) {
+            return "trickle";
+        }
+        return "ac_idle";
+    }
+
+    readonly property bool hasChargingWatts: isPluggedIn && chargingWatts > 0.1
+
+    readonly property string chargingWattsText: {
+        if (!isPluggedIn) {
+            return "0.0 W";
+        }
+        if (chargingWatts > 0.1) {
+            return chargingWatts.toFixed(1) + " W";
+        }
+        return "0.0 W · AC";
+    }
+
+    // Single fast POSIX sh probe scanning BAT*, Mains/USB AC supplies, and ucsi-source-psy-* PD contracts
+    readonly property string _sysfsPowerScript: [
+        "ac_online=0",
+        "bat_charging=0",
+        "has_power_metric=0",
+        "total_uw=0",
+        "total_ua=0",
+        "max_uv=0",
+        "pd_max_uw=0",
+        "for sup in /sys/class/power_supply/*; do",
+        "  [ -d \"$sup\" ] || continue",
+        "  name=\"${sup##*/}\"",
+        "  stype=\"\"",
+        "  [ -r \"$sup/type\" ] && read -r stype < \"$sup/type\" 2>/dev/null",
+        "  case \"$name\" in",
+        "    BAT*)",
+        "      bstat=\"\"",
+        "      [ -r \"$sup/status\" ] && read -r bstat < \"$sup/status\" 2>/dev/null",
+        "      [ \"$bstat\" = \"Charging\" ] && bat_charging=1",
+        "      if [ -r \"$sup/power_now\" ] || [ -r \"$sup/current_now\" ]; then has_power_metric=1; fi",
+        "      v=0",
+        "      if [ -r \"$sup/voltage_now\" ]; then",
+        "        read -r v < \"$sup/voltage_now\" 2>/dev/null",
+        "        v=\"${v#-}\"",
+        "        case \"$v\" in ''|*[!0-9]*) v=0 ;; esac",
+        "      fi",
+        "      if [ \"$v\" -gt \"$max_uv\" ]; then max_uv=$v; fi",
+        "      if [ \"$bstat\" != \"Discharging\" ]; then",
+        "        p=0",
+        "        if [ -r \"$sup/power_now\" ]; then",
+        "          read -r p < \"$sup/power_now\" 2>/dev/null",
+        "          p=\"${p#-}\"",
+        "          case \"$p\" in ''|*[!0-9]*) p=0 ;; esac",
+        "        fi",
+        "        c=0",
+        "        if [ -r \"$sup/current_now\" ]; then",
+        "          read -r c < \"$sup/current_now\" 2>/dev/null",
+        "          c=\"${c#-}\"",
+        "          case \"$c\" in ''|*[!0-9]*) c=0 ;; esac",
+        "        fi",
+        "        if [ \"$p\" -le 0 ] && [ \"$c\" -gt 0 ] && [ \"$v\" -gt 0 ]; then",
+        "          p=$(( (c / 1000) * (v / 1000) ))",
+        "        fi",
+        "        total_uw=$((total_uw + p))",
+        "        total_ua=$((total_ua + c))",
+        "      fi",
+        "      ;;",
+        "    ucsi-source-psy-*)",
+        "      on=0",
+        "      if [ -r \"$sup/online\" ]; then",
+        "        read -r on < \"$sup/online\" 2>/dev/null",
+        "        [ \"$on\" = \"1\" ] && ac_online=1",
+        "      fi",
+        "      if [ \"$on\" = \"1\" ]; then",
+        "        vmax=0; cmax=0; vnow=0; cnow=0",
+        "        [ -r \"$sup/voltage_max\" ] && read -r vmax < \"$sup/voltage_max\" 2>/dev/null",
+        "        [ -r \"$sup/current_max\" ] && read -r cmax < \"$sup/current_max\" 2>/dev/null",
+        "        [ -r \"$sup/voltage_now\" ] && read -r vnow < \"$sup/voltage_now\" 2>/dev/null",
+        "        [ -r \"$sup/current_now\" ] && read -r cnow < \"$sup/current_now\" 2>/dev/null",
+        "        vmax=\"${vmax#-}\"; cmax=\"${cmax#-}\"; vnow=\"${vnow#-}\"; cnow=\"${cnow#-}\"",
+        "        case \"$vmax\" in ''|*[!0-9]*) vmax=0 ;; esac",
+        "        case \"$cmax\" in ''|*[!0-9]*) cmax=0 ;; esac",
+        "        case \"$vnow\" in ''|*[!0-9]*) vnow=0 ;; esac",
+        "        case \"$cnow\" in ''|*[!0-9]*) cnow=0 ;; esac",
+        "        pd_uw=0",
+        "        if [ \"$vmax\" -gt 0 ] && [ \"$cmax\" -gt 0 ]; then",
+        "          pd_uw=$(( (vmax / 1000) * (cmax / 1000) ))",
+        "        elif [ \"$vnow\" -gt 0 ] && [ \"$cnow\" -gt 0 ]; then",
+        "          pd_uw=$(( (vnow / 1000) * (cnow / 1000) ))",
+        "        fi",
+        "        if [ \"$pd_uw\" -gt \"$pd_max_uw\" ]; then pd_max_uw=$pd_uw; fi",
+        "      fi",
+        "      ;;",
+        "    *)",
+        "      if [ \"$stype\" = \"Mains\" ] || [ \"$stype\" = \"USB\" ] || [ \"$stype\" = \"USB_PD\" ] || [ \"$stype\" = \"USB_C\" ]; then",
+        "        on=0",
+        "        if [ -r \"$sup/online\" ]; then",
+        "          read -r on < \"$sup/online\" 2>/dev/null",
+        "          [ \"$on\" = \"1\" ] && ac_online=1",
+        "        fi",
+        "      fi",
+        "      ;;",
+        "  esac",
+        "done",
+        "printf '%s|%s|%s|%s|%s|%s|%s\\n' \"$ac_online\" \"$bat_charging\" \"$total_uw\" \"$max_uv\" \"$total_ua\" \"$pd_max_uw\" \"$has_power_metric\""
+    ].join("\n")
+
+    function registerWattageViewer() {
+        _wattageViewers += 1;
+        if (hasBattery && isPluggedIn) {
+            _probeSysfsTelemetry();
+        }
+    }
+
+    function unregisterWattageViewer() {
+        _wattageViewers = Math.max(0, _wattageViewers - 1);
+        if (_wattageViewers === 0) {
+            wattageProbeProc.running = false;
+        }
+    }
+
+    function _clearSysfsTelemetry() {
+        _sysfsWatts = 0.0;
+        _sysfsVoltageV = 0.0;
+        _sysfsCurrentA = 0.0;
+        _sysfsAdapterMaxWatts = 0.0;
+        _sysfsAcOnline = false;
+        _sysfsBatCharging = false;
+        _sysfsSampled = false;
+        _sysfsHasPowerMetric = false;
+    }
+
+    function _probeSysfsTelemetry() {
+        if (!hasBattery || wattageProbeProc.running) {
+            return;
+        }
+        wattageProbeProc.running = true;
+    }
+
+    function _parseSysfsTelemetry(rawText) {
+        const line = String(rawText || "").trim();
+        const parts = line.split("|");
+        if (parts.length < 7) {
+            return;
+        }
+
+        const acOnline = parts[0].trim() === "1";
+        const batCharging = parts[1].trim() === "1";
+        const uw = Number(parts[2].trim());
+        const uv = Number(parts[3].trim());
+        const ua = Number(parts[4].trim());
+        const pdUw = Number(parts[5].trim());
+        const hasPowerMetric = parts[6].trim() === "1";
+
+        _sysfsSampled = true;
+        _sysfsHasPowerMetric = hasPowerMetric;
+        _sysfsAcOnline = acOnline;
+        _sysfsBatCharging = batCharging;
+
+        if (!acOnline && !batCharging && UPower.onBattery === true) {
+            _sysfsWatts = 0.0;
+            _sysfsVoltageV = 0.0;
+            _sysfsCurrentA = 0.0;
+            _sysfsAdapterMaxWatts = 0.0;
+            return;
+        }
+
+        _sysfsWatts = (!isNaN(uw) && uw > 0) ? (Math.round((uw / 1000000.0) * 10.0) / 10.0) : 0.0;
+        _sysfsVoltageV = (!isNaN(uv) && uv > 0) ? (Math.round((uv / 1000000.0) * 10.0) / 10.0) : 0.0;
+        _sysfsCurrentA = (!isNaN(ua) && ua > 0) ? (Math.round((ua / 1000000.0) * 100.0) / 100.0) : 0.0;
+        _sysfsAdapterMaxWatts = (!isNaN(pdUw) && pdUw > 0) ? (Math.round((pdUw / 1000000.0) * 10.0) / 10.0) : 0.0;
+    }
+
+    function _handlePlugStateTransition() {
+        const plugged = isPluggedIn;
+        if (!_plugStateInitialized) {
+            _plugStateInitialized = true;
+            _lastPluggedState = plugged;
+            if (plugged) {
+                _probeSysfsTelemetry();
+            }
+            return;
+        }
+        if (plugged === _lastPluggedState) {
+            return;
+        }
+        _lastPluggedState = plugged;
+        if (plugged) {
+            // Probe immediately on plug-in + once more after 900ms for USB-C PD & EC power_now settle
+            _probeSysfsTelemetry();
+            plugSettleTimer.restart();
+            if (!startupGuardActive && hasBattery) {
+                ShellState.triggerHotIsland("battery", 4000);
+            }
+        } else {
+            plugSettleTimer.stop();
+            wattageProbeProc.running = false;
+            _clearSysfsTelemetry();
+        }
+    }
+
+    onIsPluggedInChanged: _handlePlugStateTransition()
+    onIsChargingChanged: {
+        if (isCharging && hasBattery) {
+            _probeSysfsTelemetry();
+        }
     }
 
     readonly property string timeEstimateText: {
@@ -102,6 +416,7 @@ Singleton {
 
     Component.onCompleted: {
         maybeLogBatteryState();
+        _handlePlugStateTransition();
         // One-shot startup probe so internal displays & keyboard backlight D-Bus listener are ready immediately
         if (!backlightScanProc.running) {
             backlightScanProc.running = true;
@@ -115,6 +430,30 @@ Singleton {
         target: power.batteryDev
         function onReadyChanged() {
             power.maybeLogBatteryState();
+            power._handlePlugStateTransition();
+        }
+        function onStateChanged() {
+            if (power.batteryDev && power.batteryDev.state === UPowerDeviceState.Discharging) {
+                plugSettleTimer.stop();
+                wattageProbeProc.running = false;
+                power._clearSysfsTelemetry();
+            } else if (power.hasBattery && power.isPluggedIn) {
+                power._probeSysfsTelemetry();
+            }
+        }
+    }
+
+    Connections {
+        target: UPower
+        function onOnBatteryChanged() {
+            if (UPower.onBattery === true) {
+                plugSettleTimer.stop();
+                wattageProbeProc.running = false;
+                power._clearSysfsTelemetry();
+            } else if (power.hasBattery) {
+                power._probeSysfsTelemetry();
+                plugSettleTimer.restart();
+            }
         }
     }
 
@@ -703,8 +1042,41 @@ Singleton {
         }
     }
 
+    // One-shot settle read 900ms after plug-in so USB-C PD contract & EC power_now stabilize
+    Timer {
+        id: plugSettleTimer
+        interval: 900
+        repeat: false
+        onTriggered: {
+            if (power.hasBattery && power.isPluggedIn) {
+                power._probeSysfsTelemetry();
+            }
+        }
+    }
+
+    // Strict 0% idle CPU: declarative running binding (never broken via imperative stop())
+    Timer {
+        id: wattageRefreshTimer
+        interval: 2000
+        repeat: true
+        running: power.hasBattery && power.isPluggedIn && power._wattageViewers > 0
+        onTriggered: power._probeSysfsTelemetry()
+    }
+
+    Process {
+        id: wattageProbeProc
+        command: ["sh", "-c", power._sysfsPowerScript]
+
+        stdout: StdioCollector {
+            id: wattageStdout
+            onStreamFinished: power._parseSysfsTelemetry(wattageStdout.text)
+        }
+    }
+
     Component.onDestruction: {
         startupGuardTimer.stop();
+        plugSettleTimer.stop();
+        wattageProbeProc.running = false;
         kbdMonitorProc.running = false;
         backlightDebounce.stop();
         kbdDebounce.stop();

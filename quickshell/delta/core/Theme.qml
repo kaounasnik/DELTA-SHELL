@@ -70,6 +70,9 @@ Singleton {
     readonly property color dinoSilver: resolveAccent("dinoSilver", "#E5E5EA")
     readonly property color pacmanYellow: resolveAccent("pacmanYellow", "#FFCC00")
     readonly property color tetrisCyan: resolveAccent("tetrisCyan", "#00F0F0")
+    readonly property color waterBlue: resolveAccent("waterBlue", "#38BDF8")
+    readonly property color buckshotRed: resolveAccent("buckshotRed", "#D9483B")
+    readonly property color pomodoroRed: resolveAccent("pomodoroRed", "#FF3B30")
 
     readonly property var accentPalette: ({
         neutral: neutral,
@@ -102,6 +105,9 @@ Singleton {
         dinoSilver: dinoSilver,
         pacmanYellow: pacmanYellow,
         tetrisCyan: tetrisCyan,
+        waterBlue: waterBlue,
+        buckshotRed: buckshotRed,
+        pomodoroRed: pomodoroRed,
         systemAccent: systemAccent
     })
 

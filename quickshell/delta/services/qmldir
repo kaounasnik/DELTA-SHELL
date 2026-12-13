@@ -23,3 +23,6 @@ singleton CryptoService 1.0 CryptoService.qml
 singleton StockService 1.0 StockService.qml
 singleton DownloadService 1.0 DownloadService.qml
 singleton GameAudioService 1.0 GameAudioService.qml
+singleton WaterService 1.0 WaterService.qml
+singleton CigaretteService 1.0 CigaretteService.qml
+singleton PomodoroService 1.0 PomodoroService.qml
