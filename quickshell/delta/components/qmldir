@@ -17,3 +17,7 @@ VideoCameraIcon 1.0 VideoCameraIcon.qml
 VoiceRecIcon 1.0 VoiceRecIcon.qml
 SpiderWebIcon 1.0 SpiderWebIcon.qml
 BluetoothDeviceIcon 1.0 BluetoothDeviceIcon.qml
+WeatherIcon 1.0 WeatherIcon.qml
+IssIcon 1.0 IssIcon.qml
+AntigravityLogo 1.0 AntigravityLogo.qml
+PackageBoxIcon 1.0 PackageBoxIcon.qml

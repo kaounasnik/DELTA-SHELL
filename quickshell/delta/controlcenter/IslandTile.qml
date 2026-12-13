@@ -27,12 +27,18 @@ Item {
     readonly property bool isProdGridTile: islandMeta.id === "prodgrid"
     readonly property bool isProdSpiderTile: islandMeta.id === "prodspider"
     readonly property bool isBtDevicesTile: islandMeta.id === "btdevices"
+    readonly property bool isWeatherTile: islandMeta.id === "weather"
+    readonly property bool isIssTile: islandMeta.id === "iss"
+    readonly property bool isAntigravityTile: islandMeta.id === "antigravity"
+    readonly property bool isPackagesTile: islandMeta.id === "packages"
     readonly property bool isActive: isActionTile
         ? actionActive
         : (isToggleTile ? toggleActive : (docked || detached))
     readonly property color accentColor: islandMeta.id === "media"
         ? MediaService.coverAccent
-        : Theme.accentByToken(islandMeta.accentToken)
+        : (islandMeta.id === "weather" && WeatherService.hasData
+            ? WeatherService.current.accentColor
+            : Theme.accentByToken(islandMeta.accentToken))
     property real pulseScale: 1.0
 
     // Bare cell — no outer card rectangle, strictly circle + centered label
@@ -350,6 +356,61 @@ Item {
                     }
                 }
 
+                WeatherIcon {
+                    visible: tile.isWeatherTile
+                    anchors.centerIn: parent
+                    wmoCode: WeatherService.hasData ? WeatherService.current.code : 2
+                    isDay: WeatherService.hasData ? WeatherService.current.isDay : true
+                    iconSize: 22
+                    opacity: tile.isActive ? 1.0 : 0.58
+
+                    Behavior on opacity {
+                        NumberAnimation {
+                            duration: Theme.scaledDuration(140)
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+                }
+
+                IssIcon {
+                    visible: tile.isIssTile
+                    anchors.centerIn: parent
+                    mode: "orbit"
+                    iconSize: 28
+                    earthColor: Theme.positive
+                    ringColor: "#FFFFFF"
+                    sideDotColor: "#8E8E93"
+                    activeTint: tile.isActive
+                }
+
+                AntigravityLogo {
+                    visible: tile.isAntigravityTile
+                    anchors.centerIn: parent
+                    iconSize: 22
+                    opacity: tile.isActive ? 1.0 : 0.62
+
+                    Behavior on opacity {
+                        NumberAnimation {
+                            duration: Theme.scaledDuration(140)
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+                }
+
+                PackageBoxIcon {
+                    visible: tile.isPackagesTile
+                    anchors.centerIn: parent
+                    iconSize: 20
+                    iconColor: tile.isActive ? tile.accentColor : Theme.tileOffIcon
+
+                    Behavior on iconColor {
+                        ColorAnimation {
+                            duration: Theme.scaledDuration(140)
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+                }
+
                 IconGlyph {
                     visible: !tile.isPowerTile
                         && !tile.isAirplaneTile
@@ -361,6 +422,10 @@ Item {
                         && !tile.isProdGridTile
                         && !tile.isProdSpiderTile
                         && !tile.isBtDevicesTile
+                        && !tile.isWeatherTile
+                        && !tile.isIssTile
+                        && !tile.isAntigravityTile
+                        && !tile.isPackagesTile
                     anchors.centerIn: parent
                     glyph: tile.islandMeta.icon || "\uf111"
                     color: {

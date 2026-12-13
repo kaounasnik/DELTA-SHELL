@@ -21,7 +21,11 @@ Scope {
                 && detachedLoader.item
                 && detachedLoader.item["dynamicAccent"] !== undefined)
                 ? detachedLoader.item.dynamicAccent
-                : (islandId === "media" ? MediaService.coverAccent : IslandRegistry.accentColor(islandId))
+                : (islandId === "media"
+                    ? MediaService.coverAccent
+                    : (islandId === "weather"
+                        ? WeatherService.current.accentColor
+                        : IslandRegistry.accentColor(islandId)))
             readonly property string pinnedMode: ShellState.detachedMode(islandId)
 
             // Padding and pre-load mode fallbacks before LazyLoader finishes compiling
@@ -108,7 +112,9 @@ Scope {
                 anchors.fill: parent
                 targetWidth: floatingWin.targetW
                 targetHeight: floatingWin.targetH
-                targetRadius: floatingWin.pinnedMode === "expanded" ? Theme.radiusExpanded : 20
+                targetRadius: floatingWin.islandId === "iss"
+                    ? (floatingWin.pinnedMode === "expanded" ? 28 : Math.round(floatingWin.targetH * 0.5))
+                    : (floatingWin.pinnedMode === "expanded" ? Theme.radiusExpanded : 20)
                 springMotion: false
 
                 ColumnLayout {
@@ -130,6 +136,18 @@ Scope {
                         detached: true
                         stage: floatingWin.pinnedMode
                         windowRef: floatingWin
+                        opacity: (floatingWin.islandId === "iss" && !detachedChromeHover.hovered) ? 0.22 : 1.0
+
+                        Behavior on opacity {
+                            NumberAnimation {
+                                duration: Theme.scaledDuration(180)
+                                easing.type: Easing.OutCubic
+                            }
+                        }
+
+                        HoverHandler {
+                            id: detachedChromeHover
+                        }
                     }
 
                     Item {

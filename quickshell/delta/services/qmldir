@@ -13,3 +13,8 @@ singleton AutoRotateService 1.0 AutoRotateService.qml
 singleton TimerService 1.0 TimerService.qml
 singleton RecordingService 1.0 RecordingService.qml
 singleton ProductivityService 1.0 ProductivityService.qml
+singleton LocationService 1.0 LocationService.qml
+singleton WeatherService 1.0 WeatherService.qml
+singleton IssService 1.0 IssService.qml
+singleton AntigravityService 1.0 AntigravityService.qml
+singleton PackageService 1.0 PackageService.qml

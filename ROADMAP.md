@@ -6,8 +6,8 @@ Replace the stock CachyOS Noctalia setup with a custom, zero-bloat, Apple-inspir
 ## Architecture Map
 - `quickshell/delta/shell.qml` — Root entrypoint; instantiates hosts, overlays, and eager services (`PolkitService`, `NetworkService`, `NotifService`, `AudioService`, `PowerService`, `AirplaneService`, `AutoRotateService`, `BluetoothService`, `ProductivityService`).
 - `quickshell/delta/core/` — `Theme.qml`, `Settings.qml`, `ShellState.qml`, `IslandRegistry.qml`, `IslandHost.qml`, `DetachedHost.qml`, `WorkspaceDots.qml`, `IpcRouter.qml`, `PolkitOverlay.qml`, `PowerOverlay.qml`, `BrightnessOverlay.qml`, `LockScreen.qml`.
-- `quickshell/delta/components/` — Reusable primitives (`PillSurface.qml`, `IconGlyph.qml`, `RingProgress.qml`, `DeltaSlider.qml`, `AppleCapsuleSlider.qml`, `IslandChrome.qml`, `SparklineGraph.qml`, `AirplaneIcon.qml`, `AutoRotateIcon.qml`, `ColorPickerIcon.qml`, `TimerGaugeIcon.qml`, `VideoCameraIcon.qml`, `VoiceRecIcon.qml`, `SpiderWebIcon.qml`, `BluetoothDeviceIcon.qml`).
-- `quickshell/delta/services/` — Native singletons (`SystemService`, `HyprlandService`, `PowerService`, `AudioService`, `NetworkService`, `BluetoothService`, `NotifService`, `PolkitService`, `TelemetryService`, `MediaService`, `AirplaneService`, `AutoRotateService`, `RecordingService`, `TimerService`, `ProductivityService`).
+- `quickshell/delta/components/` — Reusable primitives (`PillSurface.qml`, `IconGlyph.qml`, `RingProgress.qml`, `DeltaSlider.qml`, `AppleCapsuleSlider.qml`, `IslandChrome.qml`, `SparklineGraph.qml`, `AirplaneIcon.qml`, `AutoRotateIcon.qml`, `ColorPickerIcon.qml`, `TimerGaugeIcon.qml`, `VideoCameraIcon.qml`, `VoiceRecIcon.qml`, `SpiderWebIcon.qml`, `BluetoothDeviceIcon.qml`, `WeatherIcon.qml`, `IssIcon.qml`, `AntigravityLogo.qml`, `PackageBoxIcon.qml`).
+- `quickshell/delta/services/` — Native singletons (`SystemService`, `HyprlandService`, `PowerService`, `AudioService`, `NetworkService`, `BluetoothService`, `NotifService`, `PolkitService`, `TelemetryService`, `MediaService`, `AirplaneService`, `AutoRotateService`, `RecordingService`, `TimerService`, `ProductivityService`, `LocationService`, `WeatherService`, `IssService`, `AntigravityService`, `PackageService`).
 - `quickshell/delta/islands/` — Pluggable island modules.
 
 ## Completed Phases
@@ -33,7 +33,10 @@ Replace the stock CachyOS Noctalia setup with a custom, zero-bloat, Apple-inspir
   - **Batch 3 (Done):**
     - **Batch 3A (Done):** Productivity Suite (`ProductivityService`, `ProdGridIsland` activity grid, `ProdSpiderIsland` Focus Radar)
     - **Batch 3B (Done):** Control Center category consolidation (`Home`, `System`, `Connectivity`, `Media`, `Productivity`, `Utilities`, `All`) + global search fix, Apple-style Bluetooth Devices (`BluetoothDeviceIcon` simplistic grey vector library, `BluetoothService` auto-classification & connect event detection, `BluetoothDevicesIsland` with Dynamic Island hot connect banner, extended stats, and expanded per-device settings). *(MEGAsync intentionally dropped in favor of running natively inside `SystemTrayStrip` / System Services.)*
-  - **Batches 4–6:** Remaining Wave 2 island batches (Weather, Utilities, etc. — exact batch specs tracked as each starts)
+  - **Batch 4 (Done):**
+    - **Batch 4A (Done):** Weather (`LocationService`, `WeatherService`, `WeatherIcon`, `WeatherIsland`) and ISS Flyover (`IssService`, `scripts/iss_passes.py`, `IssIcon`, `IssIsland`)
+    - **Batch 4B (Done):** Antigravity Token Usage (`AntigravityService`, `scripts/antigravity_quota.py`, `AntigravityLogo`, `AntigravityIsland` with 4-color Google gradient ring & quota bars) and Package Tracking (`PackageService`, `scripts/package_tracker.py`, `PackageBoxIcon`, `PackageIsland` with light purple parcel icon, 3-step roadmap, automatic Greek/English checkpoint scraper, and Wayland clipboard + link launcher)
+  - **Batches 5–6:** Remaining Wave 2 island batches (exact batch specs tracked as each starts)
 - **Phase 5:** Delta Shell Settings App (dedicated settings interface — spec TBD).
 - **Phase 6:** System Integration & Hardware Modes:
   - Custom Hyprland keybinds

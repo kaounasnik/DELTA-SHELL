@@ -312,6 +312,17 @@ Singleton {
             supportedStages: ["minimal", "extended"]
         },
         {
+            id: "antigravity",
+            name: "Antigravity",
+            category: "Productivity",
+            islandType: "standard",
+            hasExpanded: true,
+            icon: "\uf0e7",
+            accentToken: "googleBlue",
+            componentUrl: Qt.resolvedUrl("../islands/antigravity/AntigravityIsland.qml").toString(),
+            supportedStages: ["minimal", "extended", "expanded"]
+        },
+        {
             id: "colorpicker",
             name: "Color Picker",
             category: "Utilities",
@@ -342,6 +353,39 @@ Singleton {
             icon: "\uf252",
             accentToken: "countdownBlue",
             componentUrl: Qt.resolvedUrl("../islands/countdown/CountdownIsland.qml").toString(),
+            supportedStages: ["minimal", "extended", "expanded"]
+        },
+        {
+            id: "weather",
+            name: "Weather",
+            category: "Utilities",
+            islandType: "standard",
+            hasExpanded: true,
+            icon: "\uf0c2",
+            accentToken: "weatherBlue",
+            componentUrl: Qt.resolvedUrl("../islands/weather/WeatherIsland.qml").toString(),
+            supportedStages: ["minimal", "extended", "expanded"]
+        },
+        {
+            id: "iss",
+            name: "ISS Flyover",
+            category: "Utilities",
+            islandType: "standard",
+            hasExpanded: true,
+            icon: "\uf7bf",
+            accentToken: "issTurquoise",
+            componentUrl: Qt.resolvedUrl("../islands/iss/IssIsland.qml").toString(),
+            supportedStages: ["minimal", "extended", "expanded"]
+        },
+        {
+            id: "packages",
+            name: "Packages",
+            category: "Utilities",
+            islandType: "standard",
+            hasExpanded: true,
+            icon: "\uf466",
+            accentToken: "packagePurple",
+            componentUrl: Qt.resolvedUrl("../islands/packages/PackageIsland.qml").toString(),
             supportedStages: ["minimal", "extended", "expanded"]
         }
     ]

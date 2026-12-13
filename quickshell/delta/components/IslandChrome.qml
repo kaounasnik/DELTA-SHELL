@@ -93,6 +93,35 @@ Item {
                         iconColor: chrome.accentColor
                     }
 
+                    WeatherIcon {
+                        visible: chrome.islandId === "weather"
+                        anchors.centerIn: parent
+                        wmoCode: WeatherService.hasData ? WeatherService.current.code : 2
+                        isDay: WeatherService.hasData ? WeatherService.current.isDay : true
+                        iconSize: 14
+                    }
+
+                    IssIcon {
+                        visible: chrome.islandId === "iss"
+                        anchors.centerIn: parent
+                        mode: "glyph"
+                        iconSize: 8
+                        glyphColor: chrome.accentColor
+                    }
+
+                    AntigravityLogo {
+                        visible: chrome.islandId === "antigravity"
+                        anchors.centerIn: parent
+                        iconSize: 13
+                    }
+
+                    PackageBoxIcon {
+                        visible: chrome.islandId === "packages"
+                        anchors.centerIn: parent
+                        iconSize: 13
+                        iconColor: chrome.accentColor
+                    }
+
                     IconGlyph {
                         visible: chrome.islandId !== "timer"
                             && chrome.islandId !== "countdown"
@@ -101,6 +130,10 @@ Item {
                             && chrome.islandId !== "prodgrid"
                             && chrome.islandId !== "prodspider"
                             && chrome.islandId !== "btdevices"
+                            && chrome.islandId !== "weather"
+                            && chrome.islandId !== "iss"
+                            && chrome.islandId !== "antigravity"
+                            && chrome.islandId !== "packages"
                         anchors.centerIn: parent
                         glyph: chrome.icon
                         color: chrome.accentColor

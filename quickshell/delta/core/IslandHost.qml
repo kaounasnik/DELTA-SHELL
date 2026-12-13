@@ -492,6 +492,18 @@ Scope {
                     }
                     return mode === "expanded" ? { w: Theme.islandExpandedWidth, h: 240 } : { w: 280, h: 104 };
                 }
+                if (id === "weather") {
+                    return mode === "expanded" ? { w: 368, h: 316 } : { w: 360, h: 154 };
+                }
+                if (id === "iss") {
+                    return mode === "expanded" ? { w: 356, h: 178 } : { w: 220, h: 42 };
+                }
+                if (id === "antigravity") {
+                    return mode === "expanded" ? { w: 356, h: 240 } : { w: 296, h: 124 };
+                }
+                if (id === "packages") {
+                    return mode === "expanded" ? { w: 380, h: 334 } : { w: 336, h: 122 };
+                }
                 return mode === "expanded"
                     ? { w: Theme.islandExpandedWidth, h: Theme.islandExpandedHeight }
                     : { w: Theme.islandExtendedWidth, h: Theme.islandExtendedHeight };
@@ -1066,6 +1078,9 @@ Scope {
                     readonly property real liveTargetRadius: {
                         if (isBrightnessMode) return 28;
                         if (isToastMode) return Math.min(28, liveTargetH * 0.5);
+                        if (hostWindow.renderedStageId === "iss") {
+                            return isExpandedMode ? 28 : liveTargetH * 0.5;
+                        }
                         if (hostWindow.renderedStageId === "btdevices"
                             && ShellState.hotIslandId === "btdevices"
                             && !isExpandedMode) {
@@ -1224,7 +1239,19 @@ Scope {
                             detached: false
                             stage: "expanded"
                             windowRef: hostWindow
+                            opacity: (hostWindow.stageStandardId === "iss" && !stageChromeHover.hovered) ? 0.24 : 1.0
                             onCollapseRequested: ShellState.setExpanded("")
+
+                            Behavior on opacity {
+                                NumberAnimation {
+                                    duration: Theme.scaledDuration(180)
+                                    easing.type: Easing.OutCubic
+                                }
+                            }
+
+                            HoverHandler {
+                                id: stageChromeHover
+                            }
                         }
 
                         Item {
@@ -1256,7 +1283,11 @@ Scope {
                                         && stageIslandLoader.item
                                         && stageIslandLoader.item["dynamicAccent"] !== undefined)
                                         ? stageIslandLoader.item.dynamicAccent
-                                        : (modelData === "media" ? MediaService.coverAccent : IslandRegistry.accentColor(modelData))
+                                        : (modelData === "media"
+                                            ? MediaService.coverAccent
+                                            : (modelData === "weather"
+                                                ? WeatherService.current.accentColor
+                                                : IslandRegistry.accentColor(modelData)))
 
                                     anchors.fill: parent
                                     opacity: stageIslandLoader.active ? 1.0 : 0.0

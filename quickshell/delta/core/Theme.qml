@@ -59,6 +59,10 @@ Singleton {
     readonly property color githubGreen: resolveAccent("githubGreen", "#39D353")
     readonly property color mutedGrey: resolveAccent("mutedGrey", "#8E8E93")
     readonly property color btDeviceGrey: resolveAccent("btDeviceGrey", "#AEAEB2")
+    readonly property color weatherBlue: resolveAccent("weatherBlue", "#5AC8FA")
+    readonly property color issTurquoise: resolveAccent("issTurquoise", "#5CFCEB")
+    readonly property color googleBlue: resolveAccent("googleBlue", "#4285F4")
+    readonly property color packagePurple: resolveAccent("packagePurple", "#BF5AF2")
 
     readonly property var accentPalette: ({
         neutral: neutral,
@@ -80,6 +84,10 @@ Singleton {
         githubGreen: githubGreen,
         mutedGrey: mutedGrey,
         btDeviceGrey: btDeviceGrey,
+        weatherBlue: weatherBlue,
+        issTurquoise: issTurquoise,
+        googleBlue: googleBlue,
+        packagePurple: packagePurple,
         systemAccent: systemAccent
     })
 
