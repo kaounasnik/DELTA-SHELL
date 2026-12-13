@@ -27,6 +27,7 @@ Item {
     readonly property bool isTextExtractorTile: islandMeta.id === "text-extractor"
     readonly property bool isAirplaneTile: islandMeta.id === "airplane"
     readonly property bool isAutoRotateTile: islandMeta.id === "autorotate"
+    readonly property bool isAutoHideBarTile: islandMeta.id === "auto-hide-bar"
     readonly property bool isColorPickerTile: islandMeta.id === "colorpicker"
     readonly property bool isGaugeTile: islandMeta.id === "timer" || islandMeta.id === "countdown"
     readonly property bool isVoiceRecTile: islandMeta.id === "voicerec"
@@ -94,6 +95,26 @@ Item {
                     to: 1.0
                     duration: 140
                     easing.type: Easing.OutCubic
+                }
+            }
+
+            // Subtle luminous halo strictly when Auto-Hide toggle is active
+            Rectangle {
+                visible: tile.isAutoHideBarTile
+                anchors.centerIn: parent
+                width: islandCircle.width + 6
+                height: islandCircle.height + 6
+                radius: width / 2
+                scale: islandCircle.scale
+                color: Theme.accentSurface(Theme.toggleActiveBlue, 0.24)
+                opacity: tile.isActive ? 1.0 : 0.0
+                antialiasing: true
+
+                Behavior on opacity {
+                    NumberAnimation {
+                        duration: Theme.scaledDuration(180)
+                        easing.type: Easing.OutCubic
+                    }
                 }
             }
 
@@ -254,6 +275,24 @@ Item {
                     iconColor: tile.isActive
                         ? "#FFFFFF"
                         : (tileArea.containsMouse ? Theme.textPrimary : Qt.rgba(1, 1, 1, 0.72))
+
+                    Behavior on iconColor {
+                        ColorAnimation {
+                            duration: Theme.scaledDuration(140)
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+                }
+
+                AutoHideBarIcon {
+                    visible: tile.isAutoHideBarTile
+                    anchors.centerIn: parent
+                    iconSize: 21
+                    strokeWidth: 2.1
+                    active: tile.isActive
+                    iconColor: tile.isActive
+                        ? "#FFFFFF"
+                        : (tileArea.containsMouse ? Theme.textPrimary : Theme.mutedGrey)
 
                     Behavior on iconColor {
                         ColorAnimation {
@@ -988,6 +1027,7 @@ Item {
                         && !tile.isTextExtractorTile
                         && !tile.isAirplaneTile
                         && !tile.isAutoRotateTile
+                        && !tile.isAutoHideBarTile
                         && !tile.isColorPickerTile
                         && !tile.isGaugeTile
                         && !tile.isVoiceRecTile
@@ -1116,6 +1156,17 @@ Item {
                 return;
             }
 
+            if (tile.isToggleTile) {
+                if (tile.islandMeta.id === "autorotate") {
+                    AutoRotateService.toggle();
+                } else if (tile.islandMeta.id === "tray") {
+                    ShellState.toggleTray();
+                } else if (tile.islandMeta.id === "auto-hide-bar") {
+                    ShellState.toggleAutoHideBar();
+                }
+                return;
+            }
+
             if (tile.isControlCenterOnlyTile) {
                 if (tile.isSettingsTile) {
                     SettingsService.openSettings("");
@@ -1125,15 +1176,6 @@ Item {
                     CaptureToolsService.runTextExtract();
                 } else {
                     ShellState.triggerActionIsland(tile.islandMeta.id);
-                }
-                return;
-            }
-
-            if (tile.isToggleTile) {
-                if (tile.islandMeta.id === "autorotate") {
-                    AutoRotateService.toggle();
-                } else if (tile.islandMeta.id === "tray") {
-                    ShellState.toggleTray();
                 }
                 return;
             }

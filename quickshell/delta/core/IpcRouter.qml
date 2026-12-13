@@ -76,6 +76,10 @@ Scope {
             return IdleInhibitorService.toggle();
         }
 
+        function toggleAutoHideBar(): bool {
+            return ShellState.toggleAutoHideBar();
+        }
+
         function toggleSettings(): bool {
             return SettingsService.toggleSettings();
         }
@@ -103,6 +107,31 @@ Scope {
 
         function openCategory(cat: string): bool {
             return SettingsService.openSettings(cat);
+        }
+
+        function applyScale(scale: real): void {
+            SettingsService.applyUiScale(scale, true);
+        }
+
+        function confirmScale(): void {
+            SettingsService.confirmPendingUiScale();
+        }
+
+        function revertScale(): void {
+            SettingsService.revertPendingUiScale(SettingsService.windowOpen);
+        }
+
+        function scaleStatus(): string {
+            return JSON.stringify({
+                activeUiScale: SettingsService.activeUiScale,
+                uiScale: SettingsService.uiScale,
+                lastConfirmedScale: SettingsService.lastConfirmedScale,
+                pendingScale: SettingsService.pendingScale,
+                scaleConfirmPending: SettingsService.scaleConfirmPending,
+                scaleConfirmSecondsLeft: SettingsService.scaleConfirmSecondsLeft,
+                monitorScale: SettingsService.monitorScale,
+                monitorName: SettingsService.monitorName
+            });
         }
     }
 }

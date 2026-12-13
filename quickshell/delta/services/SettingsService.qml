@@ -12,6 +12,21 @@ Singleton {
     // 1. PERSISTENT CONFIG (BACKED BY ~/.config/delta/settings.json VIA Settings)
     // =========================================================================
     readonly property real windowOpacity: Settings.windowOpacity
+    readonly property real uiScale: Settings.uiScale
+    readonly property real lastConfirmedScale: Settings.lastConfirmedScale
+    readonly property real pendingScale: Settings.pendingScale
+    readonly property double pendingConfirmDeadlineMs: Settings.pendingConfirmDeadlineMs
+    readonly property real activeUiScale: {
+        const raw = Quickshell.env("QT_SCALE_FACTOR");
+        if (!raw || String(raw).trim().length === 0) {
+            return 1.0;
+        }
+        const n = Number(String(raw).trim());
+        if (isNaN(n) || !isFinite(n) || n < 0.85 || n > 1.60) {
+            return 1.0;
+        }
+        return Settings.snapUiScale(n, 1.0);
+    }
     readonly property bool use24HourClock: Settings.use24HourClock
     readonly property bool showClockSeconds: Settings.showClockSeconds
     readonly property string dateFormat: Settings.dateFormat
@@ -20,6 +35,7 @@ Singleton {
     readonly property string windUnit: Settings.windUnit
     readonly property var defaultApps: Settings.defaultApps
     readonly property string activeHomeProfileId: Settings.activeHomeProfileId
+    readonly property bool autoHideBar: Settings.autoHideBar
 
     // =========================================================================
     // 2. WINDOW LIFECYCLE & NAVIGATION STATE
@@ -82,8 +98,26 @@ Singleton {
     property bool ntpSynchronized: false
     property bool timezoneLoading: false
 
+    // Global Shell UI Scale confirmation & monitor telemetry state
+    property bool scaleConfirmPending: false
+    property int scaleConfirmSecondsLeft: 0
+    property real scaleConfirmProgress: 1.0
+    property bool scaleReloadInProgress: false
+    property real monitorScale: 1.0
+    property string monitorName: ""
+    property string monitorResolution: ""
+    property bool monitorInfoLoaded: false
+    property bool monitorInfoLoading: false
+
     property string _pendingOpenCategory: ""
 
+    readonly property string launcherScriptPath: {
+        const home = Quickshell.env("HOME") || "";
+        return home.length > 0 ? (home + "/.local/bin/delta-shell-launch") : "delta-shell-launch";
+    }
+    readonly property string fallbackLauncherScriptPath: decodeURIComponent(
+        Qt.resolvedUrl("../../../scripts/delta-shell-launch").toString().replace(/^file:\/\//, "")
+    )
     readonly property string aboutScriptPath: decodeURIComponent(
         Qt.resolvedUrl("../scripts/system_about.py").toString().replace(/^file:\/\//, "")
     )
@@ -185,6 +219,168 @@ Singleton {
         Settings.save();
     }
 
+    function setAutoHideBar(val) {
+        const next = !!val;
+        if (Settings.autoHideBar === next) {
+            return;
+        }
+        Settings.autoHideBar = next;
+        Settings.save();
+    }
+
+    function toggleAutoHideBar() {
+        setAutoHideBar(!Settings.autoHideBar);
+        return Settings.autoHideBar;
+    }
+
+    // =========================================================================
+    // GLOBAL SHELL UI SCALE (QT_SCALE_FACTOR + 10-SECOND SAFETY CONFIRMATION)
+    // =========================================================================
+    function formatScaleEnvValue(scaleVal) {
+        const snapped = Settings.snapUiScale(scaleVal, 1.0);
+        const fixed = snapped.toFixed(2);
+        return fixed.endsWith("0") ? fixed.slice(0, -1) : fixed;
+    }
+
+    function _launchReloadWithScale(scaleVal, reopenSettings) {
+        const scaleStr = formatScaleEnvValue(scaleVal);
+        const reopenFlag = reopenSettings ? "--reopen-settings" : "";
+        Quickshell.execDetached([
+            "sh", "-c",
+            "L=\"$1\"; [ -x \"$L\" ] || L=\"$2\"; if [ -n \"$4\" ]; then exec \"$L\" --write-scale \"$3\" --reload \"$4\" --category display; else exec \"$L\" --write-scale \"$3\" --reload; fi",
+            "_",
+            launcherScriptPath,
+            fallbackLauncherScriptPath,
+            scaleStr,
+            reopenFlag
+        ]);
+    }
+
+    function applyUiScale(targetScale, reopenSettings) {
+        if (scaleReloadInProgress) {
+            return;
+        }
+        const nextScale = Settings.snapUiScale(targetScale, 1.0);
+        const shouldReopen = (reopenSettings === undefined) ? true : !!reopenSettings;
+        const baseConfirmed = scaleConfirmPending
+            ? Settings.snapUiScale(Settings.lastConfirmedScale, 1.0)
+            : activeUiScale;
+
+        scaleReloadInProgress = true;
+        scaleConfirmTimer.stop();
+
+        Settings.uiScale = nextScale;
+        Settings.lastConfirmedScale = baseConfirmed;
+
+        if (Math.abs(nextScale - baseConfirmed) >= 0.005) {
+            Settings.pendingScale = nextScale;
+            Settings.pendingConfirmDeadlineMs = Date.now() + 12000;
+        } else {
+            Settings.pendingScale = 0.0;
+            Settings.pendingConfirmDeadlineMs = 0;
+            scaleConfirmPending = false;
+            scaleConfirmSecondsLeft = 0;
+            scaleConfirmProgress = 1.0;
+        }
+        Settings.save();
+
+        _launchReloadWithScale(nextScale, shouldReopen);
+    }
+
+    function confirmPendingUiScale() {
+        scaleConfirmTimer.stop();
+        scaleConfirmPending = false;
+        scaleConfirmSecondsLeft = 0;
+        scaleConfirmProgress = 1.0;
+
+        const confirmed = activeUiScale;
+        Settings.uiScale = confirmed;
+        Settings.lastConfirmedScale = confirmed;
+        Settings.pendingScale = 0.0;
+        Settings.pendingConfirmDeadlineMs = 0;
+        Settings.save();
+
+        const scaleStr = formatScaleEnvValue(confirmed);
+        Quickshell.execDetached([
+            "sh", "-c",
+            "L=\"$1\"; [ -x \"$L\" ] || L=\"$2\"; [ -x \"$L\" ] && exec \"$L\" --write-scale \"$3\" --write-only",
+            "_",
+            launcherScriptPath,
+            fallbackLauncherScriptPath,
+            scaleStr
+        ]);
+    }
+
+    function revertPendingUiScale(reopenSettings) {
+        if (scaleReloadInProgress) {
+            return;
+        }
+        scaleReloadInProgress = true;
+        scaleConfirmTimer.stop();
+        scaleConfirmPending = false;
+        scaleConfirmSecondsLeft = 0;
+        scaleConfirmProgress = 0.0;
+
+        const shouldReopen = (reopenSettings === undefined) ? windowOpen : !!reopenSettings;
+        const restoreScale = Settings.snapUiScale(Settings.lastConfirmedScale, 1.0);
+
+        Settings.uiScale = restoreScale;
+        Settings.pendingScale = 0.0;
+        Settings.pendingConfirmDeadlineMs = 0;
+        Settings.save();
+
+        _launchReloadWithScale(restoreScale, shouldReopen);
+    }
+
+    function _reconcilePendingScale() {
+        if (!Settings.hydrated || scaleReloadInProgress) {
+            return;
+        }
+        const pScale = Settings.pendingScale;
+        const deadline = Settings.pendingConfirmDeadlineMs;
+        if (pScale <= 0 || deadline <= 0) {
+            scaleConfirmPending = false;
+            scaleConfirmSecondsLeft = 0;
+            scaleConfirmProgress = 1.0;
+            scaleConfirmTimer.stop();
+            return;
+        }
+
+        // Guard against reload loops if launched manually without delta-shell-launch
+        if (Math.abs(activeUiScale - pScale) >= 0.015) {
+            Settings.pendingScale = 0.0;
+            Settings.pendingConfirmDeadlineMs = 0;
+            Settings.save();
+            scaleConfirmPending = false;
+            scaleConfirmSecondsLeft = 0;
+            scaleConfirmProgress = 1.0;
+            scaleConfirmTimer.stop();
+            return;
+        }
+
+        const remainingMs = deadline - Date.now();
+        if (remainingMs <= 0) {
+            revertPendingUiScale(windowOpen);
+            return;
+        }
+
+        scaleConfirmPending = true;
+        scaleConfirmSecondsLeft = Math.max(1, Math.min(10, Math.ceil(remainingMs / 1000.0)));
+        scaleConfirmProgress = Math.max(0.0, Math.min(1.0, remainingMs / 10000.0));
+        if (!scaleConfirmTimer.running) {
+            scaleConfirmTimer.start();
+        }
+    }
+
+    function refreshMonitorInfo() {
+        if (monitorScaleProc.running) {
+            return;
+        }
+        monitorInfoLoading = true;
+        monitorScaleProc.command = ["hyprctl", "monitors", "-j"];
+        monitorScaleProc.running = true;
+    }
+
     // =========================================================================
     // LIVE SHELL FORMATTING HELPERS (CLOCK & WEATHER)
     // =========================================================================
@@ -259,7 +455,10 @@ Singleton {
     // =========================================================================
     function _normalizeCategory(categoryId) {
         const c = String(categoryId || "").trim().toLowerCase();
-        if (c === "about" || c === "wifi" || c === "bluetooth" || c === "islands" || c === "default-apps" || c === "language-region") {
+        if (c === "appearance" || c === "scale" || c === "display-scale") {
+            return "display";
+        }
+        if (c === "about" || c === "wifi" || c === "bluetooth" || c === "islands" || c === "display" || c === "default-apps" || c === "language-region") {
             return c;
         }
         return "";
@@ -368,6 +567,8 @@ Singleton {
             refreshSystemAbout();
         } else if (catId === "bluetooth") {
             openBlueman();
+        } else if (catId === "display") {
+            refreshMonitorInfo();
         } else if (catId === "default-apps") {
             refreshDefaultApps();
         } else if (catId === "language-region") {
@@ -506,6 +707,42 @@ Singleton {
     // =========================================================================
     // HOOKS & TIMERS
     // =========================================================================
+    Component.onCompleted: {
+        if (Settings.hydrated) {
+            _reconcilePendingScale();
+        }
+    }
+
+    Connections {
+        target: Settings
+
+        function onHydratedChanged() {
+            if (Settings.hydrated) {
+                svc._reconcilePendingScale();
+            }
+        }
+    }
+
+    Timer {
+        id: scaleConfirmTimer
+        interval: 200
+        repeat: true
+        onTriggered: {
+            if (!svc.scaleConfirmPending || svc.scaleReloadInProgress) {
+                stop();
+                return;
+            }
+            const remainingMs = Settings.pendingConfirmDeadlineMs - Date.now();
+            if (remainingMs <= 0) {
+                stop();
+                svc.revertPendingUiScale(svc.windowOpen);
+                return;
+            }
+            svc.scaleConfirmSecondsLeft = Math.max(1, Math.min(10, Math.ceil(remainingMs / 1000.0)));
+            svc.scaleConfirmProgress = Math.max(0.0, Math.min(1.0, remainingMs / 10000.0));
+        }
+    }
+
     Connections {
         target: ShellState
 
@@ -758,16 +995,67 @@ Singleton {
         }
     }
 
+    Process {
+        id: monitorScaleProc
+
+        stdout: StdioCollector {
+            id: monitorScaleStdout
+            onStreamFinished: {
+                const raw = String(monitorScaleStdout.text || "").trim();
+                if (raw.length === 0) {
+                    return;
+                }
+                try {
+                    const list = JSON.parse(raw);
+                    if (Array.isArray(list) && list.length > 0) {
+                        let chosen = null;
+                        for (let i = 0; i < list.length; ++i) {
+                            if (list[i] && list[i].focused && !list[i].disabled) {
+                                chosen = list[i];
+                                break;
+                            }
+                        }
+                        if (!chosen) {
+                            for (let i = 0; i < list.length; ++i) {
+                                if (list[i] && !list[i].disabled) {
+                                    chosen = list[i];
+                                    break;
+                                }
+                            }
+                        }
+                        if (chosen) {
+                            const sc = Number(chosen.scale);
+                            svc.monitorScale = (!isNaN(sc) && isFinite(sc) && sc > 0) ? sc : 1.0;
+                            svc.monitorName = String(chosen.name || "");
+                            if (chosen.width && chosen.height) {
+                                svc.monitorResolution = String(chosen.width) + "×" + String(chosen.height);
+                            }
+                            svc.monitorInfoLoaded = true;
+                        }
+                    }
+                } catch (e) {
+                    console.warn("[Delta:SettingsService] hyprctl monitors parse error:", e);
+                }
+            }
+        }
+
+        onExited: (exitCode, exitStatus) => {
+            svc.monitorInfoLoading = false;
+        }
+    }
+
     Component.onDestruction: {
         openDelayTimer.stop();
         focusWindowTimer.stop();
         highlightClearTimer.stop();
         wifiRefreshDebounce.stop();
+        scaleConfirmTimer.stop();
         aboutProc.running = false;
         wifiDetailsProc.running = false;
         wifiActionProc.running = false;
         defaultAppsListProc.running = false;
         defaultAppsSetProc.running = false;
         timezoneProc.running = false;
+        monitorScaleProc.running = false;
     }
 }

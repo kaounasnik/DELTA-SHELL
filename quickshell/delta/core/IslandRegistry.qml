@@ -125,6 +125,19 @@ Singleton {
             supportedStages: []
         },
         {
+            id: "auto-hide-bar",
+            name: "Auto-Hide",
+            category: "System",
+            islandType: "toggle",
+            controlCenterOnly: true,
+            hasExtended: false,
+            hasExpanded: false,
+            icon: "\uf077",
+            accentToken: "toggleActiveBlue",
+            componentUrl: "",
+            supportedStages: []
+        },
+        {
             id: "brightness",
             name: "Brightness",
             category: "System",

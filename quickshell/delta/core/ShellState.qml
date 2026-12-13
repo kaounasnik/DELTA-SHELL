@@ -26,6 +26,9 @@ Singleton {
     property bool trayEnabled: true
     property bool airplaneEnabled: false
 
+    // Persisted Batch 3B Auto-Hide Main Island state (backed by ~/.config/delta/settings.json)
+    readonly property bool autoHideBar: Settings.autoHideBar
+
     // Discovered wallpaper catalog: [{ fileName, filePath, fileUrl }]
     property var wallpaperList: []
     property string wallpaperSourceDir: ""
@@ -367,6 +370,20 @@ Singleton {
     function toggleTray() {
         setTrayEnabled(!trayEnabled);
         return trayEnabled;
+    }
+
+    function setAutoHideBar(val) {
+        const next = !!val;
+        if (Settings.autoHideBar === next) {
+            return;
+        }
+        Settings.autoHideBar = next;
+        Settings.save();
+    }
+
+    function toggleAutoHideBar() {
+        setAutoHideBar(!Settings.autoHideBar);
+        return Settings.autoHideBar;
     }
 
     function setAirplaneEnabled(val) {

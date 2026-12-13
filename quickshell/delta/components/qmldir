@@ -29,3 +29,4 @@ QrCodeIcon 1.0 QrCodeIcon.qml
 TextOcrIcon 1.0 TextOcrIcon.qml
 FanGlyph 1.0 FanGlyph.qml
 CaffeineIcon 1.0 CaffeineIcon.qml
+AutoHideBarIcon 1.0 AutoHideBarIcon.qml

@@ -29,6 +29,10 @@ Singleton {
 
     // Phase 5: Delta Settings App persistent schema
     property real windowOpacity: 0.86
+    property real uiScale: 1.0
+    property real lastConfirmedScale: 1.0
+    property real pendingScale: 0.0
+    property double pendingConfirmDeadlineMs: 0
     property bool use24HourClock: true
     property bool showClockSeconds: false
     property string dateFormat: "dmy"
@@ -37,6 +41,7 @@ Singleton {
     property string windUnit: "km/h"
     property var defaultApps: ({})
     property string activeHomeProfileId: "default"
+    property bool autoHideBar: false
 
     // Resolved absolute path expanding ~ or $HOME cleanly
     readonly property string resolvedWallpaperDir: resolvePath(wallpaperDir)
@@ -75,6 +80,16 @@ Singleton {
         return Math.max(minVal, Math.min(maxVal, n));
     }
 
+    function snapUiScale(value, fallback) {
+        const n = Number(value);
+        if (isNaN(n) || !isFinite(n)) {
+            return (fallback !== undefined) ? fallback : 1.0;
+        }
+        const clamped = Math.max(0.85, Math.min(1.60, n));
+        const snapped = Math.round(clamped * 20.0) / 20.0;
+        return Number(snapped.toFixed(2));
+    }
+
     function applyFromAdapter() {
         const ff = (typeof settingsAdapter.fontFamily === "string" && settingsAdapter.fontFamily.trim().length > 0)
             ? settingsAdapter.fontFamily.trim()
@@ -107,6 +122,16 @@ Singleton {
 
         // Phase 5 schema hydration
         settings.windowOpacity = clampNumber(settingsAdapter.windowOpacity, 0.55, 1.0, 0.86);
+        settings.uiScale = snapUiScale(settingsAdapter.uiScale, 1.0);
+        settings.lastConfirmedScale = snapUiScale(settingsAdapter.lastConfirmedScale, settings.uiScale);
+        const rawPending = Number(settingsAdapter.pendingScale);
+        settings.pendingScale = (!isNaN(rawPending) && isFinite(rawPending) && rawPending >= 0.85 && rawPending <= 1.60)
+            ? snapUiScale(rawPending, 0.0)
+            : 0.0;
+        const rawDeadline = Number(settingsAdapter.pendingConfirmDeadlineMs);
+        settings.pendingConfirmDeadlineMs = (!isNaN(rawDeadline) && isFinite(rawDeadline) && rawDeadline > 0)
+            ? rawDeadline
+            : 0;
         settings.use24HourClock = settingsAdapter.use24HourClock !== false;
         settings.showClockSeconds = settingsAdapter.showClockSeconds === true;
 
@@ -137,6 +162,7 @@ Singleton {
 
         const rawProfile = String(settingsAdapter.activeHomeProfileId || "default").trim();
         settings.activeHomeProfileId = rawProfile.length > 0 ? rawProfile : "default";
+        settings.autoHideBar = settingsAdapter.autoHideBar === true;
     }
 
     function nextShadeOpacity() {
@@ -186,6 +212,10 @@ Singleton {
         settingsAdapter.accentOverrides = Object.assign({}, settings.accentOverrides || ({}));
         settingsAdapter.selectedGridApp = settings.selectedGridApp;
         settingsAdapter.windowOpacity = settings.windowOpacity;
+        settingsAdapter.uiScale = settings.uiScale;
+        settingsAdapter.lastConfirmedScale = settings.lastConfirmedScale;
+        settingsAdapter.pendingScale = settings.pendingScale;
+        settingsAdapter.pendingConfirmDeadlineMs = settings.pendingConfirmDeadlineMs;
         settingsAdapter.use24HourClock = settings.use24HourClock;
         settingsAdapter.showClockSeconds = settings.showClockSeconds;
         settingsAdapter.dateFormat = settings.dateFormat;
@@ -194,6 +224,7 @@ Singleton {
         settingsAdapter.windUnit = settings.windUnit;
         settingsAdapter.defaultApps = Object.assign({}, settings.defaultApps || ({}));
         settingsAdapter.activeHomeProfileId = settings.activeHomeProfileId;
+        settingsAdapter.autoHideBar = settings.autoHideBar;
 
         settings.ignoreFileEvents = true;
         ignoreResetTimer.restart();
@@ -264,6 +295,10 @@ Singleton {
             property var accentOverrides: ({})
             property string selectedGridApp: ""
             property real windowOpacity: 0.86
+            property real uiScale: 1.0
+            property real lastConfirmedScale: 1.0
+            property real pendingScale: 0.0
+            property double pendingConfirmDeadlineMs: 0
             property bool use24HourClock: true
             property bool showClockSeconds: false
             property string dateFormat: "dmy"
@@ -272,6 +307,7 @@ Singleton {
             property string windUnit: "km/h"
             property var defaultApps: ({})
             property string activeHomeProfileId: "default"
+            property bool autoHideBar: false
         }
     }
 }

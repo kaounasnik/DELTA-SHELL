@@ -41,6 +41,7 @@ Item {
     readonly property bool toggleActive: {
         if (islandId === "autorotate") return AutoRotateService.enabled;
         if (islandId === "tray") return ShellState.trayEnabled;
+        if (islandId === "auto-hide-bar") return ShellState.autoHideBar;
         return false;
     }
 
@@ -164,6 +165,10 @@ Item {
         }
         if (islandId === "tray") {
             ShellState.toggleTray();
+            return;
+        }
+        if (islandId === "auto-hide-bar") {
+            ShellState.toggleAutoHideBar();
             return;
         }
         if (IslandRegistry.isAction(islandId)) {
@@ -464,6 +469,15 @@ Item {
                 iconSize: 22
                 strokeWidth: 2.0
                 iconColor: card.toggleActive ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.78)
+            }
+
+            AutoHideBarIcon {
+                visible: card.islandId === "auto-hide-bar"
+                anchors.centerIn: parent
+                iconSize: 22
+                strokeWidth: 2.1
+                active: card.toggleActive
+                iconColor: card.toggleActive ? "#FFFFFF" : Theme.mutedGrey
             }
 
             IconGlyph {

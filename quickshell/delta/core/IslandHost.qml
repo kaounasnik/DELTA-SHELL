@@ -127,8 +127,17 @@ Scope {
                 && (hostScope.activeTrayScreen === "" || hostScope.activeTrayScreen === screenName)
             readonly property bool hasExpandedIsland: ShellState.expandedId !== "" || ShellState.stagedExtendedId !== ""
             readonly property bool hasHotIsland: ShellState.hotIslandId !== ""
+            readonly property bool showScaleConfirmPill: SettingsService.scaleConfirmPending && !SettingsService.windowOpen
+            readonly property bool autoHideEnabled: SettingsService.autoHideBar
+            readonly property bool exclusiveModalOpen: ShellState.screenLocked
+                || ShellState.polkitOpen
+                || ShellState.powerOverlayOpen
+                || ShellState.brightnessOverlayOpen
+                || ShellState.launcherOpen
+                || ShellState.wallpaperCarouselOpen
+            readonly property bool showTopEdgeSensor: autoHideEnabled && !isFullscreen && !exclusiveModalOpen
             readonly property bool showTopCapsule: !isFullscreen
-            readonly property bool shouldShowHost: !isFullscreen || hasHotIsland || hasExpandedIsland
+            readonly property bool shouldShowHost: !isFullscreen || hasHotIsland || hasExpandedIsland || showScaleConfirmPill
 
             // Strict constant-height top bar geometry (6px top gap + 40px capsule = 46px exclusive zone)
             readonly property int topGap: 6
@@ -136,6 +145,8 @@ Scope {
             readonly property int capsulePadH: 4
             readonly property int stageGap: 6
             readonly property int fixedExclusiveZone: topGap + capsuleHeight
+            readonly property int barVisualHeight: topGap + capsuleHeight
+            readonly property int topEdgeSensorHeight: 4
             readonly property int screenClampMargin: 12
 
             // Capped top capsule width for 15+ docked islands
@@ -178,6 +189,10 @@ Scope {
             readonly property real targetCapsuleWidth: Math.min(
                 maxCapsuleWidth,
                 Math.ceil(chromeLeftWidth + visibleStripWidth + traySectionWidth)
+            )
+            readonly property int topEdgeSensorWidth: Math.min(
+                effectiveScreenWidth,
+                Math.max(420, Math.ceil(targetCapsuleWidth) + 120)
             )
 
             // Decoupled Floating Stage resolution (strictly suppressed during drag-to-reorder or open tray menu)
@@ -265,6 +280,31 @@ Scope {
                 && ShellState.expandedId === ""
                 && !pointerInsideHoverSystem
 
+            // Auto-Hide smart reveal & hold state (strictly GPU-animated, zero exclusiveZone changes on hover)
+            readonly property bool autoHideHoldActive: !autoHideEnabled
+                || isFullscreen
+                || topEdgeSensorHover.hovered
+                || topGapHover.hovered
+                || topCapsuleHover.hovered
+                || minimalStripHover.hovered
+                || bridgeHover.hovered
+                || floatingCardHover.hovered
+                || pullDownHandler.active
+                || stageChildDragging
+                || trayMenuOpenHere
+                || showScaleConfirmPill
+                || ShellState.controlCenterOpen
+                || ShellState.hotIslandId !== ""
+                || ShellState.expandedId !== ""
+                || ShellState.stagedExtendedId !== ""
+                || ShellState.reorderingId !== ""
+                || ShellState.islandNeedsKeyboard
+                || (ShellState.hoveredId !== "" && isHoverOwnerScreen)
+
+            property bool barRevealed: true
+            property real autoHideProgress: 1.0
+            readonly property bool barInteractive: !autoHideEnabled || barRevealed
+
             // Fullscreen / host slide animation state
             property real revealProgress: 1.0
             property bool initialized: false
@@ -285,12 +325,12 @@ Scope {
             implicitWidth: screen ? screen.width : 1920
             implicitHeight: 620
 
-            // Fixed exclusive zone strictly equal to minimal bar height (46px), 0 in fullscreen
-            exclusionMode: ExclusionMode.Normal
-            exclusiveZone: isFullscreen ? 0 : fixedExclusiveZone
+            // Fixed exclusive zone strictly equal to minimal bar height (46px); permanently 0 in fullscreen or Auto-Hide mode
+            exclusionMode: (isFullscreen || autoHideEnabled) ? ExclusionMode.Ignore : ExclusionMode.Normal
+            exclusiveZone: (isFullscreen || autoHideEnabled) ? 0 : fixedExclusiveZone
 
             WlrLayershell.namespace: "delta-island"
-            WlrLayershell.layer: fullscreenHotOverlay ? WlrLayer.Overlay : WlrLayer.Top
+            WlrLayershell.layer: (fullscreenHotOverlay || autoHideEnabled) ? WlrLayer.Overlay : WlrLayer.Top
             WlrLayershell.keyboardFocus: (shouldShowHost && (ShellState.islandNeedsKeyboard || trayMenuOpenHere))
                 ? WlrKeyboardFocus.OnDemand
                 : WlrKeyboardFocus.None
@@ -302,22 +342,29 @@ Scope {
                 enabled: IdleInhibitorService.active
             }
 
-            // Exact click-through mask unioning ONLY the top minimal capsule, active hover bridge, floating stage, and active tray menu
+            // Exact click-through mask unioning ONLY the 4px Auto-Hide top sensor, active minimal capsule, hover bridge, floating stage, and active tray menu
             mask: Region {
                 id: hostMask
 
                 Region {
-                    x: hostWindow.showTopCapsule ? Math.floor(topHitEnvelope.x) : 0
-                    y: hostWindow.showTopCapsule ? Math.floor(topHitEnvelope.y) : 0
-                    width: hostWindow.showTopCapsule ? Math.ceil(topHitEnvelope.width) : 0
-                    height: hostWindow.showTopCapsule ? Math.ceil(topHitEnvelope.height) : 0
+                    x: hostWindow.showTopEdgeSensor ? Math.floor(topEdgeSensor.x) : 0
+                    y: 0
+                    width: hostWindow.showTopEdgeSensor ? Math.ceil(topEdgeSensor.width) : 0
+                    height: hostWindow.showTopEdgeSensor ? Math.ceil(topEdgeSensor.height) : 0
                 }
 
                 Region {
-                    x: (hostWindow.showTopCapsule && hostWindow.stageOpen) ? Math.floor(hoverBridge.x) : 0
-                    y: (hostWindow.showTopCapsule && hostWindow.stageOpen) ? Math.floor(hoverBridge.y) : 0
-                    width: (hostWindow.showTopCapsule && hostWindow.stageOpen) ? Math.ceil(hoverBridge.width) : 0
-                    height: (hostWindow.showTopCapsule && hostWindow.stageOpen) ? Math.ceil(hoverBridge.height) : 0
+                    x: (hostWindow.showTopCapsule && hostWindow.barInteractive) ? Math.floor(topHitEnvelope.x) : 0
+                    y: (hostWindow.showTopCapsule && hostWindow.barInteractive) ? Math.floor(topHitEnvelope.y) : 0
+                    width: (hostWindow.showTopCapsule && hostWindow.barInteractive) ? Math.ceil(topHitEnvelope.width) : 0
+                    height: (hostWindow.showTopCapsule && hostWindow.barInteractive) ? Math.ceil(topHitEnvelope.height) : 0
+                }
+
+                Region {
+                    x: (hostWindow.showTopCapsule && hostWindow.barInteractive && hostWindow.stageOpen) ? Math.floor(hoverBridge.x) : 0
+                    y: (hostWindow.showTopCapsule && hostWindow.barInteractive && hostWindow.stageOpen) ? Math.floor(hoverBridge.y) : 0
+                    width: (hostWindow.showTopCapsule && hostWindow.barInteractive && hostWindow.stageOpen) ? Math.ceil(hoverBridge.width) : 0
+                    height: (hostWindow.showTopCapsule && hostWindow.barInteractive && hostWindow.stageOpen) ? Math.ceil(hoverBridge.height) : 0
                 }
 
                 Region {
@@ -328,10 +375,17 @@ Scope {
                 }
 
                 Region {
-                    x: (hostWindow.showTopCapsule && hostWindow.trayMenuOpenHere) ? Math.floor(trayContextMenu.x) : 0
-                    y: (hostWindow.showTopCapsule && hostWindow.trayMenuOpenHere) ? Math.floor(trayContextMenu.y) : 0
-                    width: (hostWindow.showTopCapsule && hostWindow.trayMenuOpenHere) ? Math.ceil(trayContextMenu.width) : 0
-                    height: (hostWindow.showTopCapsule && hostWindow.trayMenuOpenHere) ? Math.ceil(trayContextMenu.height) : 0
+                    x: (hostWindow.showTopCapsule && hostWindow.barInteractive && hostWindow.trayMenuOpenHere) ? Math.floor(trayContextMenu.x) : 0
+                    y: (hostWindow.showTopCapsule && hostWindow.barInteractive && hostWindow.trayMenuOpenHere) ? Math.floor(trayContextMenu.y) : 0
+                    width: (hostWindow.showTopCapsule && hostWindow.barInteractive && hostWindow.trayMenuOpenHere) ? Math.ceil(trayContextMenu.width) : 0
+                    height: (hostWindow.showTopCapsule && hostWindow.barInteractive && hostWindow.trayMenuOpenHere) ? Math.ceil(trayContextMenu.height) : 0
+                }
+
+                Region {
+                    x: hostWindow.showScaleConfirmPill ? Math.floor(scaleConfirmPill.x) : 0
+                    y: hostWindow.showScaleConfirmPill ? Math.floor(scaleConfirmPill.y) : 0
+                    width: hostWindow.showScaleConfirmPill ? Math.ceil(scaleConfirmPill.width) : 0
+                    height: hostWindow.showScaleConfirmPill ? Math.ceil(scaleConfirmPill.height) : 0
                 }
             }
 
@@ -649,6 +703,23 @@ Scope {
                 }
             }
 
+            Timer {
+                id: autoHideGraceTimer
+                interval: 380
+                repeat: false
+                onTriggered: {
+                    if (hostWindow.autoHideEnabled && !hostWindow.autoHideHoldActive) {
+                        hostWindow.barRevealed = false;
+                    }
+                }
+            }
+
+            NumberAnimation {
+                id: autoHideAnim
+                target: hostWindow
+                property: "autoHideProgress"
+            }
+
             NumberAnimation {
                 id: stripScrollAnim
                 target: islandStripFlickable
@@ -686,6 +757,9 @@ Scope {
                 syncDockedSlotsModel();
                 revealProgress = shouldShowHost ? 1.0 : 0.0;
                 fullscreenHotOverlay = isFullscreen && shouldShowHost;
+                const initialRevealed = !autoHideEnabled || autoHideHoldActive;
+                barRevealed = initialRevealed;
+                autoHideProgress = initialRevealed ? 1.0 : 0.0;
                 if (desiredStageId !== "") {
                     renderedStageId = desiredStageId;
                     renderedStageMode = desiredStageMode;
@@ -697,8 +771,63 @@ Scope {
             }
 
             Component.onDestruction: {
+                autoHideGraceTimer.stop();
+                autoHideAnim.stop();
                 ShellState.setHotPauseSource(hotPauseKey, false);
                 ShellState.setHotPauseSource(dragPauseKey, false);
+            }
+
+            onAutoHideEnabledChanged: {
+                if (!autoHideEnabled) {
+                    autoHideGraceTimer.stop();
+                    barRevealed = true;
+                } else if (!autoHideHoldActive) {
+                    autoHideGraceTimer.stop();
+                    barRevealed = false;
+                }
+                Qt.callLater(() => hostMask.changed());
+            }
+
+            onAutoHideHoldActiveChanged: {
+                if (!initialized) {
+                    barRevealed = !autoHideEnabled || autoHideHoldActive;
+                    autoHideProgress = barRevealed ? 1.0 : 0.0;
+                    return;
+                }
+                if (autoHideHoldActive) {
+                    autoHideGraceTimer.stop();
+                    barRevealed = true;
+                } else if (autoHideEnabled) {
+                    autoHideGraceTimer.restart();
+                }
+            }
+
+            onBarRevealedChanged: {
+                if (!initialized) {
+                    autoHideProgress = barRevealed ? 1.0 : 0.0;
+                    return;
+                }
+                autoHideAnim.stop();
+                if (barRevealed) {
+                    autoHideAnim.to = 1.0;
+                    autoHideAnim.duration = Theme.scaledDuration(240);
+                    autoHideAnim.easing.type = Easing.OutExpo;
+                    autoHideAnim.start();
+                } else {
+                    autoHideAnim.to = 0.0;
+                    autoHideAnim.duration = Theme.scaledDuration(210);
+                    autoHideAnim.easing.type = Easing.InOutCubic;
+                    autoHideAnim.start();
+                }
+                Qt.callLater(() => hostMask.changed());
+            }
+
+            onShowTopEdgeSensorChanged: {
+                Qt.callLater(() => hostMask.changed());
+            }
+
+            onBarInteractiveChanged: {
+                Qt.callLater(() => hostMask.changed());
             }
 
             onShouldCollapseHoverChanged: {
@@ -753,6 +882,10 @@ Scope {
                 Qt.callLater(() => hostMask.changed());
             }
 
+            onShowScaleConfirmPillChanged: {
+                Qt.callLater(() => hostMask.changed());
+            }
+
             onShouldShowHostChanged: {
                 if (!initialized) {
                     revealProgress = shouldShowHost ? 1.0 : 0.0;
@@ -796,11 +929,48 @@ Scope {
                 )
 
                 // -------------------------------------------------------------
+                // 0. AUTO-HIDE 4px TOP-EDGE HOVER SENSOR & WHISPER HAIRLINE CUE
+                // -------------------------------------------------------------
+                Item {
+                    id: topEdgeSensor
+                    visible: hostWindow.showTopEdgeSensor
+                    x: Math.round((parent.width - width) * 0.5)
+                    y: 0
+                    width: hostWindow.topEdgeSensorWidth
+                    height: hostWindow.topEdgeSensorHeight
+
+                    onXChanged: hostMask.changed()
+                    onWidthChanged: hostMask.changed()
+
+                    HoverHandler {
+                        id: topEdgeSensorHover
+                    }
+                }
+
+                Rectangle {
+                    id: topEdgeHint
+                    visible: hostWindow.showTopEdgeSensor && opacity > 0.005
+                    anchors.top: parent.top
+                    anchors.topMargin: 2
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: 48
+                    height: 2
+                    radius: 1
+                    color: Qt.rgba(1, 1, 1, 0.16)
+                    opacity: hostWindow.showTopEdgeSensor
+                        ? Math.max(0.0, 1.0 - hostWindow.autoHideProgress * 1.4)
+                        : 0.0
+                    enabled: false
+                    antialiasing: true
+                }
+
+                // -------------------------------------------------------------
                 // 1. CONSTANT-HEIGHT MINIMAL TOP CAPSULE (40px, FULL PILL)
                 // -------------------------------------------------------------
                 Item {
                     id: topHitEnvelope
-                    visible: hostWindow.showTopCapsule
+                    visible: hostWindow.showTopCapsule && hostWindow.barInteractive
+                    enabled: hostWindow.barInteractive
                     x: topCapsule.x
                     y: hostRoot.slideOffsetY
                     width: Math.max(96, topCapsule.width)
@@ -810,6 +980,10 @@ Scope {
                     onYChanged: hostMask.changed()
                     onWidthChanged: hostMask.changed()
                     onHeightChanged: hostMask.changed()
+
+                    HoverHandler {
+                        id: topGapHover
+                    }
 
                     // Touch & pointer downward swipe (> 32px) opens Control Center (disabled while reordering)
                     DragHandler {
@@ -849,6 +1023,7 @@ Scope {
                 Rectangle {
                     id: topCapsule
                     visible: hostWindow.showTopCapsule
+                    enabled: hostWindow.barInteractive
 
                     width: hostWindow.targetCapsuleWidth
                     height: hostWindow.capsuleHeight
@@ -860,6 +1035,19 @@ Scope {
                     border.color: Qt.rgba(1, 1, 1, 0.09)
                     clip: true
                     antialiasing: true
+
+                    // GPU-composited Auto-Hide slide + fade (zero layout or exclusiveZone thrashing)
+                    opacity: hostWindow.autoHideEnabled ? hostWindow.autoHideProgress : 1.0
+                    transform: Translate {
+                        id: hideSlide
+                        y: hostWindow.autoHideEnabled
+                            ? -(1.0 - hostWindow.autoHideProgress) * (hostWindow.barVisualHeight + 14)
+                            : 0
+                    }
+
+                    HoverHandler {
+                        id: topCapsuleHover
+                    }
 
                     Behavior on width {
                         NumberAnimation {
@@ -1500,6 +1688,151 @@ Scope {
                     onWidthChanged: hostMask.changed()
                     onHeightChanged: hostMask.changed()
                     onCloseRequested: hostScope.closeTrayMenu()
+                }
+
+                // -------------------------------------------------------------
+                // 5. TOP-BAR SCALE CONFIRMATION PILL (WHEN SETTINGS IS CLOSED)
+                // -------------------------------------------------------------
+                Rectangle {
+                    id: scaleConfirmPill
+                    z: 50
+                    visible: hostWindow.showScaleConfirmPill
+
+                    // Concentric OLED capsule: 28px pills + 6px pad = 40px height, radius 20 = 14 + 6
+                    width: Math.min(hostWindow.effectiveScreenWidth - 24, scalePillRow.implicitWidth + 20)
+                    height: 40
+                    x: Math.round((parent.width - width) * 0.5)
+                    y: hostWindow.stageVisible
+                        ? (floatingStageCard.y + floatingStageCard.height + 8)
+                        : (hostRoot.slideOffsetY + (hostWindow.showTopCapsule
+                            ? (hostWindow.topGap + hostWindow.capsuleHeight + hostWindow.stageGap + 2)
+                            : hostWindow.topGap))
+                    radius: height / 2
+                    color: Theme.bgPill
+                    border.width: 1
+                    border.color: Qt.rgba(1, 1, 1, 0.14)
+                    antialiasing: true
+
+                    onVisibleChanged: hostMask.changed()
+                    onXChanged: hostMask.changed()
+                    onYChanged: hostMask.changed()
+                    onWidthChanged: hostMask.changed()
+                    onHeightChanged: hostMask.changed()
+
+                    Row {
+                        id: scalePillRow
+                        anchors.centerIn: parent
+                        spacing: 8
+
+                        Rectangle {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 7
+                            height: 7
+                            radius: 3.5
+                            color: Theme.toggleActiveBlue
+                            antialiasing: true
+                        }
+
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "Keep " + Math.round(SettingsService.activeUiScale * 100) + "% Shell Scale?"
+                            color: "#FFFFFF"
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 12
+                            font.weight: Font.DemiBold
+                            font.features: ({ "tnum": 1 })
+                            textFormat: Text.PlainText
+                        }
+
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "Reverting in " + SettingsService.scaleConfirmSecondsLeft + "s..."
+                            color: Qt.rgba(1, 1, 1, 0.58)
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 11
+                            font.weight: Font.Medium
+                            font.features: ({ "tnum": 1 })
+                            textFormat: Text.PlainText
+                        }
+
+                        // Revert Now subtle frosted pill (height 28, radius 14)
+                        Rectangle {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: revertPillTxt.implicitWidth + 18
+                            height: 28
+                            radius: 14
+                            scale: revertPillArea.pressed ? 0.95 : 1.0
+                            color: revertPillArea.pressed
+                                ? Qt.rgba(1, 1, 1, 0.22)
+                                : (revertPillArea.containsMouse ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(1, 1, 1, 0.10))
+                            antialiasing: true
+
+                            Behavior on color {
+                                ColorAnimation { duration: Theme.scaledDuration(120); easing.type: Easing.OutCubic }
+                            }
+                            Behavior on scale {
+                                NumberAnimation { duration: Theme.scaledDuration(90); easing.type: Easing.OutCubic }
+                            }
+
+                            Text {
+                                id: revertPillTxt
+                                anchors.centerIn: parent
+                                text: "Revert Now"
+                                color: "#FFFFFF"
+                                font.family: Theme.fontFamily
+                                font.pixelSize: 11
+                                font.weight: Font.Medium
+                                textFormat: Text.PlainText
+                            }
+
+                            MouseArea {
+                                id: revertPillArea
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: SettingsService.revertPendingUiScale(false)
+                            }
+                        }
+
+                        // Keep Scale solid Apple blue pill (height 28, radius 14)
+                        Rectangle {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: keepPillTxt.implicitWidth + 18
+                            height: 28
+                            radius: 14
+                            scale: keepPillArea.pressed ? 0.95 : 1.0
+                            color: keepPillArea.pressed
+                                ? Qt.darker(Theme.toggleActiveBlue, 1.10)
+                                : (keepPillArea.containsMouse ? Qt.lighter(Theme.toggleActiveBlue, 1.08) : Theme.toggleActiveBlue)
+                            antialiasing: true
+
+                            Behavior on color {
+                                ColorAnimation { duration: Theme.scaledDuration(120); easing.type: Easing.OutCubic }
+                            }
+                            Behavior on scale {
+                                NumberAnimation { duration: Theme.scaledDuration(90); easing.type: Easing.OutCubic }
+                            }
+
+                            Text {
+                                id: keepPillTxt
+                                anchors.centerIn: parent
+                                text: "Keep Scale"
+                                color: "#FFFFFF"
+                                font.family: Theme.fontFamily
+                                font.pixelSize: 11
+                                font.weight: Font.DemiBold
+                                textFormat: Text.PlainText
+                            }
+
+                            MouseArea {
+                                id: keepPillArea
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: SettingsService.confirmPendingUiScale()
+                            }
+                        }
+                    }
                 }
             }
         }

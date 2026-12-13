@@ -580,6 +580,7 @@ PanelWindow {
                                         || (modelData.id === "text-extractor" && CaptureToolsService.busy && CaptureToolsService.activeMode === "ocr")
                                     toggleActive: (modelData.id === "autorotate" && AutoRotateService.enabled)
                                         || (modelData.id === "tray" && ShellState.trayEnabled)
+                                        || (modelData.id === "auto-hide-bar" && ShellState.autoHideBar)
                                     isHome: ShellState.homeIds.indexOf(modelData.id) !== -1
                                     inHomeTab: ccWindow.selectedCategory === "Home" && !ccWindow.isSearching
                                 }

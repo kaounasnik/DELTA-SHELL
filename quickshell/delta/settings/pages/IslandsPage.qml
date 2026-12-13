@@ -202,8 +202,7 @@ Item {
     Component.onCompleted: {
         syncBoardModel();
         HomeProfilesService.setBoardVisible(liveBoardActive);
-        if (SettingsService.highlightedSettingKey === "window-opacity"
-            || SettingsService.highlightedSettingKey === "islands-profiles") {
+        if (SettingsService.highlightedSettingKey === "islands-profiles") {
             activeTab = "profiles";
         }
     }
@@ -222,7 +221,7 @@ Item {
         target: SettingsService
         function onHighlightedSettingKeyChanged() {
             const k = SettingsService.highlightedSettingKey;
-            if (k === "window-opacity" || k === "islands-profiles") {
+            if (k === "islands-profiles") {
                 page.activeTab = "profiles";
             } else if (k === "islands-home") {
                 page.activeTab = "home";
@@ -847,7 +846,7 @@ Item {
     }
 
     // =========================================================================
-    // TAB 2: PROFILES — HOME PROFILES MANAGER & WINDOW APPEARANCE
+    // TAB 2: PROFILES — HOME PROFILES MANAGER
     // =========================================================================
     ColumnLayout {
         visible: page.activeTab === "profiles"
@@ -1104,45 +1103,6 @@ Item {
                             destructive: true
                             onTriggered: HomeProfilesService.deleteProfile(profRow.modelData.id)
                         }
-                    }
-                }
-            }
-        }
-
-        // Preserved Batch 1 Window Glass Opacity Control
-        SettingsGroup {
-            title: "Window & Appearance"
-            footerText: "Adjusts the translucent glass backing opacity for Delta Settings (55%–100%)."
-
-            SettingsRow {
-                title: "Window Glass Opacity"
-                settingKey: "window-opacity"
-                subtitle: "Live preview with native Hyprland compositor blur"
-
-                RowLayout {
-                    spacing: 12
-
-                    DeltaSlider {
-                        Layout.preferredWidth: 168
-                        Layout.preferredHeight: 22
-                        accentColor: Theme.toggleActiveBlue
-                        stepSize: 0.04
-                        value: Math.max(0.0, Math.min(1.0, (SettingsService.windowOpacity - 0.55) / 0.45))
-                        onMoved: v => {
-                            SettingsService.setWindowOpacity(0.55 + v * 0.45);
-                        }
-                    }
-
-                    Text {
-                        Layout.preferredWidth: 38
-                        horizontalAlignment: Text.AlignRight
-                        text: Math.round(SettingsService.windowOpacity * 100) + "%"
-                        color: Qt.rgba(1, 1, 1, 0.88)
-                        font.family: Theme.fontFamily
-                        font.pixelSize: 12
-                        font.weight: Font.DemiBold
-                        font.features: ({ "tnum": 1 })
-                        textFormat: Text.PlainText
                     }
                 }
             }

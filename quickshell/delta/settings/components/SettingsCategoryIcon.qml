@@ -20,6 +20,7 @@ Rectangle {
         case "wifi": return "#0A84FF";
         case "bluetooth": return "#0A84FF";
         case "islands": return "#5E5CE6";
+        case "display": return "#BF5AF2";
         case "default-apps": return "#32ADE6";
         case "language-region": return "#30D158";
         case "browser": return "#0A84FF";
@@ -189,6 +190,55 @@ Rectangle {
                 color: "#5E5CE6"
                 antialiasing: true
             }
+        }
+    }
+
+    // 4B. DISPLAY / APPEARANCE & SCALE: Sleek display frame with diagonal scale arrow
+    Shape {
+        visible: badge.kind === "display"
+        anchors.centerIn: parent
+        width: badge.s
+        height: badge.s
+        preferredRendererType: Shape.CurveRenderer
+        antialiasing: true
+
+        ShapePath {
+            fillColor: "transparent"
+            strokeColor: badge.glyphColor
+            strokeWidth: 2.1 * badge.u
+            joinStyle: ShapePath.RoundJoin
+            capStyle: ShapePath.RoundCap
+            startX: 3.6 * badge.u; startY: 4.8 * badge.u
+            PathLine { x: 20.4 * badge.u; y: 4.8 * badge.u }
+            PathLine { x: 20.4 * badge.u; y: 16.4 * badge.u }
+            PathLine { x: 3.6 * badge.u; y: 16.4 * badge.u }
+            PathLine { x: 3.6 * badge.u; y: 4.8 * badge.u }
+        }
+        ShapePath {
+            fillColor: "transparent"
+            strokeColor: badge.glyphColor
+            strokeWidth: 2.1 * badge.u
+            capStyle: ShapePath.RoundCap
+            startX: 8.6 * badge.u; startY: 20.0 * badge.u
+            PathLine { x: 15.4 * badge.u; y: 20.0 * badge.u }
+        }
+        ShapePath {
+            fillColor: "transparent"
+            strokeColor: badge.glyphColor
+            strokeWidth: 1.9 * badge.u
+            capStyle: ShapePath.RoundCap
+            joinStyle: ShapePath.RoundJoin
+            startX: 12.6 * badge.u; startY: 8.2 * badge.u
+            PathLine { x: 16.6 * badge.u; y: 8.2 * badge.u }
+            PathLine { x: 16.6 * badge.u; y: 12.2 * badge.u }
+        }
+        ShapePath {
+            fillColor: "transparent"
+            strokeColor: badge.glyphColor
+            strokeWidth: 1.9 * badge.u
+            capStyle: ShapePath.RoundCap
+            startX: 16.4 * badge.u; startY: 8.4 * badge.u
+            PathLine { x: 10.6 * badge.u; y: 13.6 * badge.u }
         }
     }
 

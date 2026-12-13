@@ -17,7 +17,7 @@ FloatingWindow {
 
     implicitWidth: 1040
     implicitHeight: 700
-    minimumSize: Qt.size(760, 520)
+    minimumSize: Qt.size(700, 480)
 
     onClosed: SettingsService.closeSettings()
 
@@ -53,6 +53,13 @@ FloatingWindow {
             label: "Islands",
             title: "Islands",
             icon: "islands",
+            external: false
+        },
+        {
+            id: "display",
+            label: "Appearance & Scale",
+            title: "Appearance & Scale",
+            icon: "display",
             external: false
         },
         {
@@ -95,10 +102,15 @@ FloatingWindow {
         // Bluetooth
         { categoryId: "bluetooth", categoryLabel: "Bluetooth", section: "External Manager", title: "Bluetooth & Blueman Manager", settingKey: "bluetooth-power", keywords: "bluetooth blueman manager pair headphones earbuds mouse keyboard adapter" },
 
-        // Islands & Appearance
+        // Islands
         { categoryId: "islands", categoryLabel: "Islands", section: "Home Board", title: "Home Drag-and-Drop Board", settingKey: "islands-home", keywords: "islands dynamic island home board drag drop live widgets canvas minimal extended expanded" },
         { categoryId: "islands", categoryLabel: "Islands", section: "Home Profiles", title: "Home Profiles Switcher & Manager", settingKey: "islands-profiles", keywords: "profiles home profiles layout presets switch create rename duplicate delete" },
-        { categoryId: "islands", categoryLabel: "Islands", section: "Window & Appearance", title: "Window Glass Opacity", settingKey: "window-opacity", keywords: "opacity transparency glass blur translucency appearance window" },
+
+        // Appearance & Scale
+        { categoryId: "display", categoryLabel: "Appearance & Scale", section: "Display & Scale", title: "Global Shell UI Scale", settingKey: "display-scale-slider", keywords: "scale ui scale dpi size small zoom display monitor magnification qt_scale_factor appearance" },
+        { categoryId: "display", categoryLabel: "Appearance & Scale", section: "Display & Scale", title: "Quick Scale Presets (100%–150%)", settingKey: "display-scale-presets", keywords: "scale ui scale dpi size small zoom presets 100 115 125 135 150 appearance" },
+        { categoryId: "display", categoryLabel: "Appearance & Scale", section: "Window & Appearance", title: "Window Glass Opacity", settingKey: "window-opacity", keywords: "opacity transparency glass blur translucency appearance window" },
+        { categoryId: "display", categoryLabel: "Appearance & Scale", section: "Window & Appearance", title: "Auto-Hide Main Island", settingKey: "auto-hide-bar", keywords: "auto-hide autohide hide bar top bar island fullscreen hover tuck overlay" },
 
         // Default Apps
         { categoryId: "default-apps", categoryLabel: "Default Apps", section: "Core Applications", title: "Web Browser", settingKey: "app-browser", keywords: "browser web http https firefox chrome brave zen default apps" },
@@ -780,6 +792,124 @@ FloatingWindow {
                             }
                         }
 
+                        // Prominent high-contrast 10-second Shell UI Scale safety confirmation banner
+                        Rectangle {
+                            id: scaleConfirmBanner
+                            visible: SettingsService.scaleConfirmPending
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 24
+                            Layout.rightMargin: 24
+                            Layout.topMargin: 16
+                            Layout.preferredHeight: visible ? (bannerCol.implicitHeight + 22) : 0
+                            radius: 12
+                            color: Qt.rgba(10 / 255.0, 132 / 255.0, 255 / 255.0, 0.16)
+                            border.width: 1
+                            border.color: Qt.rgba(10 / 255.0, 132 / 255.0, 255 / 255.0, 0.44)
+                            clip: true
+                            antialiasing: true
+
+                            ColumnLayout {
+                                id: bannerCol
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.leftMargin: 14
+                                anchors.rightMargin: 14
+                                spacing: 10
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 10
+
+                                    SettingsCategoryIcon {
+                                        kind: "display"
+                                        badgeSize: 26
+                                        customColor: Theme.toggleActiveBlue
+                                    }
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 2
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: "Keep " + Math.round(SettingsService.activeUiScale * 100) + "% Shell Scale?"
+                                            color: "#FFFFFF"
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: 13
+                                            font.weight: Font.DemiBold
+                                            font.features: ({ "tnum": 1 })
+                                            elide: Text.ElideRight
+                                            textFormat: Text.PlainText
+                                        }
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: SettingsService.scaleReloadInProgress
+                                                ? "Reverting to " + Math.round(SettingsService.lastConfirmedScale * 100) + "%..."
+                                                : ("Reverting in " + SettingsService.scaleConfirmSecondsLeft + "s...")
+                                            color: Qt.rgba(1, 1, 1, 0.76)
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: 11
+                                            font.weight: Font.Medium
+                                            font.features: ({ "tnum": 1 })
+                                            elide: Text.ElideRight
+                                            textFormat: Text.PlainText
+                                        }
+                                    }
+
+                                    RowLayout {
+                                        visible: scaleConfirmBanner.width >= 440
+                                        spacing: 8
+
+                                        SettingsPillButton {
+                                            label: "Revert Now"
+                                            onTriggered: SettingsService.revertPendingUiScale(true)
+                                        }
+
+                                        SettingsPillButton {
+                                            label: "Keep Scale"
+                                            primary: true
+                                            onTriggered: SettingsService.confirmPendingUiScale()
+                                        }
+                                    }
+                                }
+
+                                RowLayout {
+                                    visible: scaleConfirmBanner.width < 440
+                                    Layout.fillWidth: true
+                                    spacing: 8
+
+                                    Item { Layout.fillWidth: true }
+
+                                    SettingsPillButton {
+                                        label: "Revert Now"
+                                        onTriggered: SettingsService.revertPendingUiScale(true)
+                                    }
+
+                                    SettingsPillButton {
+                                        label: "Keep Scale"
+                                        primary: true
+                                        onTriggered: SettingsService.confirmPendingUiScale()
+                                    }
+                                }
+                            }
+
+                            // Smooth live countdown progress bar along bottom edge
+                            Rectangle {
+                                anchors.left: parent.left
+                                anchors.bottom: parent.bottom
+                                height: 2
+                                width: Math.max(0, Math.round(parent.width * SettingsService.scaleConfirmProgress))
+                                color: Theme.toggleActiveBlue
+                                opacity: 0.90
+
+                                Behavior on width {
+                                    NumberAnimation { duration: 190; easing.type: Easing.Linear }
+                                }
+                            }
+                        }
+
                         // Scrollable frosted content area (generous 24px margins, max readable width 680px centered)
                         Item {
                             Layout.fillWidth: true
@@ -816,6 +946,7 @@ FloatingWindow {
                                             case "wifi": return wifiPageComp;
                                             case "bluetooth": return bluetoothPageComp;
                                             case "islands": return islandsPageComp;
+                                            case "display": return displayScalePageComp;
                                             case "default-apps": return defaultAppsPageComp;
                                             case "language-region": return languageRegionPageComp;
                                             default: return aboutPageComp;
@@ -876,6 +1007,7 @@ FloatingWindow {
     Component { id: wifiPageComp; WifiPage {} }
     Component { id: bluetoothPageComp; BluetoothPage {} }
     Component { id: islandsPageComp; IslandsPage {} }
+    Component { id: displayScalePageComp; DisplayScalePage {} }
     Component { id: defaultAppsPageComp; DefaultAppsPage {} }
     Component { id: languageRegionPageComp; LanguageRegionPage {} }
 }
