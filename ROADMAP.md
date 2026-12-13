@@ -7,7 +7,7 @@ Replace the stock CachyOS Noctalia setup with a custom, zero-bloat, Apple-inspir
 - `quickshell/delta/shell.qml` — Root entrypoint; instantiates hosts, overlays, and eager services (`PolkitService`, `NetworkService`, `NotifService`, `AudioService`, `PowerService`, `AirplaneService`, `AutoRotateService`, `BluetoothService`, `ProductivityService`).
 - `quickshell/delta/core/` — `Theme.qml`, `Settings.qml`, `ShellState.qml`, `IslandRegistry.qml`, `IslandHost.qml`, `DetachedHost.qml`, `WorkspaceDots.qml`, `IpcRouter.qml`, `PolkitOverlay.qml`, `PowerOverlay.qml`, `BrightnessOverlay.qml`, `LockScreen.qml`.
 - `quickshell/delta/components/` — Reusable primitives (`PillSurface.qml`, `IconGlyph.qml`, `RingProgress.qml`, `DeltaSlider.qml`, `AppleCapsuleSlider.qml`, `IslandChrome.qml`, `SparklineGraph.qml`, `AirplaneIcon.qml`, `AutoRotateIcon.qml`, `ColorPickerIcon.qml`, `TimerGaugeIcon.qml`, `VideoCameraIcon.qml`, `VoiceRecIcon.qml`, `SpiderWebIcon.qml`, `BluetoothDeviceIcon.qml`, `WeatherIcon.qml`, `IssIcon.qml`, `AntigravityLogo.qml`, `PackageBoxIcon.qml`, `FlightMap.qml`, `MarketChart.qml`).
-- `quickshell/delta/services/` — Native singletons (`SystemService`, `HyprlandService`, `PowerService`, `AudioService`, `NetworkService`, `BluetoothService`, `NotifService`, `PolkitService`, `TelemetryService`, `MediaService`, `AirplaneService`, `AutoRotateService`, `RecordingService`, `TimerService`, `ProductivityService`, `LocationService`, `WeatherService`, `IssService`, `AntigravityService`, `PackageService`, `FlightService`, `CryptoService`, `StockService`).
+- `quickshell/delta/services/` — Native singletons (`SystemService`, `HyprlandService`, `PowerService`, `AudioService`, `NetworkService`, `BluetoothService`, `NotifService`, `PolkitService`, `TelemetryService`, `MediaService`, `AirplaneService`, `AutoRotateService`, `RecordingService`, `TimerService`, `ProductivityService`, `LocationService`, `WeatherService`, `IssService`, `AntigravityService`, `PackageService`, `FlightService`, `CryptoService`, `StockService`, `DownloadsService`, `GameAudioService`).
 - `quickshell/delta/islands/` — Pluggable island modules.
 
 ## Completed Phases
@@ -23,7 +23,7 @@ Replace the stock CachyOS Noctalia setup with a custom, zero-bloat, Apple-inspir
   - Calendar (red Sundays, week strip, monthly grid), Notifications (live 4s toast + feed), Do Not Disturb (2-stage purple half-moon)
 - **Phase 3 (Deferred to Phase 7):** Noctalia eviction and modular Hyprland Lua config migration are intentionally skipped for now and folded into the endgame Phase 7 system-aware installer.
 
-- **Phase 4 (Done):** Wave 2 Islands — 5 Island Batches:
+- **Phase 4 (Done):** Wave 2 Islands — 7 Island Batches:
   - **Batch 1 (Done):**
     - **Batch 1A (Done):** Hardware Telemetry Suite (`TelemetryService`, `SparklineGraph`, CPU, GPU, Memory, Network Usage, Disk)
     - **Batch 1B (Done):** Native MPRIS Media Player (`MediaService`, `MediaIsland` with album-art dynamic accent & Spotify pill)
@@ -38,6 +38,10 @@ Replace the stock CachyOS Noctalia setup with a custom, zero-bloat, Apple-inspir
   - **Batch 5 (Done):**
     - **Batch 5A (Done):** Live Flight Tracker (`FlightService`, `scripts/flight_tracker.py`, `FlightMap`, `FlightIsland` with Flighty boarding card, ADS-B telemetry, great-circle dark map, and aircraft specs)
     - **Batch 5B (Done):** Shared Zero-Key Market Data Engine (`scripts/market_data.py`), Interactive Apple Stocks Chart (`MarketChart`), Crypto Analytics (`CryptoService`, `CryptoIsland` with USD/EUR toggle, sparkline watchlist, live pointer scrubbing & inline add-ticker), and Stock Analytics (`StockService`, `StockIsland` with market session badge, multi-currency US/EU/ETF support, live scrubbing & inline add-ticker)
+  - **Batch 6 (Done):** On-Demand Downloads (`DownloadsService`, `DownloadsIsland` with yellow progress ring, live download telemetry & abort)
+  - **Batch 7 (Done):** Games Suite (`scripts/gen_game_sfx.py`, `GameAudioService` lazy synthesized 8-bit WAV SFX & persistent high-score store):
+    - **Batch 7A (Done):** Chrome Dino Run (`DinoIsland` 1:1 pixel T-Rex runner with day/night cycle & pterodactyls) and Namco Pac-Man (`PacmanIsland`, `PacmanGame` 1:1 28×31 maze, authentic ghost AI & Blinky minimal idling animation)
+    - **Batch 7B (Done):** OLED Guideline Tetris (`TetrisEngine.js`, `TetrisIsland` with 10×20+2 matrix, 7-bag randomizer, full SRS + JLSTZ/I wall-kick tables, 3-corner T-Spin/B2B/Combo scoring, DAS/ARR, 500ms lock delay w/ 15-move reset cap, jewel-bevel OLED renderer, hard-drop light beam, line-clear shockwave & sparks, and live pause/resume snapshot)
 
 ## Active & Upcoming Phases
 - **Phase 5:** Delta Shell Settings App (dedicated settings interface — spec TBD).

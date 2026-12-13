@@ -122,6 +122,82 @@ Item {
                         iconColor: chrome.accentColor
                     }
 
+                    Canvas {
+                        visible: chrome.islandId === "pacman"
+                        anchors.centerIn: parent
+                        width: 12
+                        height: 12
+                        renderStrategy: Canvas.Cooperative
+                        onVisibleChanged: if (visible) requestPaint()
+                        onPaint: {
+                            const ctx = getContext("2d");
+                            ctx.clearRect(0, 0, width, height);
+                            ctx.fillStyle = chrome.accentColor;
+                            ctx.beginPath();
+                            ctx.moveTo(6, 6);
+                            ctx.arc(6, 6, 5.2, 0.22 * Math.PI, 1.78 * Math.PI, false);
+                            ctx.closePath();
+                            ctx.fill();
+                        }
+                    }
+
+                    Canvas {
+                        visible: chrome.islandId === "dino"
+                        anchors.centerIn: parent
+                        width: 14
+                        height: 14
+                        renderStrategy: Canvas.Cooperative
+                        onVisibleChanged: if (visible) requestPaint()
+                        onPaint: {
+                            const ctx = getContext("2d");
+                            ctx.clearRect(0, 0, width, height);
+                            ctx.imageSmoothingEnabled = false;
+                            ctx.fillStyle = chrome.accentColor;
+                            const rows = [
+                                "     ##### ",
+                                "    ###### ",
+                                "    # #### ",
+                                "    #####  ",
+                                "    ###    ",
+                                "#  #####   ",
+                                "## ######  ",
+                                "########   ",
+                                " ######    ",
+                                "  ####     ",
+                                "  #  #     ",
+                                "  #  #     "
+                            ];
+                            for (let r = 0; r < rows.length; ++r) {
+                                for (let c = 0; c < rows[r].length; ++c) {
+                                    if (rows[r].charAt(c) === "#") {
+                                        ctx.fillRect(1 + c, 1 + r, 1, 1);
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Canvas {
+                        visible: chrome.islandId === "tetris"
+                        anchors.centerIn: parent
+                        width: 14
+                        height: 14
+                        renderStrategy: Canvas.Cooperative
+                        onVisibleChanged: if (visible) requestPaint()
+                        onPaint: {
+                            const ctx = getContext("2d");
+                            ctx.clearRect(0, 0, width, height);
+                            const cells = [[1, 0], [0, 1], [1, 1], [2, 1]];
+                            const sz = 4;
+                            const ox = 1;
+                            const oy = 3;
+                            for (let i = 0; i < cells.length; ++i) {
+                                ctx.fillStyle = (i === 0) ? chrome.accentColor : "#BF5AF2";
+                                ctx.fillRect(ox + cells[i][0] * sz + 0.4, oy + cells[i][1] * sz + 0.4, sz - 0.8, sz - 0.8);
+                            }
+                        }
+                    }
+
                     IconGlyph {
                         visible: chrome.islandId !== "timer"
                             && chrome.islandId !== "countdown"
@@ -134,6 +210,9 @@ Item {
                             && chrome.islandId !== "iss"
                             && chrome.islandId !== "antigravity"
                             && chrome.islandId !== "packages"
+                            && chrome.islandId !== "dino"
+                            && chrome.islandId !== "pacman"
+                            && chrome.islandId !== "tetris"
                         anchors.centerIn: parent
                         glyph: chrome.icon
                         color: chrome.accentColor

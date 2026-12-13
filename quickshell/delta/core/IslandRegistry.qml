@@ -15,6 +15,7 @@ Singleton {
         "Media",
         "Productivity",
         "Utilities",
+        "Games",
         "All"
     ]
 
@@ -431,6 +432,39 @@ Singleton {
             accentToken: "downloadYellow",
             componentUrl: Qt.resolvedUrl("../islands/downloads/DownloadsIsland.qml").toString(),
             supportedStages: ["minimal", "extended"]
+        },
+        {
+            id: "dino",
+            name: "Dino Run",
+            category: "Games",
+            islandType: "standard",
+            hasExpanded: true,
+            icon: "\uf11b",
+            accentToken: "dinoSilver",
+            componentUrl: Qt.resolvedUrl("../islands/dino/DinoIsland.qml").toString(),
+            supportedStages: ["minimal", "extended", "expanded"]
+        },
+        {
+            id: "pacman",
+            name: "Pac-Man",
+            category: "Games",
+            islandType: "standard",
+            hasExpanded: true,
+            icon: "\uf11b",
+            accentToken: "pacmanYellow",
+            componentUrl: Qt.resolvedUrl("../islands/pacman/PacmanIsland.qml").toString(),
+            supportedStages: ["minimal", "extended", "expanded"]
+        },
+        {
+            id: "tetris",
+            name: "Tetris",
+            category: "Games",
+            islandType: "standard",
+            hasExpanded: true,
+            icon: "\uf11b",
+            accentToken: "tetrisCyan",
+            componentUrl: Qt.resolvedUrl("../islands/tetris/TetrisIsland.qml").toString(),
+            supportedStages: ["minimal", "extended", "expanded"]
         }
     ]
 

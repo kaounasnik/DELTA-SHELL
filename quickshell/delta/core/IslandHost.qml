@@ -89,13 +89,19 @@ Scope {
             }
             return list;
         }
-        active: (ShellState.expandedId !== "" || ShellState.stagedExtendedId !== "" || hostScope.activeTrayItem !== null) && windows.length > 0
+        active: (ShellState.expandedId !== ""
+            || ShellState.stagedExtendedId !== ""
+            || ShellState.islandNeedsKeyboard
+            || hostScope.activeTrayItem !== null) && windows.length > 0
         onCleared: {
             if (ShellState.expandedId !== "") {
                 ShellState.collapseAll();
             }
             if (ShellState.stagedExtendedId !== "") {
                 ShellState.clearStagedExtended();
+            }
+            if (ShellState.islandNeedsKeyboard) {
+                ShellState.islandNeedsKeyboard = false;
             }
             if (hostScope.activeTrayItem !== null) {
                 hostScope.closeTrayMenu();
@@ -524,6 +530,15 @@ Scope {
                 }
                 if (id === "stocks") {
                     return mode === "expanded" ? { w: 420, h: 412 } : { w: 348, h: 186 };
+                }
+                if (id === "dino") {
+                    return mode === "expanded" ? { w: 540, h: 216 } : { w: 320, h: 112 };
+                }
+                if (id === "pacman") {
+                    return mode === "expanded" ? { w: 380, h: 456 } : { w: 320, h: 390 };
+                }
+                if (id === "tetris") {
+                    return mode === "expanded" ? { w: 436, h: 492 } : { w: 288, h: 116 };
                 }
                 return mode === "expanded"
                     ? { w: Theme.islandExpandedWidth, h: Theme.islandExpandedHeight }

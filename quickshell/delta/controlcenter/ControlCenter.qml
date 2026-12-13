@@ -386,7 +386,7 @@ PanelWindow {
                             id: categoryRow
                             anchors.horizontalCenter: parent.horizontalCenter
                             anchors.verticalCenter: parent.verticalCenter
-                            spacing: 6
+                            spacing: 4
 
                             Repeater {
                                 model: IslandRegistry.categories
@@ -395,7 +395,7 @@ PanelWindow {
                                     required property string modelData
                                     readonly property bool selected: !ccWindow.isSearching && ccWindow.selectedCategory === modelData
 
-                                    width: tabLabel.implicitWidth + 16
+                                    width: tabLabel.implicitWidth + 12
                                     height: 26
                                     radius: 13
                                     color: selected

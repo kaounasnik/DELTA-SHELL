@@ -36,6 +36,9 @@ Item {
     readonly property bool isCryptoTile: islandMeta.id === "crypto"
     readonly property bool isStocksTile: islandMeta.id === "stocks"
     readonly property bool isDownloadsTile: islandMeta.id === "downloads"
+    readonly property bool isDinoTile: islandMeta.id === "dino"
+    readonly property bool isPacmanTile: islandMeta.id === "pacman"
+    readonly property bool isTetrisTile: islandMeta.id === "tetris"
     readonly property bool isActive: isActionTile
         ? actionActive
         : (isToggleTile ? toggleActive : (docked || detached))
@@ -558,6 +561,122 @@ Item {
                     }
                 }
 
+                // Dino Run crisp pixel T-Rex silhouette
+                Canvas {
+                    id: dinoTileCanvas
+                    visible: tile.isDinoTile
+                    anchors.centerIn: parent
+                    width: 22
+                    height: 22
+                    renderStrategy: Canvas.Cooperative
+
+                    property color glyphColor: tile.isActive ? tile.accentColor : Theme.tileOffIcon
+                    onGlyphColorChanged: requestPaint()
+                    onVisibleChanged: if (visible) requestPaint()
+
+                    onPaint: {
+                        const ctx = getContext("2d");
+                        ctx.clearRect(0, 0, width, height);
+                        ctx.imageSmoothingEnabled = false;
+                        ctx.fillStyle = glyphColor;
+                        const rows = [
+                            "          ########  ",
+                            "         ########## ",
+                            "         ## ####### ",
+                            "         ########## ",
+                            "         ########## ",
+                            "         #####      ",
+                            "         ########   ",
+                            "        ######      ",
+                            "#      ########     ",
+                            "#     ##########    ",
+                            "##   ############   ",
+                            "### ########### #   ",
+                            "###############     ",
+                            " #############      ",
+                            "  ###########       ",
+                            "   #########        ",
+                            "    #######         ",
+                            "    ###  ##         ",
+                            "    ##   ##         ",
+                            "    ##   ##         ",
+                            "    ##   ##         ",
+                            "    ###  ###        "
+                        ];
+                        for (let r = 0; r < rows.length; ++r) {
+                            const line = rows[r];
+                            for (let c = 0; c < line.length; ++c) {
+                                if (line.charAt(c) === "#") {
+                                    ctx.fillRect(1 + c, r, 1, 1);
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Pac-Man crisp arcade emblem
+                Canvas {
+                    id: pacmanTileCanvas
+                    visible: tile.isPacmanTile
+                    anchors.centerIn: parent
+                    width: 22
+                    height: 22
+                    renderStrategy: Canvas.Cooperative
+
+                    property color glyphColor: tile.isActive ? tile.accentColor : Theme.tileOffIcon
+                    onGlyphColorChanged: requestPaint()
+                    onVisibleChanged: if (visible) requestPaint()
+
+                    onPaint: {
+                        const ctx = getContext("2d");
+                        ctx.clearRect(0, 0, width, height);
+                        ctx.fillStyle = glyphColor;
+                        ctx.beginPath();
+                        ctx.moveTo(11, 11);
+                        ctx.arc(11, 11, 9, 0.22 * Math.PI, 1.78 * Math.PI, false);
+                        ctx.closePath();
+                        ctx.fill();
+                    }
+                }
+
+                // Tetris crisp jewel T-tetromino emblem
+                Canvas {
+                    id: tetrisTileCanvas
+                    visible: tile.isTetrisTile
+                    anchors.centerIn: parent
+                    width: 22
+                    height: 22
+                    renderStrategy: Canvas.Cooperative
+
+                    property bool tileActive: tile.isActive
+                    property color glyphColor: tile.isActive ? tile.accentColor : Theme.tileOffIcon
+                    onTileActiveChanged: requestPaint()
+                    onGlyphColorChanged: requestPaint()
+                    onVisibleChanged: if (visible) requestPaint()
+
+                    onPaint: {
+                        const ctx = getContext("2d");
+                        ctx.clearRect(0, 0, width, height);
+                        const cells = [[1, 0], [0, 1], [1, 1], [2, 1]];
+                        const sz = 6;
+                        const ox = 2;
+                        const oy = 5;
+                        for (let i = 0; i < cells.length; ++i) {
+                            const x = ox + cells[i][0] * sz + 0.5;
+                            const y = oy + cells[i][1] * sz + 0.5;
+                            const s = sz - 1.0;
+                            ctx.fillStyle = tileActive
+                                ? ((i === 0) ? "#00F0F0" : "#BF5AF2")
+                                : glyphColor;
+                            ctx.fillRect(x, y, s, s);
+                            if (tileActive) {
+                                ctx.fillStyle = "rgba(255,255,255,0.34)";
+                                ctx.fillRect(x, y, s, 1.2);
+                            }
+                        }
+                    }
+                }
+
                 IconGlyph {
                     visible: !tile.isPowerTile
                         && !tile.isAirplaneTile
@@ -577,6 +696,9 @@ Item {
                         && !tile.isCryptoTile
                         && !tile.isStocksTile
                         && !tile.isDownloadsTile
+                        && !tile.isDinoTile
+                        && !tile.isPacmanTile
+                        && !tile.isTetrisTile
                     anchors.centerIn: parent
                     glyph: tile.islandMeta.icon || "\uf111"
                     color: {
