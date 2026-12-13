@@ -21,3 +21,4 @@ singleton PackageService 1.0 PackageService.qml
 singleton FlightService 1.0 FlightService.qml
 singleton CryptoService 1.0 CryptoService.qml
 singleton StockService 1.0 StockService.qml
+singleton DownloadService 1.0 DownloadService.qml

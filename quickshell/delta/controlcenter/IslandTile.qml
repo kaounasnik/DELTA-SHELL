@@ -35,6 +35,7 @@ Item {
     readonly property bool isFlightsTile: islandMeta.id === "flights"
     readonly property bool isCryptoTile: islandMeta.id === "crypto"
     readonly property bool isStocksTile: islandMeta.id === "stocks"
+    readonly property bool isDownloadsTile: islandMeta.id === "downloads"
     readonly property bool isActive: isActionTile
         ? actionActive
         : (isToggleTile ? toggleActive : (docked || detached))
@@ -512,6 +513,51 @@ Item {
                     }
                 }
 
+                // Downloads Apple SF-style downward arrow glyph
+                Shape {
+                    id: downloadsTileShape
+                    visible: tile.isDownloadsTile
+                    anchors.centerIn: parent
+                    width: 20
+                    height: 20
+                    preferredRendererType: Shape.CurveRenderer
+                    antialiasing: true
+
+                    property color glyphColor: tile.isActive ? tile.accentColor : Theme.tileOffIcon
+
+                    Behavior on glyphColor {
+                        ColorAnimation {
+                            duration: Theme.scaledDuration(140)
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+
+                    ShapePath {
+                        fillColor: "transparent"
+                        strokeColor: downloadsTileShape.glyphColor
+                        strokeWidth: 2.2
+                        capStyle: ShapePath.RoundCap
+                        joinStyle: ShapePath.RoundJoin
+
+                        startX: 10.0
+                        startY: 3.5
+                        PathLine { x: 10.0; y: 15.2 }
+                    }
+
+                    ShapePath {
+                        fillColor: "transparent"
+                        strokeColor: downloadsTileShape.glyphColor
+                        strokeWidth: 2.2
+                        capStyle: ShapePath.RoundCap
+                        joinStyle: ShapePath.RoundJoin
+
+                        startX: 5.2
+                        startY: 10.8
+                        PathLine { x: 10.0; y: 15.6 }
+                        PathLine { x: 14.8; y: 10.8 }
+                    }
+                }
+
                 IconGlyph {
                     visible: !tile.isPowerTile
                         && !tile.isAirplaneTile
@@ -530,6 +576,7 @@ Item {
                         && !tile.isFlightsTile
                         && !tile.isCryptoTile
                         && !tile.isStocksTile
+                        && !tile.isDownloadsTile
                     anchors.centerIn: parent
                     glyph: tile.islandMeta.icon || "\uf111"
                     color: {

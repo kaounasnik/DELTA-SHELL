@@ -385,7 +385,7 @@ Singleton {
     }
 
     function isTransientOnly(id) {
-        return id === "voicerec";
+        return id === "voicerec" || id === "downloads";
     }
 
     function dockTransientIsland(id) {

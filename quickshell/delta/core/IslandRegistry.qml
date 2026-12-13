@@ -420,6 +420,17 @@ Singleton {
             accentToken: "stocksGreen",
             componentUrl: Qt.resolvedUrl("../islands/stocks/StockIsland.qml").toString(),
             supportedStages: ["minimal", "extended", "expanded"]
+        },
+        {
+            id: "downloads",
+            name: "Downloads",
+            category: "Utilities",
+            islandType: "standard",
+            hasExpanded: false,
+            icon: "\uf019",
+            accentToken: "downloadYellow",
+            componentUrl: Qt.resolvedUrl("../islands/downloads/DownloadsIsland.qml").toString(),
+            supportedStages: ["minimal", "extended"]
         }
     ]
 

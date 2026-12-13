@@ -20,6 +20,7 @@ ShellRoot {
     readonly property bool _autoRotateReady: AutoRotateService.available || AutoRotateService.enabled
     readonly property bool _bluetoothReady: BluetoothService.hasAdapter || BluetoothService.enabled
     readonly property int _productivityReady: ProductivityService.dataRevision
+    readonly property bool _downloadsReady: DownloadService.hasActiveDownloads || !DownloadService.hasActiveDownloads
 
     // Native multi-monitor background wallpaper renderer (WlrLayer.Background)
     WallpaperLayer {
