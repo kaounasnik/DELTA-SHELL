@@ -11,10 +11,12 @@ Item {
     property var windowRef: null
 
     // Explicit tabular dimensions per stage (works cleanly in both Docked and DetachedHost)
+    readonly property int minimalPillW: Math.max(58, Math.ceil(minimalTimeLabel.implicitWidth) + 18)
+
     implicitWidth: {
-        if (stage === "expanded") return 212;
-        if (stage === "extended") return 176;
-        return 58;
+        if (stage === "expanded") return SettingsService.use24HourClock ? 212 : 256;
+        if (stage === "extended") return SettingsService.use24HourClock ? 176 : 216;
+        return minimalPillW;
     }
 
     implicitHeight: {
@@ -23,23 +25,25 @@ Item {
         return Theme.islandMinimalSize;
     }
 
-    // Stage 1 (Docked Minimal Exception): Compact HH:MM half-pill in pure white
+    // Stage 1 (Docked Minimal Exception): Compact time half-pill in pure white
     Rectangle {
         visible: clockIsland.stage === "minimal"
         anchors.centerIn: parent
-        width: 58
+        width: clockIsland.minimalPillW
         height: Theme.islandMinimalSize
         radius: height / 2
         color: Qt.rgba(1, 1, 1, 0.08)
         antialiasing: true
 
         Text {
+            id: minimalTimeLabel
             anchors.centerIn: parent
-            text: SystemService.timeHHMM
+            text: SystemService.timeMinimal
             color: Theme.neutral
             font.family: Theme.fontFamily
             font.pixelSize: 13
             font.weight: Font.DemiBold
+            font.features: ({ "tnum": 1 })
             renderType: Text.NativeRendering
             textFormat: Text.PlainText
         }
@@ -58,6 +62,7 @@ Item {
             font.pixelSize: clockIsland.stage === "expanded" ? 32 : 26
             font.weight: Font.Bold
             font.letterSpacing: 0.5
+            font.features: ({ "tnum": 1 })
             renderType: Text.NativeRendering
             textFormat: Text.PlainText
         }

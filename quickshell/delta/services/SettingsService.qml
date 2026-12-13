@@ -1,0 +1,773 @@
+pragma Singleton
+
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import "../core"
+
+Singleton {
+    id: svc
+
+    // =========================================================================
+    // 1. PERSISTENT CONFIG (BACKED BY ~/.config/delta/settings.json VIA Settings)
+    // =========================================================================
+    readonly property real windowOpacity: Settings.windowOpacity
+    readonly property bool use24HourClock: Settings.use24HourClock
+    readonly property bool showClockSeconds: Settings.showClockSeconds
+    readonly property string dateFormat: Settings.dateFormat
+    readonly property string unitSystem: Settings.unitSystem
+    readonly property string tempUnit: Settings.tempUnit
+    readonly property string windUnit: Settings.windUnit
+    readonly property var defaultApps: Settings.defaultApps
+    readonly property string activeHomeProfileId: Settings.activeHomeProfileId
+
+    // =========================================================================
+    // 2. WINDOW LIFECYCLE & NAVIGATION STATE
+    // =========================================================================
+    property bool windowOpen: false
+    property string activeCategoryId: "about"
+    property string highlightedSettingKey: ""
+
+    // =========================================================================
+    // 3. LIVE TELEMETRY & BACKEND STATE (ON-DEMAND, ZERO BACKGROUND POLLING)
+    // =========================================================================
+    property string hostname: "Device"
+    property var systemAbout: null
+    property bool aboutLoading: false
+    property string aboutError: ""
+
+    property var wifiStatus: ({
+        connected: false,
+        interface: "",
+        ssid: "",
+        bssid: "--",
+        security: "--",
+        band: "--",
+        freqMhz: 0,
+        channel: 0,
+        linkRate: "--",
+        signal: 0,
+        ipv4: "--",
+        ipv4Cidr: "--",
+        gateway: "--",
+        dns: "--",
+        ipv6: "--",
+        mac: "--",
+        mtu: "--",
+        metered: "Unknown",
+        profileName: "",
+        profileUuid: ""
+    })
+    property var savedWifiNetworks: []
+    property bool wifiDetailsLoading: false
+    property bool wifiActionBusy: false
+    property string wifiActionStatus: ""
+    property string wifiActionError: ""
+
+    property var defaultAppCategories: ({
+        browser: [],
+        terminal: [],
+        fileManager: [],
+        editor: [],
+        imageViewer: [],
+        videoPlayer: [],
+        audioPlayer: [],
+        pdfViewer: []
+    })
+    property var resolvedDefaultApps: ({})
+    property bool defaultAppsLoading: false
+    property string defaultAppsError: ""
+
+    property string timezone: ""
+    property bool ntpSynchronized: false
+    property bool timezoneLoading: false
+
+    property string _pendingOpenCategory: ""
+
+    readonly property string aboutScriptPath: decodeURIComponent(
+        Qt.resolvedUrl("../scripts/system_about.py").toString().replace(/^file:\/\//, "")
+    )
+    readonly property string wifiScriptPath: decodeURIComponent(
+        Qt.resolvedUrl("../scripts/wifi_details.py").toString().replace(/^file:\/\//, "")
+    )
+    readonly property string defaultAppsScriptPath: decodeURIComponent(
+        Qt.resolvedUrl("../scripts/default_apps.py").toString().replace(/^file:\/\//, "")
+    )
+
+    // =========================================================================
+    // CONFIG MUTATORS (PERSIST IMMEDIATELY TO ~/.config/delta/settings.json)
+    // =========================================================================
+    function setWindowOpacity(val) {
+        const clamped = Math.max(0.55, Math.min(1.0, Math.round(Number(val) * 100) / 100));
+        if (isNaN(clamped) || Math.abs(Settings.windowOpacity - clamped) < 0.001) {
+            return;
+        }
+        Settings.windowOpacity = clamped;
+        Settings.save();
+    }
+
+    function setUse24HourClock(val) {
+        const next = !!val;
+        if (Settings.use24HourClock === next) {
+            return;
+        }
+        Settings.use24HourClock = next;
+        Settings.save();
+    }
+
+    function setShowClockSeconds(val) {
+        const next = !!val;
+        if (Settings.showClockSeconds === next) {
+            return;
+        }
+        Settings.showClockSeconds = next;
+        Settings.save();
+    }
+
+    function setDateFormat(fmt) {
+        const next = String(fmt || "dmy").trim();
+        if (next !== "dmy" && next !== "mdy" && next !== "iso") {
+            return;
+        }
+        if (Settings.dateFormat === next) {
+            return;
+        }
+        Settings.dateFormat = next;
+        Settings.save();
+    }
+
+    function setUnitSystem(sys) {
+        const next = String(sys || "metric").trim();
+        if (next !== "metric" && next !== "imperial") {
+            return;
+        }
+        Settings.unitSystem = next;
+        if (next === "imperial") {
+            Settings.tempUnit = "F";
+            Settings.windUnit = "mph";
+        } else {
+            Settings.tempUnit = "C";
+            Settings.windUnit = "km/h";
+        }
+        Settings.save();
+    }
+
+    function setTempUnit(unit) {
+        const next = String(unit || "C").trim().toUpperCase();
+        if (next !== "C" && next !== "F") {
+            return;
+        }
+        if (Settings.tempUnit === next) {
+            return;
+        }
+        Settings.tempUnit = next;
+        Settings.save();
+    }
+
+    function setWindUnit(unit) {
+        const next = String(unit || "km/h").trim();
+        if (next !== "km/h" && next !== "m/s" && next !== "mph") {
+            return;
+        }
+        if (Settings.windUnit === next) {
+            return;
+        }
+        Settings.windUnit = next;
+        Settings.save();
+    }
+
+    function setActiveHomeProfileId(profileId) {
+        const next = String(profileId || "default").trim() || "default";
+        if (Settings.activeHomeProfileId === next) {
+            return;
+        }
+        Settings.activeHomeProfileId = next;
+        Settings.save();
+    }
+
+    // =========================================================================
+    // LIVE SHELL FORMATTING HELPERS (CLOCK & WEATHER)
+    // =========================================================================
+    function formatTime(dateObj, forceSeconds) {
+        const d = dateObj || new Date();
+        const incSec = (forceSeconds === undefined || forceSeconds === null)
+            ? showClockSeconds
+            : !!forceSeconds;
+        if (use24HourClock) {
+            return Qt.formatDateTime(d, incSec ? "HH:mm:ss" : "HH:mm");
+        }
+        return Qt.formatDateTime(d, incSec ? "h:mm:ss AP" : "h:mm AP");
+    }
+
+    function formatDate(dateObj) {
+        const d = dateObj || new Date();
+        if (dateFormat === "mdy") {
+            return Qt.formatDateTime(d, "MM/dd/yyyy");
+        }
+        if (dateFormat === "iso") {
+            return Qt.formatDateTime(d, "yyyy-MM-dd");
+        }
+        return Qt.formatDateTime(d, "dd/MM/yyyy");
+    }
+
+    function formatHourLabel(rawHourStr) {
+        const s = String(rawHourStr || "");
+        if (s === "Now" || s.length < 5 || use24HourClock) {
+            return s;
+        }
+        const h = parseInt(s.slice(0, 2), 10);
+        if (!isFinite(h)) {
+            return s;
+        }
+        const suffix = h >= 12 ? "PM" : "AM";
+        const h12 = (h % 12 === 0) ? 12 : (h % 12);
+        return h12 + " " + suffix;
+    }
+
+    function convertTemp(tempC) {
+        const c = Number(tempC);
+        if (!isFinite(c)) {
+            return 0;
+        }
+        if (tempUnit === "F") {
+            return Math.round((c * 9.0 / 5.0) + 32.0);
+        }
+        return Math.round(c);
+    }
+
+    function formatTemp(tempC, includeUnit) {
+        const val = convertTemp(tempC);
+        return includeUnit ? (val + "°" + tempUnit) : (val + "°");
+    }
+
+    function formatWind(kmh) {
+        const v = Number(kmh);
+        if (!isFinite(v)) {
+            return "-- " + windUnit;
+        }
+        if (windUnit === "mph") {
+            return Math.round(v * 0.621371) + " mph";
+        }
+        if (windUnit === "m/s") {
+            return (v / 3.6).toFixed(1) + " m/s";
+        }
+        return Math.round(v) + " km/h";
+    }
+
+    // =========================================================================
+    // WINDOW LIFECYCLE & NAVIGATION
+    // =========================================================================
+    function _normalizeCategory(categoryId) {
+        const c = String(categoryId || "").trim().toLowerCase();
+        if (c === "about" || c === "wifi" || c === "bluetooth" || c === "islands" || c === "default-apps" || c === "language-region") {
+            return c;
+        }
+        return "";
+    }
+
+    function openSettings(categoryId) {
+        if (ShellState.screenLocked) {
+            return false;
+        }
+        const norm = _normalizeCategory(categoryId);
+        if (norm.length > 0) {
+            activeCategoryId = norm;
+        }
+
+        const hadOverlay = ShellState.controlCenterOpen
+            || ShellState.launcherOpen
+            || ShellState.wallpaperCarouselOpen
+            || ShellState.powerOverlayOpen
+            || ShellState.brightnessOverlayOpen;
+
+        if (hadOverlay) {
+            ShellState.closeAllOverlays();
+        }
+
+        if (windowOpen) {
+            focusWindowTimer.restart();
+            _onCategoryActivated(activeCategoryId);
+            return true;
+        }
+
+        if (hadOverlay) {
+            // Wait briefly for Control Center's HyprlandFocusGrab to fully release
+            _pendingOpenCategory = activeCategoryId;
+            openDelayTimer.restart();
+        } else {
+            _openNow();
+        }
+        return true;
+    }
+
+    function openCategory(categoryId) {
+        return openSettings(categoryId);
+    }
+
+    function _openNow() {
+        windowOpen = true;
+        focusWindowTimer.restart();
+        refreshSystemAbout();
+        _onCategoryActivated(activeCategoryId);
+    }
+
+    function closeSettings() {
+        openDelayTimer.stop();
+        focusWindowTimer.stop();
+        highlightClearTimer.stop();
+        highlightedSettingKey = "";
+        if (windowOpen) {
+            windowOpen = false;
+        }
+        NetworkService.stopWifiScan();
+    }
+
+    function toggleSettings() {
+        if (windowOpen) {
+            closeSettings();
+            return false;
+        }
+        return openSettings("");
+    }
+
+    function selectCategory(categoryId) {
+        const norm = _normalizeCategory(categoryId);
+        if (norm.length === 0) {
+            return;
+        }
+        activeCategoryId = norm;
+        _onCategoryActivated(norm);
+    }
+
+    function jumpToSetting(categoryId, settingKey) {
+        const norm = _normalizeCategory(categoryId);
+        if (norm.length > 0) {
+            activeCategoryId = norm;
+            _onCategoryActivated(norm);
+        }
+        highlightedSettingKey = "";
+        const key = String(settingKey || "").trim();
+        if (key.length > 0) {
+            Qt.callLater(() => {
+                svc.highlightedSettingKey = key;
+                highlightClearTimer.restart();
+            });
+        }
+    }
+
+    function _onCategoryActivated(catId) {
+        if (catId === "wifi") {
+            NetworkService.refreshWifiStats();
+            NetworkService.startWifiScan();
+            refreshWifiDetails();
+        } else {
+            NetworkService.stopWifiScan();
+        }
+
+        if (catId === "about") {
+            refreshSystemAbout();
+        } else if (catId === "bluetooth") {
+            openBlueman();
+        } else if (catId === "default-apps") {
+            refreshDefaultApps();
+        } else if (catId === "language-region") {
+            refreshTimezone();
+        }
+    }
+
+    function focusSettingsWindow() {
+        Quickshell.execDetached(["hyprctl", "dispatch", "focuswindow", "title:^Delta Settings$"]);
+    }
+
+    function openBlueman() {
+        // Focus existing blueman-manager if running; otherwise spawn detached without blocking Quickshell
+        Quickshell.execDetached([
+            "sh", "-c",
+            "if pgrep -x blueman-manager >/dev/null 2>&1; then hyprctl dispatch focuswindow 'class:blueman-manager' >/dev/null 2>&1 || true; else command -v blueman-manager >/dev/null 2>&1 && setsid -f blueman-manager </dev/null >/dev/null 2>&1; fi"
+        ]);
+    }
+
+    function copyToClipboard(text) {
+        const payload = String(text || "");
+        if (payload.length === 0) {
+            return;
+        }
+        // Redirect all streams so wl-copy background selection holder never hangs Quickshell
+        Quickshell.execDetached([
+            "sh", "-c",
+            "printf '%s' \"$1\" | wl-copy >/dev/null 2>&1",
+            "_",
+            payload
+        ]);
+    }
+
+    // =========================================================================
+    // BACKEND TRIGGERS
+    // =========================================================================
+    function refreshSystemAbout() {
+        if (aboutProc.running) {
+            return;
+        }
+        aboutLoading = true;
+        aboutError = "";
+        aboutProc.command = ["python3", aboutScriptPath];
+        aboutProc.running = true;
+    }
+
+    function refreshWifiDetails() {
+        if (wifiDetailsProc.running) {
+            return;
+        }
+        wifiDetailsLoading = true;
+        wifiDetailsProc.command = ["python3", wifiScriptPath, "all"];
+        wifiDetailsProc.running = true;
+    }
+
+    function forgetSavedWifi(uuid) {
+        const u = String(uuid || "").trim();
+        if (u.length === 0 || wifiActionProc.running) {
+            return;
+        }
+        wifiActionBusy = true;
+        wifiActionError = "";
+        wifiActionStatus = "";
+        wifiActionProc.command = ["python3", wifiScriptPath, "forget", u];
+        wifiActionProc.running = true;
+    }
+
+    function setSavedWifiAutoconnect(uuid, enabled) {
+        const u = String(uuid || "").trim();
+        if (u.length === 0 || wifiActionProc.running) {
+            return;
+        }
+        wifiActionBusy = true;
+        wifiActionError = "";
+        wifiActionStatus = "";
+        wifiActionProc.command = ["python3", wifiScriptPath, "autoconnect", u, enabled ? "yes" : "no"];
+        wifiActionProc.running = true;
+    }
+
+    function connectHiddenWifi(ssid, password) {
+        const s = String(ssid || "").trim();
+        if (s.length === 0 || wifiActionProc.running) {
+            return;
+        }
+        wifiActionBusy = true;
+        wifiActionError = "";
+        wifiActionStatus = "Connecting to " + s + "...";
+        wifiActionProc.command = ["python3", wifiScriptPath, "connect-hidden", s, String(password || "")];
+        wifiActionProc.running = true;
+    }
+
+    function refreshDefaultApps() {
+        if (defaultAppsListProc.running) {
+            return;
+        }
+        defaultAppsLoading = true;
+        defaultAppsError = "";
+        defaultAppsListProc.command = ["python3", defaultAppsScriptPath, "list"];
+        defaultAppsListProc.running = true;
+    }
+
+    function setDefaultApp(category, desktopId) {
+        const c = String(category || "").trim();
+        const id = String(desktopId || "").trim();
+        if (c.length === 0 || id.length === 0) {
+            return;
+        }
+        // Optimistically update in-memory map for crisp instant feedback
+        const bucket = defaultAppCategories[c] || [];
+        for (let i = 0; i < bucket.length; ++i) {
+            if (bucket[i].id === id) {
+                const nextResolved = Object.assign({}, resolvedDefaultApps);
+                nextResolved[c] = {
+                    id: bucket[i].id,
+                    name: bucket[i].name,
+                    exec: bucket[i].exec
+                };
+                resolvedDefaultApps = nextResolved;
+                break;
+            }
+        }
+        defaultAppsSetProc.running = false;
+        defaultAppsSetProc.command = ["python3", defaultAppsScriptPath, "set", c, id];
+        defaultAppsSetProc.running = true;
+    }
+
+    function refreshTimezone() {
+        if (timezoneProc.running) {
+            return;
+        }
+        timezoneLoading = true;
+        timezoneProc.command = ["timedatectl", "show", "-p", "Timezone", "-p", "NTPSynchronized"];
+        timezoneProc.running = true;
+    }
+
+    // =========================================================================
+    // HOOKS & TIMERS
+    // =========================================================================
+    Connections {
+        target: ShellState
+
+        function onSettingsOpenRequested(categoryId) {
+            svc.openSettings(categoryId);
+        }
+
+        function onScreenLockedChanged() {
+            if (ShellState.screenLocked && svc.windowOpen) {
+                svc.closeSettings();
+            }
+        }
+    }
+
+    Connections {
+        target: NetworkService
+
+        function onWifiConnectedChanged() {
+            if (svc.windowOpen && svc.activeCategoryId === "wifi") {
+                wifiRefreshDebounce.restart();
+            }
+        }
+
+        function onWifiSsidChanged() {
+            if (svc.windowOpen && svc.activeCategoryId === "wifi") {
+                wifiRefreshDebounce.restart();
+            }
+        }
+    }
+
+    Timer {
+        id: openDelayTimer
+        interval: 90
+        repeat: false
+        onTriggered: {
+            if (!ShellState.screenLocked) {
+                svc._openNow();
+            }
+        }
+    }
+
+    Timer {
+        id: focusWindowTimer
+        interval: 60
+        repeat: false
+        onTriggered: {
+            if (svc.windowOpen) {
+                svc.focusSettingsWindow();
+            }
+        }
+    }
+
+    Timer {
+        id: highlightClearTimer
+        interval: 2200
+        repeat: false
+        onTriggered: svc.highlightedSettingKey = ""
+    }
+
+    Timer {
+        id: wifiRefreshDebounce
+        interval: 600
+        repeat: false
+        onTriggered: svc.refreshWifiDetails()
+    }
+
+    // Fast zero-process hostname read at startup so sidebar immediately reads "About <Host>"
+    FileView {
+        id: hostnameFile
+        path: "/etc/hostname"
+        blockLoading: false
+        watchChanges: false
+        onLoaded: {
+            const raw = String(hostnameFile.text() || "").trim();
+            if (raw.length > 0) {
+                svc.hostname = raw.split(/\s+/)[0];
+            }
+        }
+    }
+
+    // =========================================================================
+    // PROCESSES (ALL CLEANED UP IN Component.onDestruction)
+    // =========================================================================
+    Process {
+        id: aboutProc
+
+        stdout: StdioCollector {
+            id: aboutStdout
+            onStreamFinished: {
+                const raw = String(aboutStdout.text || "").trim();
+                if (raw.length === 0) {
+                    return;
+                }
+                try {
+                    const parsed = JSON.parse(raw);
+                    svc.systemAbout = parsed;
+                    if (parsed.hostname && String(parsed.hostname).trim().length > 0) {
+                        svc.hostname = String(parsed.hostname).trim();
+                    }
+                    svc.aboutError = "";
+                } catch (e) {
+                    svc.aboutError = "Failed to parse system telemetry";
+                    console.warn("[Delta:SettingsService] about parse error:", e);
+                }
+            }
+        }
+
+        onExited: (exitCode, exitStatus) => {
+            svc.aboutLoading = false;
+            if (exitCode !== 0 && !svc.systemAbout) {
+                svc.aboutError = "Unable to read system telemetry";
+            }
+        }
+    }
+
+    Process {
+        id: wifiDetailsProc
+
+        stdout: StdioCollector {
+            id: wifiDetailsStdout
+            onStreamFinished: {
+                const raw = String(wifiDetailsStdout.text || "").trim();
+                if (raw.length === 0) {
+                    return;
+                }
+                try {
+                    const parsed = JSON.parse(raw);
+                    if (parsed.status) {
+                        svc.wifiStatus = parsed.status;
+                    }
+                    if (Array.isArray(parsed.saved)) {
+                        svc.savedWifiNetworks = parsed.saved;
+                    }
+                } catch (e) {
+                    console.warn("[Delta:SettingsService] wifi details parse error:", e);
+                }
+            }
+        }
+
+        onExited: (exitCode, exitStatus) => {
+            svc.wifiDetailsLoading = false;
+        }
+    }
+
+    Process {
+        id: wifiActionProc
+
+        stdout: StdioCollector {
+            id: wifiActionStdout
+            onStreamFinished: {
+                const raw = String(wifiActionStdout.text || "").trim();
+                if (raw.length === 0) {
+                    return;
+                }
+                try {
+                    const parsed = JSON.parse(raw);
+                    if (parsed.ok) {
+                        svc.wifiActionError = "";
+                        svc.wifiActionStatus = parsed.message ? String(parsed.message) : "";
+                    } else {
+                        svc.wifiActionStatus = "";
+                        svc.wifiActionError = String(parsed.error || "Network action failed");
+                    }
+                } catch (e) {
+                    svc.wifiActionError = "Unexpected response from nmcli";
+                }
+            }
+        }
+
+        onExited: (exitCode, exitStatus) => {
+            svc.wifiActionBusy = false;
+            wifiRefreshDebounce.restart();
+            NetworkService.refreshWifiStats();
+        }
+    }
+
+    Process {
+        id: defaultAppsListProc
+
+        stdout: StdioCollector {
+            id: defaultAppsStdout
+            onStreamFinished: {
+                const raw = String(defaultAppsStdout.text || "").trim();
+                if (raw.length === 0) {
+                    return;
+                }
+                try {
+                    const parsed = JSON.parse(raw);
+                    if (parsed.categories) {
+                        svc.defaultAppCategories = parsed.categories;
+                    }
+                    if (parsed.defaults) {
+                        svc.resolvedDefaultApps = parsed.defaults;
+                    }
+                    svc.defaultAppsError = "";
+                } catch (e) {
+                    svc.defaultAppsError = "Failed to scan installed applications";
+                    console.warn("[Delta:SettingsService] default apps parse error:", e);
+                }
+            }
+        }
+
+        onExited: (exitCode, exitStatus) => {
+            svc.defaultAppsLoading = false;
+        }
+    }
+
+    Process {
+        id: defaultAppsSetProc
+
+        stdout: StdioCollector {
+            id: defaultAppsSetStdout
+            onStreamFinished: {
+                const raw = String(defaultAppsSetStdout.text || "").trim();
+                if (raw.length === 0) {
+                    return;
+                }
+                try {
+                    const parsed = JSON.parse(raw);
+                    if (parsed.ok && parsed.category && parsed.entry) {
+                        const nextResolved = Object.assign({}, svc.resolvedDefaultApps);
+                        nextResolved[parsed.category] = parsed.entry;
+                        svc.resolvedDefaultApps = nextResolved;
+                    }
+                } catch (e) {}
+            }
+        }
+    }
+
+    Process {
+        id: timezoneProc
+
+        stdout: StdioCollector {
+            id: timezoneStdout
+            onStreamFinished: {
+                const lines = String(timezoneStdout.text || "").split("\n");
+                for (let i = 0; i < lines.length; ++i) {
+                    const line = lines[i].trim();
+                    if (line.indexOf("Timezone=") === 0) {
+                        svc.timezone = line.slice(9).trim();
+                    } else if (line.indexOf("NTPSynchronized=") === 0) {
+                        svc.ntpSynchronized = line.slice(16).trim().toLowerCase() === "yes";
+                    }
+                }
+            }
+        }
+
+        onExited: (exitCode, exitStatus) => {
+            svc.timezoneLoading = false;
+        }
+    }
+
+    Component.onDestruction: {
+        openDelayTimer.stop();
+        focusWindowTimer.stop();
+        highlightClearTimer.stop();
+        wifiRefreshDebounce.stop();
+        aboutProc.running = false;
+        wifiDetailsProc.running = false;
+        wifiActionProc.running = false;
+        defaultAppsListProc.running = false;
+        defaultAppsSetProc.running = false;
+        timezoneProc.running = false;
+    }
+}

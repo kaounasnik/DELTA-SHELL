@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=Delta Settings
+GenericName=Delta Shell Settings
+Comment=Configure Delta Shell islands, home profiles, network, and system preferences
+Exec=delta-settings
+Icon=delta-settings
+Type=Application
+Terminal=false
+Categories=Settings;System;DesktopSettings;
+Keywords=delta;settings;delta-settings;preferences;islands;profiles;wifi;bluetooth;apps;region;
+StartupNotify=false

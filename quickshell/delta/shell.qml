@@ -6,6 +6,7 @@ import "./core"
 import "./services"
 import "./controlcenter"
 import "./launcher"
+import "./settings"
 
 ShellRoot {
     id: root
@@ -25,6 +26,8 @@ ShellRoot {
     readonly property bool _pomodoroReady: PomodoroService.hydrated || !PomodoroService.hydrated
     readonly property bool _captureToolsReady: CaptureToolsService.busy || !CaptureToolsService.busy
     readonly property bool _idleInhibitorReady: IdleInhibitorService.active || !IdleInhibitorService.active
+    readonly property bool _settingsReady: SettingsService.windowOpen || !SettingsService.windowOpen
+    readonly property bool _homeProfilesReady: HomeProfilesService.hydrated || !HomeProfilesService.hydrated
 
     // Native multi-monitor background wallpaper renderer (WlrLayer.Background)
     WallpaperLayer {
@@ -73,6 +76,11 @@ ShellRoot {
 
     DetachedHost {
         id: detachedHost
+    }
+
+    // Phase 5: Translucent macOS Sequoia-style Delta Settings App (visible: false when closed)
+    DeltaSettingsWindow {
+        id: deltaSettingsWindow
     }
 
     IpcRouter {

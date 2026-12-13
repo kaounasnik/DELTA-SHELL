@@ -11,7 +11,7 @@ Singleton {
     // =========================================================================
     // DEMAND-DRIVEN CRYPTO ANALYTICS STATE (PERSISTED IN crypto.json)
     // =========================================================================
-    readonly property bool islandActive: ShellState.isActive("crypto")
+    readonly property bool islandActive: ShellState.isLive("crypto")
     readonly property bool isOnline: NetworkService.wifiConnected || NetworkService.ethernetConnected
 
     readonly property var validTimeframes: ["1D", "1W", "1M", "3M", "1Y"]

@@ -11,6 +11,7 @@ Item {
     // Standard Delta Island Contract (2-stage only: minimal & extended; NO expanded stage)
     property string stage: "minimal"
     property bool detached: false
+    property bool hostedInSettings: false
     property var windowRef: null
 
     readonly property color accent: Theme.toggleActiveBlue
@@ -39,7 +40,9 @@ Item {
     implicitHeight: stage === "minimal" ? Theme.islandMinimalSize : Theme.islandExtendedHeight
 
     function onMinimalClick() {
-        ShellState.setHovered("");
+        if (!hostedInSettings) {
+            ShellState.setHovered("");
+        }
         BluetoothService.openManager();
     }
 
@@ -324,7 +327,9 @@ Item {
                     acceptedButtons: Qt.LeftButton
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
-                        ShellState.setHovered("");
+                        if (!btIsland.hostedInSettings) {
+                            ShellState.setHovered("");
+                        }
                         BluetoothService.openManager();
                     }
                 }

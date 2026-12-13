@@ -11,6 +11,7 @@ Item {
     property string icon: ""
     property color accentColor: Theme.neutral
     property bool detached: false
+    property bool hostedInSettings: false
     property string stage: "expanded"
     property var windowRef: null
 
@@ -375,9 +376,10 @@ Item {
             }
         }
 
-        // Action buttons
+        // Action buttons (suppressed in Settings hosted mode so tile hover controls manage lifecycle)
         RowLayout {
             id: actionRow
+            visible: !chrome.hostedInSettings
             spacing: 4
 
             // Docked: Pin Extended

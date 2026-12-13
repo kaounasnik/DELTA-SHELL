@@ -11,7 +11,7 @@ Singleton {
     // =========================================================================
     // PUBLIC REACTIVE PACKAGE TRACKING STATE (PERSISTED + DEMAND-DRIVEN)
     // =========================================================================
-    readonly property bool islandActive: ShellState.isActive("packages")
+    readonly property bool islandActive: ShellState.isLive("packages")
 
     property var packages: []
     property string selectedPackageId: ""

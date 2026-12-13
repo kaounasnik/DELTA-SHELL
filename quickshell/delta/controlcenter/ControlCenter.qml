@@ -6,6 +6,7 @@ import Quickshell.Hyprland
 import "../core"
 import "../components"
 import "../services"
+import "../settings/components"
 
 PanelWindow {
     id: ccWindow
@@ -15,15 +16,93 @@ PanelWindow {
     property real swipeUpOffset: 0
     property real slideProgress: 0.0
 
-    readonly property int shadeWidth: 540
+    readonly property int baseShadeWidth: 540
+    readonly property int screenW: ccWindow.screen ? ccWindow.screen.width : 1280
+    readonly property int screenH: ccWindow.screen ? ccWindow.screen.height : 800
+    readonly property int maxHomeShadeWidth: Math.min(980, Math.max(baseShadeWidth, screenW - 80))
+    readonly property int maxHomeBoardHeight: Math.min(540, Math.max(320, screenH - 250))
     readonly property int topClearance: 60
     readonly property int columns: 5
     readonly property int cellHeight: 92
     readonly property int maxGridHeight: 368
     readonly property int emptyStateHeight: 56
+    readonly property int homeHeaderHeight: 28
+    readonly property int homeHeaderSpacing: 8
+    readonly property int emptyHomeHeight: 72
 
     readonly property int activeCount: ShellState.dockedIds.length + ShellState.detachedIds.length
     readonly property bool isSearching: searchQuery.trim().length > 0
+    readonly property bool inHomeMode: selectedCategory === "Home" && !isSearching
+    readonly property bool homeBoardActive: ShellState.controlCenterOpen && inHomeMode
+
+    property real measuredHomeW: 0
+    property real measuredHomeH: 0
+
+    readonly property var homeEstBounds: {
+        const items = HomeProfilesService.activeItems || [];
+        if (items.length === 0) {
+            return { minX: 0, minY: 0, width: 0, height: 0 };
+        }
+        let minX = 1e9;
+        let minY = 1e9;
+        let maxR = 0;
+        let maxB = 0;
+        for (let i = 0; i < items.length; ++i) {
+            const it = items[i];
+            const est = HomeProfilesService.estimatedCardSize(it.islandId, it.stage, it.scale);
+            const ix = Number(it.x) || 0;
+            const iy = Number(it.y) || 0;
+            minX = Math.min(minX, ix);
+            minY = Math.min(minY, iy);
+            maxR = Math.max(maxR, ix + est.w);
+            maxB = Math.max(maxB, iy + est.h);
+        }
+        return {
+            minX: minX,
+            minY: minY,
+            width: Math.max(0, (maxR - minX) + 16),
+            height: Math.max(0, (maxB - minY) + 16)
+        };
+    }
+
+    readonly property int homeItemCount: (HomeProfilesService.activeItems || []).length
+    readonly property real resolvedHomeBoardW: measuredHomeW > 0 ? measuredHomeW : homeEstBounds.width
+    readonly property real resolvedHomeBoardH: measuredHomeH > 0 ? measuredHomeH : homeEstBounds.height
+
+    readonly property int targetShadeWidth: {
+        if (!inHomeMode || homeItemCount === 0) {
+            return baseShadeWidth;
+        }
+        return Math.max(baseShadeWidth, Math.min(maxHomeShadeWidth, Math.ceil(resolvedHomeBoardW) + 32));
+    }
+
+    property real animatedShadeWidth: targetShadeWidth
+    Behavior on animatedShadeWidth {
+        NumberAnimation {
+            duration: Theme.scaledDuration(220)
+            easing.type: Easing.OutCubic
+        }
+    }
+
+    onHomeBoardActiveChanged: HomeProfilesService.setControlCenterBoardVisible(homeBoardActive)
+
+    Component.onDestruction: {
+        HomeProfilesService.setControlCenterBoardVisible(false);
+    }
+
+    Connections {
+        target: HomeProfilesService
+        function onActiveProfileIdChanged() {
+            ccWindow.measuredHomeW = 0;
+            ccWindow.measuredHomeH = 0;
+        }
+        function onProfilesChanged() {
+            if (!ccWindow.homeBoardActive || (HomeProfilesService.activeItems || []).length === 0) {
+                ccWindow.measuredHomeW = 0;
+                ccWindow.measuredHomeH = 0;
+            }
+        }
+    }
 
     readonly property var filteredIslands: {
         const q = searchQuery.trim().toLowerCase();
@@ -60,9 +139,17 @@ PanelWindow {
     readonly property int filteredCount: filteredIslands.length
     readonly property int rowCount: filteredCount > 0 ? Math.ceil(filteredCount / columns) : 0
     readonly property bool gridOverflows: (rowCount * cellHeight) > maxGridHeight
-    readonly property int targetGridHeight: filteredCount === 0
-        ? emptyStateHeight
-        : Math.min(rowCount * cellHeight, maxGridHeight)
+    readonly property int targetGridHeight: {
+        if (inHomeMode) {
+            if (homeItemCount === 0) {
+                return homeHeaderHeight + homeHeaderSpacing + emptyHomeHeight;
+            }
+            return homeHeaderHeight + homeHeaderSpacing + Math.min(maxHomeBoardHeight, Math.max(96, Math.ceil(resolvedHomeBoardH)));
+        }
+        return filteredCount === 0
+            ? emptyStateHeight
+            : Math.min(rowCount * cellHeight, maxGridHeight);
+    }
 
     property real animatedGridHeight: targetGridHeight
     Behavior on animatedGridHeight {
@@ -81,8 +168,8 @@ PanelWindow {
     anchors.top: true
     margins.top: 0
 
-    implicitWidth: shadeWidth
-    implicitHeight: chromeOverhead + maxGridHeight + 8
+    implicitWidth: maxHomeShadeWidth
+    implicitHeight: chromeOverhead + Math.max(maxGridHeight, homeHeaderHeight + homeHeaderSpacing + maxHomeBoardHeight) + 12
 
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.namespace: "delta-control-center"
@@ -167,7 +254,7 @@ PanelWindow {
 
         anchors.top: parent.top
         anchors.horizontalCenter: parent.horizontalCenter
-        width: ccWindow.shadeWidth
+        width: Math.ceil(ccWindow.animatedShadeWidth)
         height: Math.max(1, Math.ceil(shadeContainer.height + shadeContainer.y))
         clip: true
 
@@ -453,8 +540,20 @@ PanelWindow {
                         Layout.preferredHeight: Math.ceil(ccWindow.animatedGridHeight)
                         clip: true
 
+                        // Live Interactive Home Profile Dashboard (0% idle CPU when closed or on another tab)
+                        Loader {
+                            id: homeBoardLoader
+                            anchors.fill: parent
+                            visible: ccWindow.inHomeMode
+                            active: ShellState.controlCenterOpen
+                                && ccWindow.selectedCategory === "Home"
+                                && !ccWindow.isSearching
+                            sourceComponent: homeDashboardComponent
+                        }
+
                         GridView {
                             id: tileGrid
+                            visible: !ccWindow.inHomeMode
                             anchors.fill: parent
                             anchors.rightMargin: ccWindow.gridOverflows ? 6 : 0
                             clip: true
@@ -476,6 +575,7 @@ PanelWindow {
                                     detached: ShellState.detachedIds.indexOf(modelData.id) !== -1
                                     actionActive: (modelData.id === "power" && ShellState.powerOverlayOpen)
                                         || (modelData.id === "brightness" && ShellState.brightnessOverlayOpen)
+                                        || (modelData.id === "delta-settings" && SettingsService.windowOpen)
                                         || (modelData.id === "qr-scanner" && CaptureToolsService.busy && CaptureToolsService.activeMode === "qr")
                                         || (modelData.id === "text-extractor" && CaptureToolsService.busy && CaptureToolsService.activeMode === "ocr")
                                     toggleActive: (modelData.id === "autorotate" && AutoRotateService.enabled)
@@ -487,7 +587,7 @@ PanelWindow {
                         }
 
                         Rectangle {
-                            visible: ccWindow.gridOverflows && tileGrid.contentHeight > tileGrid.height + 1
+                            visible: !ccWindow.inHomeMode && ccWindow.gridOverflows && tileGrid.contentHeight > tileGrid.height + 1
                             anchors.right: parent.right
                             width: 3
                             radius: 2
@@ -498,16 +598,10 @@ PanelWindow {
 
                         Text {
                             anchors.centerIn: parent
-                            visible: ccWindow.filteredCount === 0
-                            text: {
-                                if (ccWindow.isSearching) {
-                                    return "No islands matching \"" + ccWindow.searchQuery.trim() + "\"";
-                                }
-                                if (ccWindow.selectedCategory === "Home") {
-                                    return "No Home islands — right-click an island in All to pin";
-                                }
-                                return "No islands in \"" + ccWindow.selectedCategory + "\"";
-                            }
+                            visible: !ccWindow.inHomeMode && ccWindow.filteredCount === 0
+                            text: ccWindow.isSearching
+                                ? ("No islands matching \"" + ccWindow.searchQuery.trim() + "\"")
+                                : ("No islands in \"" + ccWindow.selectedCategory + "\"")
                             color: Theme.textMuted
                             font.family: Theme.fontFamily
                             font.pixelSize: Theme.fontXs
@@ -573,6 +667,390 @@ PanelWindow {
                             onClicked: ShellState.controlCenterOpen = false
                         }
                     }
+                }
+            }
+        }
+    }
+
+    // =========================================================================
+    // LIVE HOME PROFILE DASHBOARD COMPONENT (MOUNTED STRICTLY BY homeBoardLoader)
+    // =========================================================================
+    Component {
+        id: homeDashboardComponent
+
+        ColumnLayout {
+            id: ccHomeRoot
+            spacing: ccWindow.homeHeaderSpacing
+
+            property real originX: 0
+            property real originY: 0
+            property real canvasNeededW: 0
+            property real canvasNeededH: 0
+            property string topMostUid: ""
+            property var transientStageOverrides: ({})
+
+            readonly property int profileCount: (HomeProfilesService.profiles || []).length
+            readonly property int activeProfileIdx: {
+                const list = HomeProfilesService.profiles || [];
+                for (let i = 0; i < list.length; ++i) {
+                    if (list[i].id === HomeProfilesService.activeProfileId) {
+                        return i + 1;
+                    }
+                }
+                return 1;
+            }
+
+            ListModel {
+                id: ccBoardModel
+            }
+
+            function effectiveStageFor(uid, configuredStage) {
+                if (transientStageOverrides && transientStageOverrides[uid]) {
+                    return transientStageOverrides[uid];
+                }
+                return configuredStage;
+            }
+
+            function setTransientStage(uid, nextStage) {
+                const next = Object.assign({}, transientStageOverrides || ({}));
+                next[uid] = nextStage;
+                transientStageOverrides = next;
+                Qt.callLater(recomputeBounds);
+            }
+
+            function syncModel() {
+                const src = HomeProfilesService.activeItems || [];
+
+                // Compute normalized origin so relative spacing is preserved with zero dead top/left gap
+                if (src.length === 0) {
+                    originX = 0;
+                    originY = 0;
+                } else {
+                    let minX = 1e9;
+                    let minY = 1e9;
+                    for (let i = 0; i < src.length; ++i) {
+                        minX = Math.min(minX, Number(src[i].x) || 0);
+                        minY = Math.min(minY, Number(src[i].y) || 0);
+                    }
+                    originX = minX;
+                    originY = minY;
+                }
+
+                // 1. Remove entries no longer present
+                for (let i = ccBoardModel.count - 1; i >= 0; --i) {
+                    const uid = ccBoardModel.get(i).uid;
+                    let exists = false;
+                    for (let k = 0; k < src.length; ++k) {
+                        if (src[k].uid === uid) {
+                            exists = true;
+                            break;
+                        }
+                    }
+                    if (!exists) {
+                        ccBoardModel.remove(i);
+                    }
+                }
+
+                // 2. Update existing in-place or append new entries (diff-synced, zero sibling reload)
+                for (let k = 0; k < src.length; ++k) {
+                    const it = src[k];
+                    let foundIdx = -1;
+                    for (let i = 0; i < ccBoardModel.count; ++i) {
+                        if (ccBoardModel.get(i).uid === it.uid) {
+                            foundIdx = i;
+                            break;
+                        }
+                    }
+                    if (foundIdx === -1) {
+                        ccBoardModel.append({
+                            uid: String(it.uid),
+                            islandKey: String(it.islandId),
+                            stage: String(it.stage),
+                            posX: Number(it.x) || 20,
+                            posY: Number(it.y) || 20,
+                            cardScale: HomeProfilesService.normalizeScale(it.scale, it.stage)
+                        });
+                    } else {
+                        const cur = ccBoardModel.get(foundIdx);
+                        if (cur.islandKey !== String(it.islandId)) {
+                            ccBoardModel.setProperty(foundIdx, "islandKey", String(it.islandId));
+                        }
+                        if (cur.stage !== String(it.stage)) {
+                            ccBoardModel.setProperty(foundIdx, "stage", String(it.stage));
+                            if (transientStageOverrides && transientStageOverrides[it.uid]) {
+                                const cleaned = Object.assign({}, transientStageOverrides);
+                                delete cleaned[it.uid];
+                                transientStageOverrides = cleaned;
+                            }
+                        }
+                        if (Math.abs(cur.posX - Number(it.x)) > 0.5) {
+                            ccBoardModel.setProperty(foundIdx, "posX", Number(it.x) || 20);
+                        }
+                        if (Math.abs(cur.posY - Number(it.y)) > 0.5) {
+                            ccBoardModel.setProperty(foundIdx, "posY", Number(it.y) || 20);
+                        }
+                        const nextScale = HomeProfilesService.normalizeScale(it.scale, it.stage);
+                        if (Math.abs((Number(cur.cardScale) || 1.0) - nextScale) > 0.001) {
+                            ccBoardModel.setProperty(foundIdx, "cardScale", nextScale);
+                        }
+                    }
+                }
+
+                Qt.callLater(recomputeBounds);
+            }
+
+            function recomputeBounds() {
+                if (ccCardRepeater.count === 0) {
+                    canvasNeededW = 0;
+                    canvasNeededH = 0;
+                    ccWindow.measuredHomeW = 0;
+                    ccWindow.measuredHomeH = 0;
+                    return;
+                }
+                let maxR = 0;
+                let maxB = 0;
+                for (let i = 0; i < ccCardRepeater.count; ++i) {
+                    const c = ccCardRepeater.itemAt(i);
+                    if (!c) continue;
+                    maxR = Math.max(maxR, c.x + c.width + 8);
+                    maxB = Math.max(maxB, c.y + c.height + 8);
+                }
+                canvasNeededW = maxR;
+                canvasNeededH = maxB;
+                ccWindow.measuredHomeW = maxR;
+                ccWindow.measuredHomeH = maxB;
+            }
+
+            Component.onCompleted: syncModel()
+
+            Connections {
+                target: HomeProfilesService
+                function onProfilesChanged() { ccHomeRoot.syncModel(); }
+                function onActiveProfileIdChanged() {
+                    ccHomeRoot.transientStageOverrides = ({});
+                    ccHomeRoot.syncModel();
+                }
+            }
+
+            // Ultra-minimal Apple Profile Header Strip
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.preferredHeight: ccWindow.homeHeaderHeight
+                spacing: 8
+
+                // Left: Active profile name (click-to-cycle frosted pill when >1 profile)
+                Rectangle {
+                    id: profileSwitchPill
+                    Layout.preferredWidth: profileLabelRow.implicitWidth + (ccHomeRoot.profileCount > 1 ? 18 : 6)
+                    Layout.preferredHeight: 24
+                    radius: 12
+                    color: {
+                        if (ccHomeRoot.profileCount <= 1) return "transparent";
+                        if (profileSwitchArea.pressed) return Qt.rgba(1, 1, 1, 0.16);
+                        return profileSwitchArea.containsMouse ? Qt.rgba(1, 1, 1, 0.13) : Qt.rgba(1, 1, 1, 0.075);
+                    }
+                    scale: (ccHomeRoot.profileCount > 1 && profileSwitchArea.pressed) ? 0.96 : 1.0
+                    antialiasing: true
+
+                    Behavior on color {
+                        ColorAnimation { duration: Theme.scaledDuration(140); easing.type: Easing.OutCubic }
+                    }
+                    Behavior on scale {
+                        NumberAnimation { duration: Theme.scaledDuration(100); easing.type: Easing.OutCubic }
+                    }
+
+                    Row {
+                        id: profileLabelRow
+                        anchors.centerIn: parent
+                        spacing: 6
+
+                        Rectangle {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 6
+                            height: 6
+                            radius: 3
+                            color: Theme.toggleActiveBlue
+                            antialiasing: true
+                        }
+
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: HomeProfilesService.activeProfileName
+                            color: Theme.textPrimary
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 12
+                            font.weight: Font.DemiBold
+                            textFormat: Text.PlainText
+                        }
+
+                        Text {
+                            visible: ccHomeRoot.profileCount > 1
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: ccHomeRoot.activeProfileIdx + "/" + ccHomeRoot.profileCount + " ▾"
+                            color: profileSwitchArea.containsMouse ? Qt.rgba(1, 1, 1, 0.78) : Qt.rgba(1, 1, 1, 0.44)
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 10
+                            font.weight: Font.Medium
+                            font.features: ({ "tnum": 1 })
+                            textFormat: Text.PlainText
+                        }
+                    }
+
+                    MouseArea {
+                        id: profileSwitchArea
+                        anchors.fill: parent
+                        enabled: ccHomeRoot.profileCount > 1
+                        hoverEnabled: ccHomeRoot.profileCount > 1
+                        cursorShape: ccHomeRoot.profileCount > 1 ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        onClicked: HomeProfilesService.cycleProfile()
+                    }
+                }
+
+                Item { Layout.fillWidth: true }
+
+                // Right: Quiet "Customize ↗" action pill
+                Rectangle {
+                    id: customizePill
+                    Layout.preferredWidth: customizeTxt.implicitWidth + 18
+                    Layout.preferredHeight: 24
+                    radius: 12
+                    color: customizeArea.pressed
+                        ? Qt.rgba(1, 1, 1, 0.16)
+                        : (customizeArea.containsMouse ? Qt.rgba(1, 1, 1, 0.13) : Qt.rgba(1, 1, 1, 0.065))
+                    scale: customizeArea.pressed ? 0.95 : 1.0
+                    antialiasing: true
+
+                    Behavior on color {
+                        ColorAnimation { duration: Theme.scaledDuration(140); easing.type: Easing.OutCubic }
+                    }
+                    Behavior on scale {
+                        NumberAnimation { duration: Theme.scaledDuration(100); easing.type: Easing.OutCubic }
+                    }
+
+                    Text {
+                        id: customizeTxt
+                        anchors.centerIn: parent
+                        text: "Customize ↗"
+                        color: customizeArea.containsMouse ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.68)
+                        font.family: Theme.fontFamily
+                        font.pixelSize: 11
+                        font.weight: Font.Medium
+                        textFormat: Text.PlainText
+                    }
+
+                    MouseArea {
+                        id: customizeArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: SettingsService.openCategory("islands")
+                    }
+                }
+            }
+
+            // Live Interactive Dashboard Canvas (smooth 2D Flickable if layout exceeds viewport bounds)
+            Item {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+
+                Flickable {
+                    id: ccHomeFlick
+                    anchors.fill: parent
+                    contentWidth: Math.max(width, ccHomeRoot.canvasNeededW)
+                    contentHeight: Math.max(height, ccHomeRoot.canvasNeededH)
+                    boundsBehavior: Flickable.StopAtBounds
+                    interactive: contentWidth > width + 2 || contentHeight > height + 2
+                    clip: true
+
+                    Item {
+                        id: ccHomeCanvas
+                        width: ccHomeFlick.contentWidth
+                        height: ccHomeFlick.contentHeight
+
+                        Repeater {
+                            id: ccCardRepeater
+                            model: ccBoardModel
+
+                            onCountChanged: Qt.callLater(ccHomeRoot.recomputeBounds)
+
+                            delegate: HostedIslandCard {
+                                id: ccCard
+                                required property string uid
+                                required property string islandKey
+                                required property string stage
+                                required property real posX
+                                required property real posY
+                                required property real cardScale
+
+                                itemUid: uid
+                                islandId: islandKey
+                                forcedStage: ccHomeRoot.effectiveStageFor(uid, stage)
+                                itemScale: cardScale
+                                boardActive: ccWindow.homeBoardActive
+                                editMode: false
+                                canvasRef: null
+                                hostWindowRef: ccWindow
+                                isTopMost: ccHomeRoot.topMostUid === uid
+
+                                x: Math.round(posX - ccHomeRoot.originX + 8)
+                                y: Math.round(posY - ccHomeRoot.originY + 8)
+
+                                Behavior on x {
+                                    NumberAnimation { duration: Theme.scaledDuration(200); easing.type: Easing.OutExpo }
+                                }
+                                Behavior on y {
+                                    NumberAnimation { duration: Theme.scaledDuration(200); easing.type: Easing.OutExpo }
+                                }
+
+                                onWidthChanged: Qt.callLater(ccHomeRoot.recomputeBounds)
+                                onHeightChanged: Qt.callLater(ccHomeRoot.recomputeBounds)
+                                onXChanged: Qt.callLater(ccHomeRoot.recomputeBounds)
+                                onYChanged: Qt.callLater(ccHomeRoot.recomputeBounds)
+
+                                onActivated: cardUid => {
+                                    ccHomeRoot.topMostUid = cardUid;
+                                }
+
+                                onStageChangeRequested: (cardUid, nextStage) => {
+                                    ccHomeRoot.setTransientStage(cardUid, nextStage);
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Subtle vertical scroll indicator when board overflows height
+                Rectangle {
+                    visible: ccHomeFlick.contentHeight > ccHomeFlick.height + 2
+                    anchors.right: parent.right
+                    width: 3
+                    radius: 2
+                    y: Math.round(ccHomeFlick.visibleArea.yPosition * ccHomeFlick.height)
+                    height: Math.max(24, Math.round(ccHomeFlick.visibleArea.heightRatio * ccHomeFlick.height))
+                    color: Qt.rgba(1, 1, 1, 0.24)
+                }
+
+                // Subtle horizontal scroll indicator when board overflows width
+                Rectangle {
+                    visible: ccHomeFlick.contentWidth > ccHomeFlick.width + 2
+                    anchors.bottom: parent.bottom
+                    height: 3
+                    radius: 2
+                    x: Math.round(ccHomeFlick.visibleArea.xPosition * ccHomeFlick.width)
+                    width: Math.max(24, Math.round(ccHomeFlick.visibleArea.widthRatio * ccHomeFlick.width))
+                    color: Qt.rgba(1, 1, 1, 0.24)
+                }
+
+                // Quiet Apple empty state when active profile has no islands
+                Text {
+                    visible: ccBoardModel.count === 0
+                    anchors.centerIn: parent
+                    text: "No islands on " + HomeProfilesService.activeProfileName
+                    color: Theme.textMuted
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fontXs
+                    textFormat: Text.PlainText
                 }
             }
         }

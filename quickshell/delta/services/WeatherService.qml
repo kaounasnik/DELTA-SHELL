@@ -10,7 +10,7 @@ Singleton {
     // =========================================================================
     // PUBLIC REACTIVE WEATHER STATE (DEMAND-DRIVEN OPEN-METEO)
     // =========================================================================
-    readonly property bool islandActive: ShellState.isActive("weather")
+    readonly property bool islandActive: ShellState.isLive("weather")
     readonly property bool isOnline: NetworkService.wifiConnected || NetworkService.ethernetConnected
 
     property bool hasData: false

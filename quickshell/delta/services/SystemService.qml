@@ -15,8 +15,10 @@ Singleton {
     }
 
     readonly property var dateObj: sysClock.date
-    readonly property string timeHHMM: Qt.formatDateTime(sysClock.date, "HH:mm")
-    readonly property string timeHHMMSS: Qt.formatDateTime(sysClock.date, "HH:mm:ss")
+    readonly property string timeMinimal: SettingsService.formatTime(sysClock.date, SettingsService.showClockSeconds)
+    readonly property string timeHHMM: SettingsService.formatTime(sysClock.date, false)
+    readonly property string timeHHMMSS: SettingsService.formatTime(sysClock.date, true)
+    readonly property string dateShort: SettingsService.formatDate(sysClock.date)
     readonly property string dateLong: Qt.formatDateTime(sysClock.date, "dddd, MMMM d")
 
     function powerOff() {

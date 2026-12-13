@@ -14,12 +14,12 @@ Singleton {
     // =========================================================================
     // DEMAND-DRIVEN MOUNT / STAGE TRACKING
     // =========================================================================
-    readonly property bool mediaMounted: ShellState.dockedIds.indexOf("media") !== -1
-        || ShellState.detachedIds.indexOf("media") !== -1
+    readonly property bool mediaMounted: ShellState.isLive("media")
 
     readonly property bool mediaExpanded: (ShellState.expandedId === "media")
         || (ShellState.detachedIds.indexOf("media") !== -1
             && ShellState.detachedMap["media"] === "expanded")
+        || ShellState.isHostedExpanded("media")
 
     // =========================================================================
     // 1. MULTI-PLAYER TRACKING & SOURCE SELECTION

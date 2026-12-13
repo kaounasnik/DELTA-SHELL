@@ -11,7 +11,10 @@ Item {
     // Standard Delta Island Contract (3-stage: minimal, extended, expanded)
     property string stage: "minimal"
     property bool detached: false
+    property bool hostedInSettings: false
     property var windowRef: null
+
+    signal hostedStageChangeRequested(string nextStage)
 
     readonly property color accent: Theme.countdownBlue
     readonly property bool isRunning: TimerService.cdRunning
@@ -71,7 +74,9 @@ Item {
     }
 
     function openSetScreen() {
-        if (detached) {
+        if (hostedInSettings) {
+            hostedStageChangeRequested("expanded");
+        } else if (detached) {
             ShellState.setDetachedMode("countdown", "expanded");
         } else {
             ShellState.setExpanded("countdown");
@@ -80,7 +85,9 @@ Item {
 
     function returnToRunningView() {
         clearAllFocus();
-        if (!detached) {
+        if (hostedInSettings) {
+            hostedStageChangeRequested("extended");
+        } else if (!detached) {
             ShellState.islandNeedsKeyboard = false;
             ShellState.setExpanded("");
         } else {

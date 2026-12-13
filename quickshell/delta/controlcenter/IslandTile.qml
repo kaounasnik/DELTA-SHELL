@@ -1118,7 +1118,7 @@ Item {
 
             if (tile.isControlCenterOnlyTile) {
                 if (tile.isSettingsTile) {
-                    ShellState.openSettingsApp();
+                    SettingsService.openSettings("");
                 } else if (tile.isQrScannerTile) {
                     CaptureToolsService.runQrScan();
                 } else if (tile.isTextExtractorTile) {

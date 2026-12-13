@@ -1,0 +1,8 @@
+SettingsGroup 1.0 SettingsGroup.qml
+SettingsRow 1.0 SettingsRow.qml
+SettingsToggle 1.0 SettingsToggle.qml
+SettingsDropdown 1.0 SettingsDropdown.qml
+SettingsSegmentedControl 1.0 SettingsSegmentedControl.qml
+SettingsCategoryIcon 1.0 SettingsCategoryIcon.qml
+HostedIslandCard 1.0 HostedIslandCard.qml
+SettingsPillButton 1.0 SettingsPillButton.qml

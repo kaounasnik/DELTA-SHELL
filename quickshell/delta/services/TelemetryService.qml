@@ -13,19 +13,15 @@ Singleton {
     // =========================================================================
     // DEMAND-DRIVEN ACTIVITY FLAGS (ZERO IDLE POLLING)
     // =========================================================================
-    readonly property bool cpuActive: ShellState.dockedIds.indexOf("cpu") !== -1
-        || ShellState.detachedIds.indexOf("cpu") !== -1
-    readonly property bool gpuActive: ShellState.dockedIds.indexOf("gpu") !== -1
-        || ShellState.detachedIds.indexOf("gpu") !== -1
-    readonly property bool memoryActive: ShellState.dockedIds.indexOf("memory") !== -1
-        || ShellState.detachedIds.indexOf("memory") !== -1
+    readonly property bool cpuActive: ShellState.isLive("cpu")
+    readonly property bool gpuActive: ShellState.isLive("gpu")
+    readonly property bool memoryActive: ShellState.isLive("memory")
     readonly property bool memoryExpanded: (ShellState.expandedId === "memory")
         || (ShellState.detachedIds.indexOf("memory") !== -1
             && ShellState.detachedMap["memory"] === "expanded")
-    readonly property bool netActive: ShellState.dockedIds.indexOf("netusage") !== -1
-        || ShellState.detachedIds.indexOf("netusage") !== -1
-    readonly property bool diskActive: ShellState.dockedIds.indexOf("disk") !== -1
-        || ShellState.detachedIds.indexOf("disk") !== -1
+        || ShellState.isHostedExpanded("memory")
+    readonly property bool netActive: ShellState.isLive("netusage")
+    readonly property bool diskActive: ShellState.isLive("disk")
 
     // =========================================================================
     // CPU STATE

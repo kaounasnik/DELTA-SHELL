@@ -23,8 +23,7 @@ Singleton {
     property int _exitCode: 0
     property string _rawStdout: ""
 
-    readonly property bool islandActive: ShellState.dockedIds.indexOf("wanda") !== -1
-        || ShellState.detachedIds.indexOf("wanda") !== -1
+    readonly property bool islandActive: ShellState.isLive("wanda")
 
     readonly property var fallbackQuotes: [
         { text: "There are only two hard things in Computer Science: cache invalidation and naming things.", author: "Phil Karlton" },

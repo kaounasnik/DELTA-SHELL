@@ -30,3 +30,5 @@ singleton CaptureToolsService 1.0 CaptureToolsService.qml
 singleton WandaService 1.0 WandaService.qml
 singleton FanService 1.0 FanService.qml
 singleton IdleInhibitorService 1.0 IdleInhibitorService.qml
+singleton SettingsService 1.0 SettingsService.qml
+singleton HomeProfilesService 1.0 HomeProfilesService.qml

@@ -11,7 +11,7 @@ Singleton {
     // =========================================================================
     // PUBLIC REACTIVE FLIGHT TRACKER STATE (PERSISTED + DEMAND-DRIVEN)
     // =========================================================================
-    readonly property bool islandActive: ShellState.isActive("flights")
+    readonly property bool islandActive: ShellState.isLive("flights")
     readonly property bool isOnline: NetworkService.wifiConnected || NetworkService.ethernetConnected
 
     property var flights: []

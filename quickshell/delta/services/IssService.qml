@@ -11,7 +11,7 @@ Singleton {
     // =========================================================================
     // PUBLIC REACTIVE ISS FLYOVER STATE (DEMAND-DRIVEN, ZERO-KEY ORBIT ENGINE)
     // =========================================================================
-    readonly property bool islandActive: ShellState.isActive("iss")
+    readonly property bool islandActive: ShellState.isLive("iss")
     readonly property bool isOnline: NetworkService.wifiConnected || NetworkService.ethernetConnected
 
     property bool hasPass: false

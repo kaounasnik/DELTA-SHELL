@@ -88,7 +88,7 @@ Item {
             spacing: 10
 
             Text {
-                text: weatherIsland.hasData ? (weatherIsland.cur.temp + "°") : "--°"
+                text: weatherIsland.hasData ? SettingsService.formatTemp(weatherIsland.cur.temp, false) : "--°"
                 color: weatherIsland.dynamicAccent
                 font.family: Theme.fontFamily
                 font.pixelSize: 28
@@ -147,7 +147,7 @@ Item {
                 Text {
                     Layout.alignment: Qt.AlignRight
                     text: weatherIsland.hasData
-                        ? ("H:" + weatherIsland.cur.highTemp + "°  L:" + weatherIsland.cur.lowTemp + "°")
+                        ? ("H:" + SettingsService.formatTemp(weatherIsland.cur.highTemp, false) + "  L:" + SettingsService.formatTemp(weatherIsland.cur.lowTemp, false))
                         : "H:--°  L:--°"
                     color: "#8E8E93"
                     font.family: Theme.fontFamily
@@ -238,7 +238,7 @@ Item {
 
                                 Text {
                                     Layout.alignment: Qt.AlignHCenter
-                                    text: hourCol.modelData.hourLabel
+                                    text: SettingsService.formatHourLabel(hourCol.modelData.hourLabel)
                                     color: hourCol.isNowCol ? "#F5F5F7" : "#8E8E93"
                                     font.family: Theme.fontFamily
                                     font.pixelSize: 10
@@ -275,7 +275,7 @@ Item {
 
                                 Text {
                                     Layout.alignment: Qt.AlignHCenter
-                                    text: hourCol.modelData.temp + "°"
+                                    text: SettingsService.formatTemp(hourCol.modelData.temp, false)
                                     color: hourCol.isNowCol ? weatherIsland.dynamicAccent : "#F5F5F7"
                                     font.family: Theme.fontFamily
                                     font.pixelSize: 12
@@ -327,7 +327,7 @@ Item {
             }
 
             Text {
-                text: weatherIsland.hasData ? (weatherIsland.cur.temp + "°") : "--°"
+                text: weatherIsland.hasData ? SettingsService.formatTemp(weatherIsland.cur.temp, false) : "--°"
                 color: weatherIsland.dynamicAccent
                 font.family: Theme.fontFamily
                 font.pixelSize: 26
@@ -380,7 +380,7 @@ Item {
                 Text {
                     Layout.alignment: Qt.AlignRight
                     text: weatherIsland.hasData
-                        ? ("Feels " + weatherIsland.cur.feelsLike + "°")
+                        ? ("Feels " + SettingsService.formatTemp(weatherIsland.cur.feelsLike, false))
                         : "Feels --°"
                     color: "#AEAEB2"
                     font.family: Theme.fontFamily
@@ -393,8 +393,8 @@ Item {
                 Text {
                     Layout.alignment: Qt.AlignRight
                     text: weatherIsland.hasData
-                        ? (weatherIsland.cur.humidity + "% · " + weatherIsland.cur.windKmh + " km/h")
-                        : "--% · -- km/h"
+                        ? (weatherIsland.cur.humidity + "% · " + SettingsService.formatWind(weatherIsland.cur.windKmh))
+                        : ("--% · -- " + SettingsService.windUnit)
                     color: "#8E8E93"
                     font.family: Theme.fontFamily
                     font.pixelSize: 10
@@ -501,9 +501,9 @@ Item {
 
                         // 3. Low temp (muted tabular)
                         Text {
-                            Layout.preferredWidth: 28
+                            Layout.preferredWidth: 32
                             horizontalAlignment: Text.AlignRight
-                            text: dayRowWrap.modelData.low + "°"
+                            text: SettingsService.formatTemp(dayRowWrap.modelData.low, false)
                             color: "#8E8E93"
                             font.family: Theme.fontFamily
                             font.pixelSize: 12
@@ -578,9 +578,9 @@ Item {
 
                         // 5. High temp (crisp #F5F5F7 tabular)
                         Text {
-                            Layout.preferredWidth: 28
+                            Layout.preferredWidth: 32
                             horizontalAlignment: Text.AlignRight
-                            text: dayRowWrap.modelData.high + "°"
+                            text: SettingsService.formatTemp(dayRowWrap.modelData.high, false)
                             color: "#F5F5F7"
                             font.family: Theme.fontFamily
                             font.pixelSize: 12

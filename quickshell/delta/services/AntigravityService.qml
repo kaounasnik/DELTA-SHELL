@@ -11,7 +11,7 @@ Singleton {
     // =========================================================================
     // PUBLIC REACTIVE ANTIGRAVITY QUOTA STATE (DEMAND-DRIVEN, 5-MINUTE CACHE)
     // =========================================================================
-    readonly property bool islandActive: ShellState.isActive("antigravity")
+    readonly property bool islandActive: ShellState.isLive("antigravity")
 
     property var quotas: []
     property string status: "idle" // "idle" | "ok" | "unauthenticated" | "unavailable"

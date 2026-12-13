@@ -10,7 +10,10 @@ Item {
     // Standard Delta Island Contract (2-stage only: minimal & extended; NO expanded stage)
     property string stage: "minimal"
     property bool detached: false
+    property bool hostedInSettings: false
     property var windowRef: null
+
+    signal hostedStageChangeRequested(string nextStage)
 
     readonly property color accent: Theme.critical // #FF453A
     readonly property bool isRecording: RecordingService.voiceRecording
@@ -25,6 +28,10 @@ Item {
     implicitHeight: stage === "extended" ? 60 : Theme.islandMinimalSize
 
     function onMinimalClick() {
+        if (hostedInSettings) {
+            hostedStageChangeRequested("extended");
+            return;
+        }
         if (RecordingService.voiceRecording) {
             if (ShellState.stagedExtendedId === "voicerec") {
                 ShellState.clearStagedExtended();

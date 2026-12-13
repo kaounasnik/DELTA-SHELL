@@ -1,0 +1,881 @@
+import QtQuick
+import QtQuick.Layouts
+import QtQuick.Shapes
+import Quickshell
+import "../core"
+import "../components"
+import "../services"
+import "./components"
+import "./pages"
+
+FloatingWindow {
+    id: settingsWin
+
+    visible: SettingsService.windowOpen
+    title: "Delta Settings"
+    color: "transparent"
+
+    implicitWidth: 1040
+    implicitHeight: 700
+    minimumSize: Qt.size(760, 520)
+
+    onClosed: SettingsService.closeSettings()
+
+    property string searchQuery: ""
+    property int selectedSearchIndex: 0
+    readonly property bool isSearching: searchQuery.trim().length > 0
+
+    // Canonical sidebar categories
+    readonly property var categories: [
+        {
+            id: "about",
+            label: "About " + SettingsService.hostname,
+            title: "About " + SettingsService.hostname,
+            icon: "about",
+            external: false
+        },
+        {
+            id: "wifi",
+            label: "Wi-Fi",
+            title: "Wi-Fi",
+            icon: "wifi",
+            external: false
+        },
+        {
+            id: "bluetooth",
+            label: "Bluetooth",
+            title: "Bluetooth",
+            icon: "bluetooth",
+            external: true
+        },
+        {
+            id: "islands",
+            label: "Islands",
+            title: "Islands",
+            icon: "islands",
+            external: false
+        },
+        {
+            id: "default-apps",
+            label: "Default Apps",
+            title: "Default Apps",
+            icon: "default-apps",
+            external: false
+        },
+        {
+            id: "language-region",
+            label: "Language & Region",
+            title: "Language & Region",
+            icon: "language-region",
+            external: false
+        }
+    ]
+
+    // Structured Settings Search Index (categories, subsections, settings & power-user keywords)
+    readonly property var searchIndex: [
+        // About
+        { categoryId: "about", categoryLabel: "About " + SettingsService.hostname, section: "Hardware", title: "Processor & CPU", settingKey: "about-cpu", keywords: "cpu processor cores threads ghz intel amd hardware specs" },
+        { categoryId: "about", categoryLabel: "About " + SettingsService.hostname, section: "Hardware", title: "Graphics / GPU", settingKey: "about-gpu", keywords: "gpu graphics video card intel iris nvidia amd lspci" },
+        { categoryId: "about", categoryLabel: "About " + SettingsService.hostname, section: "Hardware", title: "Memory & Swap", settingKey: "about-memory", keywords: "ram memory swap gib usage" },
+        { categoryId: "about", categoryLabel: "About " + SettingsService.hostname, section: "Hardware", title: "Displays & Monitors", settingKey: "about-display", keywords: "display monitor screen resolution refresh hz scale edp" },
+        { categoryId: "about", categoryLabel: "About " + SettingsService.hostname, section: "Hardware", title: "Firmware / BIOS", settingKey: "about-bios", keywords: "bios firmware uefi version motherboard dmi" },
+        { categoryId: "about", categoryLabel: "About " + SettingsService.hostname, section: "Storage", title: "Storage & Disks", settingKey: "about-storage", keywords: "disk storage drive nvme ssd btrfs mount space capacity" },
+        { categoryId: "about", categoryLabel: "About " + SettingsService.hostname, section: "Battery Health", title: "Battery Health & Cycles", settingKey: "about-battery", keywords: "battery health capacity cycles wh charging adapter usb-c pd" },
+        { categoryId: "about", categoryLabel: "About " + SettingsService.hostname, section: "Software & Environment", title: "OS, Kernel & Packages", settingKey: "about-kernel", keywords: "os kernel linux cachyos hyprland quickshell fish shell pacman packages uptime" },
+        { categoryId: "about", categoryLabel: "About " + SettingsService.hostname, section: "Software & Environment", title: "Local IP Address", settingKey: "about-ip", keywords: "ip local network address hostname" },
+
+        // Wi-Fi
+        { categoryId: "wifi", categoryLabel: "Wi-Fi", section: "Wireless", title: "Wi-Fi Power & Status", settingKey: "wifi-radio", keywords: "wifi wireless radio toggle ssid internet network" },
+        { categoryId: "wifi", categoryLabel: "Wi-Fi", section: "Connection Details", title: "IPv4 Address & Gateway", settingKey: "wifi-ipv4", keywords: "ipv4 ip address cidr subnet router gateway" },
+        { categoryId: "wifi", categoryLabel: "Wi-Fi", section: "Connection Details", title: "DNS Servers", settingKey: "wifi-dns", keywords: "dns nameserver resolver network" },
+        { categoryId: "wifi", categoryLabel: "Wi-Fi", section: "Connection Details", title: "IPv6 & MAC Address", settingKey: "wifi-mac", keywords: "ipv6 mac hwaddr bssid interface wlan link speed channel frequency band 5ghz 2.4ghz 6ghz" },
+        { categoryId: "wifi", categoryLabel: "Wi-Fi", section: "Other Network", title: "Join Hidden Network", settingKey: "wifi-hidden", keywords: "hidden network other ssid manual connect" },
+        { categoryId: "wifi", categoryLabel: "Wi-Fi", section: "Saved Networks", title: "Saved Networks & Auto-Connect", settingKey: "wifi-saved", keywords: "saved networks known profiles autoconnect forget nmcli" },
+
+        // Bluetooth
+        { categoryId: "bluetooth", categoryLabel: "Bluetooth", section: "External Manager", title: "Bluetooth & Blueman Manager", settingKey: "bluetooth-power", keywords: "bluetooth blueman manager pair headphones earbuds mouse keyboard adapter" },
+
+        // Islands & Appearance
+        { categoryId: "islands", categoryLabel: "Islands", section: "Home Board", title: "Home Drag-and-Drop Board", settingKey: "islands-home", keywords: "islands dynamic island home board drag drop live widgets canvas minimal extended expanded" },
+        { categoryId: "islands", categoryLabel: "Islands", section: "Home Profiles", title: "Home Profiles Switcher & Manager", settingKey: "islands-profiles", keywords: "profiles home profiles layout presets switch create rename duplicate delete" },
+        { categoryId: "islands", categoryLabel: "Islands", section: "Window & Appearance", title: "Window Glass Opacity", settingKey: "window-opacity", keywords: "opacity transparency glass blur translucency appearance window" },
+
+        // Default Apps
+        { categoryId: "default-apps", categoryLabel: "Default Apps", section: "Core Applications", title: "Web Browser", settingKey: "app-browser", keywords: "browser web http https firefox chrome brave zen default apps" },
+        { categoryId: "default-apps", categoryLabel: "Default Apps", section: "Core Applications", title: "Terminal Emulator", settingKey: "app-terminal", keywords: "terminal console shell kitty ghostty alacritty foot konsole" },
+        { categoryId: "default-apps", categoryLabel: "Default Apps", section: "Core Applications", title: "File Manager", settingKey: "app-filemanager", keywords: "file manager files folder directory dolphin nautilus thunar" },
+        { categoryId: "default-apps", categoryLabel: "Default Apps", section: "Core Applications", title: "Code & Text Editor", settingKey: "app-editor", keywords: "editor code text ide vscode nvim kate antigravity" },
+        { categoryId: "default-apps", categoryLabel: "Default Apps", section: "Core Applications", title: "Image Viewer", settingKey: "app-image", keywords: "image viewer photo picture qview loupe gwenview" },
+        { categoryId: "default-apps", categoryLabel: "Default Apps", section: "Core Applications", title: "Video Player", settingKey: "app-video", keywords: "video player movie mpv vlc celluloid" },
+        { categoryId: "default-apps", categoryLabel: "Default Apps", section: "Core Applications", title: "Audio Player", settingKey: "app-audio", keywords: "audio music player mp3 flac spotify vlc" },
+        { categoryId: "default-apps", categoryLabel: "Default Apps", section: "Core Applications", title: "PDF Viewer", settingKey: "app-pdf", keywords: "pdf document reader okular zathura evince" },
+
+        // Language & Region
+        { categoryId: "language-region", categoryLabel: "Language & Region", section: "Time & Date", title: "24-Hour Time", settingKey: "region-24h", keywords: "24h 24 hour 12 hour am pm clock time format" },
+        { categoryId: "language-region", categoryLabel: "Language & Region", section: "Time & Date", title: "Show Clock Seconds", settingKey: "region-seconds", keywords: "seconds clock minimal pill time" },
+        { categoryId: "language-region", categoryLabel: "Language & Region", section: "Time & Date", title: "Date Format", settingKey: "region-date-format", keywords: "date format dmy mdy iso yyyy mm dd calendar" },
+        { categoryId: "language-region", categoryLabel: "Language & Region", section: "Time & Date", title: "Timezone & NTP Sync", settingKey: "region-timezone", keywords: "timezone region ntp timedatectl clock" },
+        { categoryId: "language-region", categoryLabel: "Language & Region", section: "Measurement Units", title: "Unit System (Metric / Imperial)", settingKey: "region-unit-system", keywords: "metric imperial units measurement system" },
+        { categoryId: "language-region", categoryLabel: "Language & Region", section: "Measurement Units", title: "Temperature Unit (°C / °F)", settingKey: "region-temp-unit", keywords: "temperature celsius fahrenheit weather degrees" },
+        { categoryId: "language-region", categoryLabel: "Language & Region", section: "Measurement Units", title: "Wind Speed Unit", settingKey: "region-wind-unit", keywords: "wind speed km/h m/s mph weather" }
+    ]
+
+    readonly property var searchResults: {
+        const q = searchQuery.trim().toLowerCase();
+        if (q.length === 0) {
+            return [];
+        }
+        const tokens = q.split(/\s+/).filter(t => t.length > 0);
+        const matches = [];
+        for (let i = 0; i < searchIndex.length; ++i) {
+            const entry = searchIndex[i];
+            const hay = (
+                entry.title + " " + entry.categoryLabel + " " + entry.section + " " + entry.keywords
+            ).toLowerCase();
+            let allMatch = true;
+            for (let t = 0; t < tokens.length; ++t) {
+                if (hay.indexOf(tokens[t]) === -1) {
+                    allMatch = false;
+                    break;
+                }
+            }
+            if (allMatch) {
+                matches.push(entry);
+            }
+        }
+        return matches;
+    }
+
+    readonly property var activeCategoryMeta: {
+        for (let i = 0; i < categories.length; ++i) {
+            if (categories[i].id === SettingsService.activeCategoryId) {
+                return categories[i];
+            }
+        }
+        return categories[0];
+    }
+
+    function activateSearchResult(entry) {
+        if (!entry) {
+            return;
+        }
+        searchInput.text = "";
+        searchQuery = "";
+        selectedSearchIndex = 0;
+        rootFocusScope.forceActiveFocus();
+        SettingsService.jumpToSetting(entry.categoryId, entry.settingKey);
+    }
+
+    function focusSearchBar() {
+        searchInput.forceActiveFocus();
+        searchInput.selectAll();
+    }
+
+    onSearchQueryChanged: selectedSearchIndex = 0
+
+    onVisibleChanged: {
+        if (visible) {
+            searchInput.text = "";
+            searchQuery = "";
+            detailFlick.contentY = 0;
+            Qt.callLater(() => rootFocusScope.forceActiveFocus());
+        }
+    }
+
+    Connections {
+        target: SettingsService
+        function onActiveCategoryIdChanged() {
+            detailFlick.contentY = 0;
+        }
+    }
+
+    // Outer translucent rounded macOS Sequoia window frame (native Hyprland blur shines through)
+    Rectangle {
+        id: windowShell
+        anchors.fill: parent
+        radius: 16
+        color: "transparent"
+        clip: true
+        antialiasing: true
+
+        FocusScope {
+            id: rootFocusScope
+            anchors.fill: parent
+            focus: true
+
+            Keys.onPressed: event => {
+                // Ctrl+F / Ctrl+K focuses the distinguished sidebar Search bar
+                if ((event.modifiers & Qt.ControlModifier)
+                    && (event.key === Qt.Key_F || event.key === Qt.Key_K)) {
+                    settingsWin.focusSearchBar();
+                    event.accepted = true;
+                    return;
+                }
+                if (event.key === Qt.Key_Escape) {
+                    if (settingsWin.isSearching || searchInput.activeFocus) {
+                        searchInput.text = "";
+                        settingsWin.searchQuery = "";
+                        rootFocusScope.forceActiveFocus();
+                        event.accepted = true;
+                    } else {
+                        SettingsService.closeSettings();
+                        event.accepted = true;
+                    }
+                    return;
+                }
+            }
+
+            RowLayout {
+                anchors.fill: parent
+                spacing: 0
+
+                // =============================================================
+                // LEFT FROSTED SIDEBAR (width: 248)
+                // =============================================================
+                Rectangle {
+                    id: sidebarPane
+                    Layout.preferredWidth: 248
+                    Layout.fillHeight: true
+                    color: Qt.rgba(20 / 255.0, 20 / 255.0, 24 / 255.0, SettingsService.windowOpacity)
+
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.topMargin: 14
+                        anchors.bottomMargin: 14
+                        anchors.leftMargin: 12
+                        anchors.rightMargin: 12
+                        spacing: 12
+
+                        // Top Window Header: macOS close button + micro-title + quick opacity cue
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 4
+                            Layout.rightMargin: 4
+                            spacing: 10
+
+                            // macOS-inspired close button (×)
+                            Rectangle {
+                                id: closeBtn
+                                Layout.preferredWidth: 16
+                                Layout.preferredHeight: 16
+                                radius: 8
+                                color: closeArea.pressed
+                                    ? Qt.darker("#FF5F57", 1.15)
+                                    : (closeArea.containsMouse ? "#FF5F57" : Qt.rgba(1, 1, 1, 0.16))
+                                antialiasing: true
+
+                                Behavior on color {
+                                    ColorAnimation { duration: Theme.scaledDuration(130); easing.type: Easing.OutCubic }
+                                }
+
+                                Shape {
+                                    anchors.centerIn: parent
+                                    width: 8
+                                    height: 8
+                                    opacity: closeArea.containsMouse ? 0.95 : 0.65
+                                    preferredRendererType: Shape.CurveRenderer
+                                    antialiasing: true
+
+                                    ShapePath {
+                                        fillColor: "transparent"
+                                        strokeColor: closeArea.containsMouse ? "#4D0000" : "#FFFFFF"
+                                        strokeWidth: 1.5
+                                        capStyle: ShapePath.RoundCap
+                                        startX: 1.4; startY: 1.4
+                                        PathLine { x: 6.6; y: 6.6 }
+                                    }
+                                    ShapePath {
+                                        fillColor: "transparent"
+                                        strokeColor: closeArea.containsMouse ? "#4D0000" : "#FFFFFF"
+                                        strokeWidth: 1.5
+                                        capStyle: ShapePath.RoundCap
+                                        startX: 6.6; startY: 1.4
+                                        PathLine { x: 1.4; y: 6.6 }
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: closeArea
+                                    anchors.fill: parent
+                                    anchors.margins: -3
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: SettingsService.closeSettings()
+                                }
+                            }
+
+                            SettingsGearIcon {
+                                Layout.alignment: Qt.AlignVCenter
+                                iconSize: 14
+                                iconColor: Qt.rgba(1, 1, 1, 0.66)
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: "Delta Settings"
+                                color: Qt.rgba(1, 1, 1, 0.68)
+                                font.family: Theme.fontFamily
+                                font.pixelSize: 12
+                                font.weight: Font.DemiBold
+                                textFormat: Text.PlainText
+                            }
+
+                            // Compact quick opacity cue (click to cycle 70% / 86% / 96%)
+                            Rectangle {
+                                Layout.preferredWidth: opCueTxt.implicitWidth + 12
+                                Layout.preferredHeight: 20
+                                radius: 10
+                                color: opCueArea.containsMouse ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(1, 1, 1, 0.07)
+                                antialiasing: true
+
+                                Text {
+                                    id: opCueTxt
+                                    anchors.centerIn: parent
+                                    text: Math.round(SettingsService.windowOpacity * 100) + "%"
+                                    color: opCueArea.containsMouse ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.52)
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: 10
+                                    font.weight: Font.Medium
+                                    font.features: ({ "tnum": 1 })
+                                    textFormat: Text.PlainText
+                                }
+
+                                MouseArea {
+                                    id: opCueArea
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        const cur = SettingsService.windowOpacity;
+                                        if (cur < 0.78) SettingsService.setWindowOpacity(0.86);
+                                        else if (cur < 0.92) SettingsService.setWindowOpacity(0.96);
+                                        else SettingsService.setWindowOpacity(0.72);
+                                    }
+                                }
+                            }
+                        }
+
+                        // =====================================================
+                        // 1ST DISTINGUISHED ENTRY: SEARCH SETTINGS PILL
+                        // =====================================================
+                        Rectangle {
+                            id: searchPill
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 34
+                            radius: 10
+                            color: searchInput.activeFocus
+                                ? Qt.rgba(1, 1, 1, 0.12)
+                                : (searchHover.containsMouse ? Qt.rgba(1, 1, 1, 0.095) : Qt.rgba(1, 1, 1, 0.075))
+                            border.width: 1
+                            border.color: searchInput.activeFocus
+                                ? Theme.accentSurface(Theme.toggleActiveBlue, 0.75)
+                                : Qt.rgba(1, 1, 1, 0.10)
+                            antialiasing: true
+
+                            Behavior on color {
+                                ColorAnimation { duration: Theme.scaledDuration(140); easing.type: Easing.OutCubic }
+                            }
+                            Behavior on border.color {
+                                ColorAnimation { duration: Theme.scaledDuration(140); easing.type: Easing.OutCubic }
+                            }
+
+                            MouseArea {
+                                id: searchHover
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.IBeamCursor
+                                onClicked: searchInput.forceActiveFocus()
+                            }
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 8
+                                spacing: 8
+
+                                // Crisp SF magnifying glass vector glyph
+                                Shape {
+                                    Layout.preferredWidth: 14
+                                    Layout.preferredHeight: 14
+                                    preferredRendererType: Shape.CurveRenderer
+                                    antialiasing: true
+
+                                    ShapePath {
+                                        fillColor: "transparent"
+                                        strokeColor: searchInput.activeFocus ? Theme.toggleActiveBlue : Qt.rgba(1, 1, 1, 0.52)
+                                        strokeWidth: 1.7
+                                        PathAngleArc {
+                                            centerX: 5.8; centerY: 5.8
+                                            radiusX: 4.4; radiusY: 4.4
+                                            startAngle: 0; sweepAngle: 360
+                                        }
+                                    }
+                                    ShapePath {
+                                        fillColor: "transparent"
+                                        strokeColor: searchInput.activeFocus ? Theme.toggleActiveBlue : Qt.rgba(1, 1, 1, 0.52)
+                                        strokeWidth: 1.8
+                                        capStyle: ShapePath.RoundCap
+                                        startX: 9.2; startY: 9.2
+                                        PathLine { x: 12.6; y: 12.6 }
+                                    }
+                                }
+
+                                Item {
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: true
+
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        visible: searchInput.text.length === 0
+                                        text: "Search settings..."
+                                        color: Qt.rgba(1, 1, 1, 0.42)
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: 12
+                                        textFormat: Text.PlainText
+                                    }
+
+                                    TextInput {
+                                        id: searchInput
+                                        anchors.fill: parent
+                                        verticalAlignment: TextInput.AlignVCenter
+                                        color: "#FFFFFF"
+                                        selectionColor: Theme.accentSurface(Theme.toggleActiveBlue, 0.42)
+                                        selectedTextColor: "#FFFFFF"
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: 12
+                                        clip: true
+
+                                        onTextChanged: settingsWin.searchQuery = text
+
+                                        Keys.onEscapePressed: event => {
+                                            if (text.length > 0) {
+                                                text = "";
+                                                settingsWin.searchQuery = "";
+                                            } else {
+                                                rootFocusScope.forceActiveFocus();
+                                            }
+                                            event.accepted = true;
+                                        }
+                                        Keys.onDownPressed: event => {
+                                            if (settingsWin.searchResults.length > 0) {
+                                                settingsWin.selectedSearchIndex = (settingsWin.selectedSearchIndex + 1) % settingsWin.searchResults.length;
+                                            }
+                                            event.accepted = true;
+                                        }
+                                        Keys.onUpPressed: event => {
+                                            if (settingsWin.searchResults.length > 0) {
+                                                settingsWin.selectedSearchIndex = (settingsWin.selectedSearchIndex - 1 + settingsWin.searchResults.length) % settingsWin.searchResults.length;
+                                            }
+                                            event.accepted = true;
+                                        }
+                                        Keys.onReturnPressed: event => {
+                                            if (settingsWin.searchResults.length > 0) {
+                                                const idx = Math.max(0, Math.min(settingsWin.searchResults.length - 1, settingsWin.selectedSearchIndex));
+                                                settingsWin.activateSearchResult(settingsWin.searchResults[idx]);
+                                            }
+                                            event.accepted = true;
+                                        }
+                                        Keys.onEnterPressed: event => {
+                                            if (settingsWin.searchResults.length > 0) {
+                                                const idx = Math.max(0, Math.min(settingsWin.searchResults.length - 1, settingsWin.selectedSearchIndex));
+                                                settingsWin.activateSearchResult(settingsWin.searchResults[idx]);
+                                            }
+                                            event.accepted = true;
+                                        }
+                                    }
+                                }
+
+                                // Clear search × button
+                                Rectangle {
+                                    visible: searchInput.text.length > 0
+                                    Layout.preferredWidth: 16
+                                    Layout.preferredHeight: 16
+                                    radius: 8
+                                    color: clearSearchArea.containsMouse ? Qt.rgba(1, 1, 1, 0.24) : Qt.rgba(1, 1, 1, 0.14)
+                                    antialiasing: true
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: "×"
+                                        color: "#FFFFFF"
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: 11
+                                        font.weight: Font.Bold
+                                        textFormat: Text.PlainText
+                                    }
+
+                                    MouseArea {
+                                        id: clearSearchArea
+                                        anchors.fill: parent
+                                        anchors.margins: -4
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            searchInput.text = "";
+                                            settingsWin.searchQuery = "";
+                                            rootFocusScope.forceActiveFocus();
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Clean divider separating Search from Category List
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 4
+                            Layout.rightMargin: 4
+                            Layout.preferredHeight: 1
+                            color: Qt.rgba(1, 1, 1, 0.08)
+                        }
+
+                        // =====================================================
+                        // SIDEBAR CATEGORY LIST OR LIVE SEARCH RESULTS
+                        // =====================================================
+                        Item {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            clip: true
+
+                            // Normal Category List
+                            ListView {
+                                id: categoryList
+                                visible: !settingsWin.isSearching
+                                anchors.fill: parent
+                                spacing: 3
+                                boundsBehavior: Flickable.StopAtBounds
+                                model: settingsWin.categories
+
+                                delegate: Rectangle {
+                                    id: catRow
+                                    required property var modelData
+                                    readonly property bool isActive: SettingsService.activeCategoryId === modelData.id
+                                    readonly property string wifiSubtitle: {
+                                        if (modelData.id !== "wifi") return "";
+                                        if (!NetworkService.wifiEnabled) return "Off";
+                                        return NetworkService.wifiConnected ? NetworkService.wifiSsid : "Not Connected";
+                                    }
+
+                                    width: categoryList.width
+                                    height: wifiSubtitle.length > 0 ? 44 : 38
+                                    radius: 9
+                                    color: isActive
+                                        ? Theme.toggleActiveBlue
+                                        : (catArea.containsMouse ? Qt.rgba(1, 1, 1, 0.08) : "transparent")
+                                    antialiasing: true
+
+                                    Behavior on color {
+                                        ColorAnimation { duration: Theme.scaledDuration(130); easing.type: Easing.OutCubic }
+                                    }
+
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 8
+                                        anchors.rightMargin: 10
+                                        spacing: 10
+
+                                        SettingsCategoryIcon {
+                                            kind: catRow.modelData.icon
+                                            badgeSize: 24
+                                        }
+
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            Layout.alignment: Qt.AlignVCenter
+                                            spacing: 1
+
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: catRow.modelData.label
+                                                color: catRow.isActive ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.90)
+                                                font.family: Theme.fontFamily
+                                                font.pixelSize: 13
+                                                font.weight: catRow.isActive ? Font.DemiBold : Font.Medium
+                                                elide: Text.ElideRight
+                                                textFormat: Text.PlainText
+                                            }
+
+                                            Text {
+                                                visible: catRow.wifiSubtitle.length > 0
+                                                Layout.fillWidth: true
+                                                text: catRow.wifiSubtitle
+                                                color: catRow.isActive ? Qt.rgba(1, 1, 1, 0.80) : Qt.rgba(1, 1, 1, 0.45)
+                                                font.family: Theme.fontFamily
+                                                font.pixelSize: 10
+                                                elide: Text.ElideRight
+                                                textFormat: Text.PlainText
+                                            }
+                                        }
+
+                                        // Subtle external-launch arrow badge for Bluetooth
+                                        Text {
+                                            visible: catRow.modelData.external === true
+                                            text: "↗"
+                                            color: catRow.isActive ? Qt.rgba(1, 1, 1, 0.85) : Qt.rgba(1, 1, 1, 0.42)
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: 11
+                                            font.weight: Font.DemiBold
+                                            textFormat: Text.PlainText
+                                        }
+                                    }
+
+                                    MouseArea {
+                                        id: catArea
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: SettingsService.selectCategory(catRow.modelData.id)
+                                    }
+                                }
+                            }
+
+                            // Instant Live Search Results List
+                            ListView {
+                                id: searchResultList
+                                visible: settingsWin.isSearching && settingsWin.searchResults.length > 0
+                                anchors.fill: parent
+                                spacing: 4
+                                clip: true
+                                boundsBehavior: Flickable.StopAtBounds
+                                model: settingsWin.searchResults
+
+                                delegate: Rectangle {
+                                    id: srRow
+                                    required property var modelData
+                                    required property int index
+                                    readonly property bool selected: index === settingsWin.selectedSearchIndex || srArea.containsMouse
+
+                                    width: searchResultList.width
+                                    height: 46
+                                    radius: 9
+                                    color: selected ? Theme.toggleActiveBlue : Qt.rgba(1, 1, 1, 0.04)
+                                    antialiasing: true
+
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 8
+                                        anchors.rightMargin: 10
+                                        spacing: 9
+
+                                        SettingsCategoryIcon {
+                                            kind: srRow.modelData.categoryId
+                                            badgeSize: 22
+                                        }
+
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 1
+
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: srRow.modelData.title
+                                                color: "#FFFFFF"
+                                                font.family: Theme.fontFamily
+                                                font.pixelSize: 12
+                                                font.weight: Font.DemiBold
+                                                elide: Text.ElideRight
+                                                textFormat: Text.PlainText
+                                            }
+
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: srRow.modelData.categoryLabel + " › " + srRow.modelData.section
+                                                color: srRow.selected ? Qt.rgba(1, 1, 1, 0.82) : Qt.rgba(1, 1, 1, 0.48)
+                                                font.family: Theme.fontFamily
+                                                font.pixelSize: 10
+                                                elide: Text.ElideRight
+                                                textFormat: Text.PlainText
+                                            }
+                                        }
+                                    }
+
+                                    MouseArea {
+                                        id: srArea
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onEntered: settingsWin.selectedSearchIndex = srRow.index
+                                        onClicked: settingsWin.activateSearchResult(srRow.modelData)
+                                    }
+                                }
+                            }
+
+                            // Quiet no-results state
+                            Text {
+                                visible: settingsWin.isSearching && settingsWin.searchResults.length === 0
+                                anchors.top: parent.top
+                                anchors.topMargin: 24
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                horizontalAlignment: Text.AlignHCenter
+                                text: "No matching settings"
+                                color: Qt.rgba(1, 1, 1, 0.42)
+                                font.family: Theme.fontFamily
+                                font.pixelSize: 12
+                                textFormat: Text.PlainText
+                            }
+                        }
+                    }
+                }
+
+                // Crisp 1px vertical hairline divider between sidebar & content pane
+                Rectangle {
+                    Layout.preferredWidth: 1
+                    Layout.fillHeight: true
+                    color: Qt.rgba(1, 1, 1, 0.09)
+                }
+
+                // =============================================================
+                // RIGHT DETAIL PANE
+                // =============================================================
+                Rectangle {
+                    id: detailPane
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    color: Qt.rgba(
+                        10 / 255.0,
+                        10 / 255.0,
+                        14 / 255.0,
+                        Math.min(0.96, SettingsService.windowOpacity + 0.06)
+                    )
+
+                    ColumnLayout {
+                        anchors.fill: parent
+                        spacing: 0
+
+                        // Sticky macOS Sequoia category header bar
+                        Item {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 54
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 24
+                                anchors.rightMargin: 24
+                                spacing: 11
+
+                                SettingsCategoryIcon {
+                                    kind: settingsWin.activeCategoryMeta.icon
+                                    badgeSize: 24
+                                }
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: settingsWin.activeCategoryMeta.title
+                                    color: "#FFFFFF"
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: 17
+                                    font.weight: Font.Bold
+                                    elide: Text.ElideRight
+                                    textFormat: Text.PlainText
+                                }
+                            }
+
+                            Rectangle {
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.bottom: parent.bottom
+                                height: 1
+                                color: Qt.rgba(1, 1, 1, 0.07)
+                            }
+                        }
+
+                        // Scrollable frosted content area (generous 24px margins, max readable width 680px centered)
+                        Item {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            clip: true
+
+                            Flickable {
+                                id: detailFlick
+                                anchors.fill: parent
+                                contentWidth: width
+                                contentHeight: Math.max(height, pageContainer.implicitHeight + 48)
+                                boundsBehavior: Flickable.StopAtBounds
+                                interactive: !(pageLoader.item && pageLoader.item["draggingBoardItem"] === true)
+                                clip: true
+
+                                Item {
+                                    id: pageContainer
+                                    readonly property bool widePage: SettingsService.activeCategoryId === "islands"
+                                    x: widePage ? 20 : Math.max(24, Math.round((detailFlick.width - width) * 0.5))
+                                    y: widePage ? 18 : 24
+                                    width: widePage
+                                        ? Math.max(360, detailFlick.width - 40)
+                                        : Math.min(680, Math.max(200, detailFlick.width - 48))
+                                    implicitHeight: pageLoader.item ? pageLoader.item.implicitHeight : 0
+                                    height: implicitHeight
+
+                                    Loader {
+                                        id: pageLoader
+                                        width: parent.width
+                                        active: settingsWin.visible
+                                        asynchronous: false
+                                        sourceComponent: {
+                                            switch (SettingsService.activeCategoryId) {
+                                            case "wifi": return wifiPageComp;
+                                            case "bluetooth": return bluetoothPageComp;
+                                            case "islands": return islandsPageComp;
+                                            case "default-apps": return defaultAppsPageComp;
+                                            case "language-region": return languageRegionPageComp;
+                                            default: return aboutPageComp;
+                                            }
+                                        }
+
+                                        onLoaded: {
+                                            if (item && item.hasOwnProperty("overlayHost")) {
+                                                item.overlayHost = windowOverlayHost;
+                                            }
+                                            if (item && item.hasOwnProperty("hostWindowRef")) {
+                                                item.hostWindowRef = settingsWin;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Clean custom thin macOS overlay scrollbar
+                            Rectangle {
+                                visible: detailFlick.contentHeight > detailFlick.height + 2
+                                anchors.right: parent.right
+                                anchors.rightMargin: 5
+                                width: 4
+                                radius: 2
+                                y: Math.max(4, Math.round(detailFlick.visibleArea.yPosition * (detailFlick.height - 8)) + 4)
+                                height: Math.max(30, Math.round(detailFlick.visibleArea.heightRatio * (detailFlick.height - 8)))
+                                color: Qt.rgba(1, 1, 1, 0.24)
+                                antialiasing: true
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Top-level overlay host for custom frosted dropdown menus (zero Wayland popups)
+        Item {
+            id: windowOverlayHost
+            anchors.fill: parent
+            z: 500
+        }
+
+        // Crisp 1px rgba(255,255,255,0.12) outer specular window border
+        Rectangle {
+            anchors.fill: parent
+            radius: 16
+            color: "transparent"
+            border.width: 1
+            border.color: Qt.rgba(1, 1, 1, 0.12)
+            z: 999
+            antialiasing: true
+        }
+    }
+
+    // Category page templates (loaded strictly while window is open)
+    Component { id: aboutPageComp; AboutPage {} }
+    Component { id: wifiPageComp; WifiPage {} }
+    Component { id: bluetoothPageComp; BluetoothPage {} }
+    Component { id: islandsPageComp; IslandsPage {} }
+    Component { id: defaultAppsPageComp; DefaultAppsPage {} }
+    Component { id: languageRegionPageComp; LanguageRegionPage {} }
+}

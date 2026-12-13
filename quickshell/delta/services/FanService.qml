@@ -19,8 +19,7 @@ Singleton {
     property int calibratedMaxRpm: 5200
     property bool initialized: false
 
-    readonly property bool islandActive: ShellState.dockedIds.indexOf("fan") !== -1
-        || ShellState.detachedIds.indexOf("fan") !== -1
+    readonly property bool islandActive: ShellState.isLive("fan")
 
     property bool _procExited: false
     property bool _stdoutDone: false

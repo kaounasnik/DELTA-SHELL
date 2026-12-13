@@ -27,6 +27,17 @@ Singleton {
     property var accentOverrides: ({})
     property string selectedGridApp: ""
 
+    // Phase 5: Delta Settings App persistent schema
+    property real windowOpacity: 0.86
+    property bool use24HourClock: true
+    property bool showClockSeconds: false
+    property string dateFormat: "dmy"
+    property string unitSystem: "metric"
+    property string tempUnit: "C"
+    property string windUnit: "km/h"
+    property var defaultApps: ({})
+    property string activeHomeProfileId: "default"
+
     // Resolved absolute path expanding ~ or $HOME cleanly
     readonly property string resolvedWallpaperDir: resolvePath(wallpaperDir)
 
@@ -93,6 +104,39 @@ Singleton {
         settings.selectedGridApp = (typeof settingsAdapter.selectedGridApp === "string")
             ? settingsAdapter.selectedGridApp.trim()
             : "";
+
+        // Phase 5 schema hydration
+        settings.windowOpacity = clampNumber(settingsAdapter.windowOpacity, 0.55, 1.0, 0.86);
+        settings.use24HourClock = settingsAdapter.use24HourClock !== false;
+        settings.showClockSeconds = settingsAdapter.showClockSeconds === true;
+
+        const rawDateFmt = String(settingsAdapter.dateFormat || "dmy").trim();
+        settings.dateFormat = (rawDateFmt === "dmy" || rawDateFmt === "mdy" || rawDateFmt === "iso")
+            ? rawDateFmt
+            : "dmy";
+
+        const rawUnitSys = String(settingsAdapter.unitSystem || "metric").trim();
+        settings.unitSystem = (rawUnitSys === "metric" || rawUnitSys === "imperial")
+            ? rawUnitSys
+            : "metric";
+
+        const rawTemp = String(settingsAdapter.tempUnit || "C").trim().toUpperCase();
+        settings.tempUnit = (rawTemp === "C" || rawTemp === "F") ? rawTemp : "C";
+
+        const rawWind = String(settingsAdapter.windUnit || "km/h").trim();
+        settings.windUnit = (rawWind === "km/h" || rawWind === "m/s" || rawWind === "mph")
+            ? rawWind
+            : "km/h";
+
+        const rawApps = settingsAdapter.defaultApps;
+        if (rawApps && typeof rawApps === "object" && !Array.isArray(rawApps)) {
+            settings.defaultApps = Object.assign({}, rawApps);
+        } else {
+            settings.defaultApps = ({});
+        }
+
+        const rawProfile = String(settingsAdapter.activeHomeProfileId || "default").trim();
+        settings.activeHomeProfileId = rawProfile.length > 0 ? rawProfile : "default";
     }
 
     function nextShadeOpacity() {
@@ -141,6 +185,15 @@ Singleton {
         settingsAdapter.wallpaperDir = settings.wallpaperDir;
         settingsAdapter.accentOverrides = Object.assign({}, settings.accentOverrides || ({}));
         settingsAdapter.selectedGridApp = settings.selectedGridApp;
+        settingsAdapter.windowOpacity = settings.windowOpacity;
+        settingsAdapter.use24HourClock = settings.use24HourClock;
+        settingsAdapter.showClockSeconds = settings.showClockSeconds;
+        settingsAdapter.dateFormat = settings.dateFormat;
+        settingsAdapter.unitSystem = settings.unitSystem;
+        settingsAdapter.tempUnit = settings.tempUnit;
+        settingsAdapter.windUnit = settings.windUnit;
+        settingsAdapter.defaultApps = Object.assign({}, settings.defaultApps || ({}));
+        settingsAdapter.activeHomeProfileId = settings.activeHomeProfileId;
 
         settings.ignoreFileEvents = true;
         ignoreResetTimer.restart();
@@ -210,6 +263,15 @@ Singleton {
             property string wallpaperDir: "~/Pictures/Wallpapers"
             property var accentOverrides: ({})
             property string selectedGridApp: ""
+            property real windowOpacity: 0.86
+            property bool use24HourClock: true
+            property bool showClockSeconds: false
+            property string dateFormat: "dmy"
+            property string unitSystem: "metric"
+            property string tempUnit: "C"
+            property string windUnit: "km/h"
+            property var defaultApps: ({})
+            property string activeHomeProfileId: "default"
         }
     }
 }

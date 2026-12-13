@@ -75,5 +75,34 @@ Scope {
         function toggleCaffeine(): bool {
             return IdleInhibitorService.toggle();
         }
+
+        function toggleSettings(): bool {
+            return SettingsService.toggleSettings();
+        }
+
+        function openSettings(categoryId: string): bool {
+            return SettingsService.openSettings(categoryId);
+        }
+    }
+
+    // Dedicated IPC target for Delta Settings desktop launcher & CLI control
+    IpcHandler {
+        target: "settings"
+
+        function open(): bool {
+            return SettingsService.openSettings("");
+        }
+
+        function close(): void {
+            SettingsService.closeSettings();
+        }
+
+        function toggle(): bool {
+            return SettingsService.toggleSettings();
+        }
+
+        function openCategory(cat: string): bool {
+            return SettingsService.openSettings(cat);
+        }
     }
 }

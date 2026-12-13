@@ -37,6 +37,10 @@ Singleton {
     // Lookup map: { "<id>": "extended" | "expanded" }
     property var detachedMap: ({})
 
+    // Transient hosted islands mounted inside Delta Settings → Islands → Home (never persisted, never docked)
+    property var hostedIds: []
+    property var hostedExpandedIds: []
+
     // Transient interaction state for docked islands (only one expanded at a time)
     property string hoveredId: ""
     property string hoveredScreen: ""
@@ -89,6 +93,9 @@ Singleton {
 
     // Emitted when a capture action ("qr" | "ocr") is triggered via IPC / ShellState
     signal captureActionRequested(string mode)
+
+    // Emitted when the Delta Settings window is requested via Control Center / IPC / ShellState
+    signal settingsOpenRequested(string categoryId)
 
     // Color Picker process coordination state (transient, never persisted)
     property bool _pickerExited: false
@@ -383,6 +390,45 @@ Singleton {
         return isDocked(id) || isDetached(id);
     }
 
+    function isHosted(id) {
+        return hostedIds.indexOf(id) !== -1;
+    }
+
+    function isHostedExpanded(id) {
+        return hostedExpandedIds.indexOf(id) !== -1;
+    }
+
+    function isLive(id) {
+        return isDocked(id) || isDetached(id) || isHosted(id);
+    }
+
+    function setHostedBoardItems(items) {
+        const nextIds = [];
+        const nextExp = [];
+        const list = Array.isArray(items) ? items : [];
+        for (let i = 0; i < list.length; ++i) {
+            const it = list[i];
+            if (!it || !it.islandId) {
+                continue;
+            }
+            const id = String(it.islandId);
+            if (nextIds.indexOf(id) === -1) {
+                nextIds.push(id);
+            }
+            if (it.stage === "expanded" && nextExp.indexOf(id) === -1) {
+                nextExp.push(id);
+            }
+        }
+        nextIds.sort();
+        nextExp.sort();
+        if (nextIds.join(",") !== hostedIds.join(",")) {
+            hostedIds = nextIds;
+        }
+        if (nextExp.join(",") !== hostedExpandedIds.join(",")) {
+            hostedExpandedIds = nextExp;
+        }
+    }
+
     function isHome(id) {
         return homeIds.indexOf(id) !== -1;
     }
@@ -446,9 +492,12 @@ Singleton {
         return "extended";
     }
 
-    function openSettingsApp() {
-        // TODO(Phase 5): launch Delta Settings app
-        return false;
+    function openSettingsApp(categoryId) {
+        if (screenLocked) {
+            return false;
+        }
+        settingsOpenRequested(typeof categoryId === "string" ? categoryId : "");
+        return true;
     }
 
     function triggerActionIsland(id) {

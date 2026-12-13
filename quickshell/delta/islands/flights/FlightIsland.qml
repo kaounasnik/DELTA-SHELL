@@ -11,7 +11,10 @@ Item {
     // Standard Delta Island Contract (3-stage: minimal, extended, expanded)
     property string stage: "minimal"
     property bool detached: false
+    property bool hostedInSettings: false
     property var windowRef: null
+
+    signal hostedStageChangeRequested(string nextStage)
 
     readonly property color skyBlue: Theme.flightSkyBlue // #5AC8FA
     readonly property var snap: FlightService.activeSnapshot
@@ -146,7 +149,9 @@ Item {
         clearAddForm();
         addingMode = true;
         if (stage !== "expanded") {
-            if (detached) {
+            if (hostedInSettings) {
+                hostedStageChangeRequested("expanded");
+            } else if (detached) {
                 ShellState.setDetachedMode("flights", "expanded");
             } else {
                 ShellState.setExpanded("flights");

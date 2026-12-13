@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <!-- Classic Apple brushed metallic silver-grey vertical gradient -->
+    <linearGradient id="bgGrad" gradientUnits="userSpaceOnUse" x1="0" y1="6" x2="0" y2="122">
+      <stop offset="0%" stop-color="#E4E4E8"/>
+      <stop offset="52%" stop-color="#B5B5BD"/>
+      <stop offset="100%" stop-color="#8E8E96"/>
+    </linearGradient>
+
+    <!-- Razor-thin 1px top specular rim -->
+    <linearGradient id="rimGrad" gradientUnits="userSpaceOnUse" x1="0" y1="6" x2="0" y2="122">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.35"/>
+      <stop offset="38%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.14"/>
+    </linearGradient>
+
+    <!-- Anodized dark graphite / gunmetal gear gradient (local to 64,64 gear group) -->
+    <linearGradient id="gearGrad" gradientUnits="userSpaceOnUse" x1="0" y1="-43" x2="0" y2="43">
+      <stop offset="0%" stop-color="#3A3A3F"/>
+      <stop offset="100%" stop-color="#232327"/>
+    </linearGradient>
+
+    <!-- Anodized dark graphite center hub gradient (root coordinates) -->
+    <linearGradient id="hubGrad" gradientUnits="userSpaceOnUse" x1="0" y1="55.5" x2="0" y2="72.5">
+      <stop offset="0%" stop-color="#3A3A3F"/>
+      <stop offset="100%" stop-color="#232327"/>
+    </linearGradient>
+
+    <!-- Subtle inner machined bevel on gear cutout (root coordinates) -->
+    <linearGradient id="innerRimGrad" gradientUnits="userSpaceOnUse" x1="0" y1="45" x2="0" y2="83">
+      <stop offset="0%" stop-color="#000000" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.30"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Apple-proportioned continuous rounded squircle -->
+  <rect x="6" y="6" width="116" height="116" rx="28" ry="28" fill="url(#bgGrad)"/>
+  <rect x="6.5" y="6.5" width="115" height="115" rx="27.5" ry="27.5" fill="none" stroke="url(#rimGrad)" stroke-width="1"/>
+
+  <!-- Subtle bottom metallic highlight for machined precision depth -->
+  <g transform="translate(64, 65.2)" fill="#FFFFFF" opacity="0.26">
+    <rect x="-7" y="-43" width="14" height="86" rx="5.5"/>
+    <rect x="-43" y="-7" width="86" height="14" rx="5.5"/>
+    <g transform="rotate(45)">
+      <rect x="-7" y="-43" width="14" height="86" rx="5.5"/>
+      <rect x="-43" y="-7" width="86" height="14" rx="5.5"/>
+    </g>
+    <circle cx="0" cy="0" r="33"/>
+  </g>
+
+  <!-- Bold, simple 8-tooth precision anodized graphite gear -->
+  <g transform="translate(64, 64)" fill="url(#gearGrad)">
+    <rect x="-7" y="-43" width="14" height="86" rx="5.5"/>
+    <rect x="-43" y="-7" width="86" height="14" rx="5.5"/>
+    <g transform="rotate(45)">
+      <rect x="-7" y="-43" width="14" height="86" rx="5.5"/>
+      <rect x="-43" y="-7" width="86" height="14" rx="5.5"/>
+    </g>
+    <circle cx="0" cy="0" r="33"/>
+  </g>
+
+  <!-- Crisp circular inner cutout matching the brushed metallic background pixel-for-pixel -->
+  <circle cx="64" cy="64" r="19" fill="url(#bgGrad)"/>
+  <circle cx="64" cy="64" r="19" fill="none" stroke="url(#innerRimGrad)" stroke-width="1.2"/>
+
+  <!-- Subtle clean circular center hub -->
+  <circle cx="64" cy="65.0" r="8.5" fill="#FFFFFF" opacity="0.24"/>
+  <circle cx="64" cy="64" r="8.5" fill="url(#hubGrad)"/>
+  <circle cx="64" cy="64" r="7.9" fill="none" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="0.9"/>
+</svg>

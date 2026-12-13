@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Open and focus Delta Settings via running Quickshell IPC
+if qs -c delta ipc call settings open >/dev/null 2>&1; then
+    exit 0
+fi
+
+# Clean fallback: if qs -c delta is not running, start it and retry IPC briefly
+if ! pgrep -f "qs -c delta" >/dev/null 2>&1; then
+    nohup qs -c delta >/dev/null 2>&1 &
+    disown || true
+    for _ in $(seq 1 20); do
+        sleep 0.15
+        if qs -c delta ipc call settings open >/dev/null 2>&1; then
+            exit 0
+        fi
+    done
+fi
+
+if command -v notify-send >/dev/null 2>&1; then
+    notify-send -a "Delta Shell" "Delta Settings" "Delta Shell (qs -c delta) is not running." || true
+fi
+exit 1
