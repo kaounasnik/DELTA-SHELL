@@ -84,6 +84,11 @@ Item {
             AirplaneService.toggle();
             return;
         }
+        if (slot.islandId === "bluetooth") {
+            ShellState.setHovered("");
+            BluetoothService.openManager();
+            return;
+        }
         if (islandLoader.active && islandLoader.item && typeof islandLoader.item.onMinimalClick === "function") {
             islandLoader.item.onMinimalClick();
         }

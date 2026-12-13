@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import "../core"
+import "../services"
 
 Item {
     id: chrome
@@ -64,11 +65,42 @@ Item {
                         iconColor: chrome.accentColor
                     }
 
+                    Rectangle {
+                        visible: chrome.islandId === "prodgrid"
+                        anchors.centerIn: parent
+                        width: 10
+                        height: 10
+                        radius: 3
+                        color: chrome.accentColor
+                        antialiasing: true
+                    }
+
+                    SpiderWebIcon {
+                        visible: chrome.islandId === "prodspider"
+                        anchors.centerIn: parent
+                        iconSize: 13
+                        strokeWidth: 1.7
+                        iconColor: chrome.accentColor
+                    }
+
+                    BluetoothDeviceIcon {
+                        visible: chrome.islandId === "btdevices"
+                        anchors.centerIn: parent
+                        deviceType: BluetoothService.connectedCount > 0
+                            ? BluetoothService.classifyDevice(BluetoothService.connectedDevices[0])
+                            : "earbuds"
+                        iconSize: 13
+                        iconColor: chrome.accentColor
+                    }
+
                     IconGlyph {
                         visible: chrome.islandId !== "timer"
                             && chrome.islandId !== "countdown"
                             && chrome.islandId !== "voicerec"
                             && chrome.islandId !== "videorec"
+                            && chrome.islandId !== "prodgrid"
+                            && chrome.islandId !== "prodspider"
+                            && chrome.islandId !== "btdevices"
                         anchors.centerIn: parent
                         glyph: chrome.icon
                         color: chrome.accentColor

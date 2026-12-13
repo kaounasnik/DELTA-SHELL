@@ -24,6 +24,9 @@ Item {
     readonly property bool isGaugeTile: islandMeta.id === "timer" || islandMeta.id === "countdown"
     readonly property bool isVoiceRecTile: islandMeta.id === "voicerec"
     readonly property bool isVideoRecTile: islandMeta.id === "videorec"
+    readonly property bool isProdGridTile: islandMeta.id === "prodgrid"
+    readonly property bool isProdSpiderTile: islandMeta.id === "prodspider"
+    readonly property bool isBtDevicesTile: islandMeta.id === "btdevices"
     readonly property bool isActive: isActionTile
         ? actionActive
         : (isToggleTile ? toggleActive : (docked || detached))
@@ -298,6 +301,55 @@ Item {
                     }
                 }
 
+                Rectangle {
+                    visible: tile.isProdGridTile
+                    anchors.centerIn: parent
+                    width: 16
+                    height: 16
+                    radius: 4.5
+                    color: tile.isActive ? tile.accentColor : Theme.tileOffIcon
+                    antialiasing: true
+
+                    Behavior on color {
+                        ColorAnimation {
+                            duration: Theme.scaledDuration(140)
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+                }
+
+                SpiderWebIcon {
+                    visible: tile.isProdSpiderTile
+                    anchors.centerIn: parent
+                    iconSize: 21
+                    strokeWidth: 1.65
+                    iconColor: tile.isActive ? tile.accentColor : Theme.tileOffIcon
+
+                    Behavior on iconColor {
+                        ColorAnimation {
+                            duration: Theme.scaledDuration(140)
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+                }
+
+                BluetoothDeviceIcon {
+                    visible: tile.isBtDevicesTile
+                    anchors.centerIn: parent
+                    deviceType: BluetoothService.connectedCount > 0
+                        ? BluetoothService.classifyDevice(BluetoothService.connectedDevices[0])
+                        : "earbuds"
+                    iconSize: 21
+                    iconColor: tile.isActive ? "#D1D1D6" : Theme.tileOffIcon
+
+                    Behavior on iconColor {
+                        ColorAnimation {
+                            duration: Theme.scaledDuration(140)
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+                }
+
                 IconGlyph {
                     visible: !tile.isPowerTile
                         && !tile.isAirplaneTile
@@ -306,6 +358,9 @@ Item {
                         && !tile.isGaugeTile
                         && !tile.isVoiceRecTile
                         && !tile.isVideoRecTile
+                        && !tile.isProdGridTile
+                        && !tile.isProdSpiderTile
+                        && !tile.isBtDevicesTile
                     anchors.centerIn: parent
                     glyph: tile.islandMeta.icon || "\uf111"
                     color: {

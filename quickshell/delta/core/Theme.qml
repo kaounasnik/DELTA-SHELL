@@ -56,7 +56,9 @@ Singleton {
     readonly property color autoRotateBlue: toggleActiveBlue
     readonly property color timerOrange: resolveAccent("timerOrange", "#FFB340")
     readonly property color countdownBlue: resolveAccent("countdownBlue", "#5AC8FA")
+    readonly property color githubGreen: resolveAccent("githubGreen", "#39D353")
     readonly property color mutedGrey: resolveAccent("mutedGrey", "#8E8E93")
+    readonly property color btDeviceGrey: resolveAccent("btDeviceGrey", "#AEAEB2")
 
     readonly property var accentPalette: ({
         neutral: neutral,
@@ -75,7 +77,9 @@ Singleton {
         autoRotateBlue: autoRotateBlue,
         timerOrange: timerOrange,
         countdownBlue: countdownBlue,
+        githubGreen: githubGreen,
         mutedGrey: mutedGrey,
+        btDeviceGrey: btDeviceGrey,
         systemAccent: systemAccent
     })
 

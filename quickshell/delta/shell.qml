@@ -18,6 +18,8 @@ ShellRoot {
     readonly property bool _powerReady: PowerService.hasBattery || PowerService.hasKeyboardBacklight
     readonly property bool _airplaneReady: AirplaneService.enabled || !AirplaneService.enabled
     readonly property bool _autoRotateReady: AutoRotateService.available || AutoRotateService.enabled
+    readonly property bool _bluetoothReady: BluetoothService.hasAdapter || BluetoothService.enabled
+    readonly property int _productivityReady: ProductivityService.dataRevision
 
     // Native multi-monitor background wallpaper renderer (WlrLayer.Background)
     WallpaperLayer {

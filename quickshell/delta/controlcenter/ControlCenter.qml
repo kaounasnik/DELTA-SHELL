@@ -23,6 +23,7 @@ PanelWindow {
     readonly property int emptyStateHeight: 56
 
     readonly property int activeCount: ShellState.dockedIds.length + ShellState.detachedIds.length
+    readonly property bool isSearching: searchQuery.trim().length > 0
 
     readonly property var filteredIslands: {
         const q = searchQuery.trim().toLowerCase();
@@ -34,6 +35,15 @@ PanelWindow {
         for (let i = 0; i < all.length; ++i) {
             const entry = all[i];
 
+            if (q.length > 0) {
+                if (entry.name.toLowerCase().indexOf(q) !== -1
+                    || entry.id.toLowerCase().indexOf(q) !== -1
+                    || entry.category.toLowerCase().indexOf(q) !== -1) {
+                    result.push(entry);
+                }
+                continue;
+            }
+
             if (cat === "Home") {
                 if (homeList.indexOf(entry.id) === -1) {
                     continue;
@@ -42,12 +52,7 @@ PanelWindow {
                 continue;
             }
 
-            if (q.length === 0
-                || entry.name.toLowerCase().indexOf(q) !== -1
-                || entry.id.toLowerCase().indexOf(q) !== -1
-                || entry.category.toLowerCase().indexOf(q) !== -1) {
-                result.push(entry);
-            }
+            result.push(entry);
         }
         return result;
     }
@@ -372,52 +377,49 @@ PanelWindow {
                         }
                     }
 
-                    Flickable {
+                    Item {
                         id: categoryStrip
                         Layout.fillWidth: true
                         Layout.preferredHeight: 26
-                        contentWidth: categoryRow.implicitWidth
-                        contentHeight: height
-                        clip: true
-                        boundsBehavior: Flickable.StopAtBounds
-                        flickableDirection: Flickable.HorizontalFlick
 
                         Row {
                             id: categoryRow
-                            spacing: 6
+                            anchors.horizontalCenter: parent.horizontalCenter
                             anchors.verticalCenter: parent.verticalCenter
+                            spacing: 6
 
                             Repeater {
                                 model: IslandRegistry.categories
 
                                 delegate: Rectangle {
                                     required property string modelData
-                                    readonly property bool selected: ccWindow.selectedCategory === modelData
+                                    readonly property bool selected: !ccWindow.isSearching && ccWindow.selectedCategory === modelData
 
-                                    implicitWidth: tabLabel.implicitWidth + 16
-                                    implicitHeight: 26
+                                    width: tabLabel.implicitWidth + 16
+                                    height: 26
                                     radius: 13
                                     color: selected
-                                        ? Theme.accentSurface(Theme.neutral, 0.20)
-                                        : (tabArea.containsMouse ? Qt.rgba(1, 1, 1, 0.10) : Theme.tileOffBg)
-                                    border.width: 1
-                                    border.color: selected
-                                        ? Theme.accentSurface(Theme.neutral, 0.58)
-                                        : Theme.borderHairline
+                                        ? Qt.rgba(1, 1, 1, 0.18)
+                                        : (tabArea.containsMouse ? Qt.rgba(1, 1, 1, 0.11) : Qt.rgba(1, 1, 1, 0.06))
                                     antialiasing: true
 
                                     Behavior on color {
-                                        ColorAnimation { duration: Theme.animFast }
+                                        ColorAnimation {
+                                            duration: Theme.scaledDuration(150)
+                                            easing.type: Easing.OutCubic
+                                        }
                                     }
 
                                     Text {
                                         id: tabLabel
                                         anchors.centerIn: parent
                                         text: modelData
-                                        color: selected ? Theme.textPrimary : Theme.textMuted
+                                        color: selected
+                                            ? Theme.textPrimary
+                                            : (tabArea.containsMouse ? Qt.rgba(1, 1, 1, 0.82) : Theme.textMuted)
                                         font.family: Theme.fontFamily
                                         font.pixelSize: Theme.fontXs
-                                        font.weight: selected ? Font.Medium : Font.Normal
+                                        font.weight: selected ? Font.DemiBold : Font.Medium
                                         textFormat: Text.PlainText
                                     }
 
@@ -426,7 +428,13 @@ PanelWindow {
                                         anchors.fill: parent
                                         hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
-                                        onClicked: ccWindow.selectedCategory = modelData
+                                        onClicked: {
+                                            ccWindow.selectedCategory = modelData;
+                                            if (ccWindow.isSearching) {
+                                                searchInput.text = "";
+                                                keyScope.forceActiveFocus();
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -471,7 +479,7 @@ PanelWindow {
                                     toggleActive: (modelData.id === "autorotate" && AutoRotateService.enabled)
                                         || (modelData.id === "tray" && ShellState.trayEnabled)
                                     isHome: ShellState.homeIds.indexOf(modelData.id) !== -1
-                                    inHomeTab: ccWindow.selectedCategory === "Home"
+                                    inHomeTab: ccWindow.selectedCategory === "Home" && !ccWindow.isSearching
                                 }
                             }
                         }
@@ -490,13 +498,13 @@ PanelWindow {
                             anchors.centerIn: parent
                             visible: ccWindow.filteredCount === 0
                             text: {
-                                if (ccWindow.selectedCategory === "Home" && ccWindow.searchQuery.trim().length === 0) {
+                                if (ccWindow.isSearching) {
+                                    return "No islands matching \"" + ccWindow.searchQuery.trim() + "\"";
+                                }
+                                if (ccWindow.selectedCategory === "Home") {
                                     return "No Home islands — right-click an island in All to pin";
                                 }
-                                return "No islands in \"" + ccWindow.selectedCategory + "\""
-                                    + (ccWindow.searchQuery.trim().length > 0
-                                        ? " matching \"" + ccWindow.searchQuery.trim() + "\""
-                                        : "");
+                                return "No islands in \"" + ccWindow.selectedCategory + "\"";
                             }
                             color: Theme.textMuted
                             font.family: Theme.fontFamily

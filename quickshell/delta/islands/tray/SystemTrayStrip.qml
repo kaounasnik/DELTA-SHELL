@@ -10,11 +10,39 @@ Item {
 
     property var activeMenuItem: null
 
-    readonly property var trayItems: (SystemTray.items && SystemTray.items.values)
-        ? SystemTray.items.values
-        : []
+    readonly property var trayItems: {
+        const raw = (SystemTray.items && SystemTray.items.values)
+            ? SystemTray.items.values
+            : [];
+        const filtered = [];
+        for (let i = 0; i < raw.length; ++i) {
+            const item = raw[i];
+            if (!item) {
+                continue;
+            }
+            const _id = item.id;
+            const _title = item.title;
+            const _icon = item.icon;
+            if (!isIgnoredTrayItem(item)) {
+                filtered.push(item);
+            }
+        }
+        return filtered;
+    }
     readonly property int itemCount: trayItems.length
     readonly property bool hasItems: itemCount > 0
+
+    function isIgnoredTrayItem(item) {
+        if (!item) {
+            return true;
+        }
+        const id = String(item.id || "").toLowerCase();
+        const title = String(item.title || "").toLowerCase();
+        const icon = String(item.icon || "").toLowerCase();
+        return id.indexOf("blueman") !== -1
+            || title.indexOf("blueman") !== -1
+            || icon.indexOf("blueman") !== -1;
+    }
 
     signal menuRequested(var trayItem, Item anchorItem)
     signal menuCloseRequested()
@@ -78,7 +106,9 @@ Item {
 
         Repeater {
             id: trayRepeater
-            model: SystemTray.items
+            model: ScriptModel {
+                values: strip.trayItems
+            }
 
             delegate: Item {
                 id: traySlot

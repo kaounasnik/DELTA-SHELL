@@ -17,7 +17,10 @@ Item {
 
     readonly property color accent: Theme.critical // #FF453A
     readonly property color idleCameraGreen: Theme.positive // #30D158
+    readonly property string recordingMode: RecordingService.recordingMode
     readonly property bool isRecording: RecordingService.videoRecording
+    readonly property bool isScreenRecording: RecordingService.screenRecording
+    readonly property bool isCameraRecording: RecordingService.cameraRecording
     readonly property bool isPaused: RecordingService.videoPaused
     readonly property bool isFinalizing: RecordingService.videoFinalizing
     readonly property bool isActivelyRecording: isRecording && !isPaused
@@ -41,14 +44,25 @@ Item {
         }
     }
 
-    function toggleRecording() {
-        if (RecordingService.videoFinalizing) {
+    function toggleScreenRecording() {
+        if (RecordingService.videoFinalizing || RecordingService.cameraRecording) {
             return;
         }
-        if (RecordingService.videoRecording) {
-            RecordingService.stopVideoRecording();
+        if (RecordingService.screenRecording) {
+            RecordingService.stopScreenRecording();
         } else {
-            RecordingService.startVideoRecording();
+            RecordingService.startScreenRecording();
+        }
+    }
+
+    function toggleCameraRecording() {
+        if (RecordingService.videoFinalizing || RecordingService.screenRecording || !RecordingService.hasCamera) {
+            return;
+        }
+        if (RecordingService.cameraRecording) {
+            RecordingService.stopCameraRecording();
+        } else {
+            RecordingService.startCameraRecording();
         }
     }
 
@@ -261,8 +275,15 @@ Item {
 
                 // Crisp subtle SCREEN RECORDING micro-label directly underneath
                 Text {
-                    text: videoIsland.isPaused ? "SCREEN RECORDING · PAUSED" : "SCREEN RECORDING"
-                    color: videoIsland.isActivelyRecording ? "#F5F5F7" : "#8E8E93"
+                    text: {
+                        if (videoIsland.isCameraRecording) {
+                            return videoIsland.isPaused ? "CAMERA REC · PAUSED" : "CAMERA REC ACTIVE";
+                        }
+                        return videoIsland.isScreenRecording && videoIsland.isPaused
+                            ? "SCREEN RECORDING · PAUSED"
+                            : "SCREEN RECORDING";
+                    }
+                    color: videoIsland.isScreenRecording && !videoIsland.isPaused ? "#F5F5F7" : "#8E8E93"
                     font.family: Theme.fontFamily
                     font.pixelSize: 9
                     font.weight: Font.DemiBold
@@ -278,13 +299,13 @@ Item {
                 }
             }
 
-            // Far Right: Matching red square inside white ring Capture / Stop button
+            // Far Right: Screen-only Capture / Stop button (mutually exclusive with camera mode)
             CaptureRingButton {
                 Layout.alignment: Qt.AlignVCenter
                 buttonSize: 40
-                recording: videoIsland.isRecording
-                disabled: videoIsland.isFinalizing
-                onTriggered: videoIsland.toggleRecording()
+                recording: videoIsland.isScreenRecording
+                disabled: videoIsland.isFinalizing || videoIsland.isCameraRecording
+                onTriggered: videoIsland.toggleScreenRecording()
             }
         }
     }
@@ -326,26 +347,26 @@ Item {
 
                 ColumnLayout {
                     anchors.centerIn: parent
-                    spacing: 18
+                    spacing: 14
 
-                    // 3-Button Horizontal Action Row: Pause | Capture | Photo Shutter
+                    // 3-Button Horizontal Action Row: Pause | Camera Capture | Photo Shutter
                     Row {
                         Layout.alignment: Qt.AlignHCenter
                         spacing: 14
 
-                        // 1. Left — Pause / Resume Recording Button
+                        // 1. Left — Pause / Resume Camera Recording Button
                         FrostedActionButton {
                             anchors.verticalCenter: parent.verticalCenter
                             buttonSize: 44
-                            enabled: videoIsland.isRecording && !videoIsland.isFinalizing
-                            toggled: videoIsland.isPaused
+                            enabled: videoIsland.isCameraRecording && !videoIsland.isFinalizing
+                            toggled: videoIsland.isCameraRecording && videoIsland.isPaused
                             toggledAccent: Theme.amber
-                            onTriggered: RecordingService.toggleVideoPause()
+                            onTriggered: RecordingService.toggleCameraPause()
 
                             // Pause twin bars when actively recording; Play triangle when paused
                             Row {
                                 anchors.centerIn: parent
-                                visible: !videoIsland.isPaused
+                                visible: !(videoIsland.isCameraRecording && videoIsland.isPaused)
                                 spacing: 3.5
 
                                 Rectangle {
@@ -365,7 +386,7 @@ Item {
                             }
 
                             Shape {
-                                visible: videoIsland.isPaused
+                                visible: videoIsland.isCameraRecording && videoIsland.isPaused
                                 anchors.centerIn: parent
                                 anchors.horizontalCenterOffset: 1
                                 width: 16
@@ -389,13 +410,13 @@ Item {
                             }
                         }
 
-                        // 2. Middle — Prominent Red Square inside White Ring Capture Button
+                        // 2. Middle — Camera-Only Capture / Stop Button
                         CaptureRingButton {
                             anchors.verticalCenter: parent.verticalCenter
                             buttonSize: 54
-                            recording: videoIsland.isRecording
-                            disabled: videoIsland.isFinalizing
-                            onTriggered: videoIsland.toggleRecording()
+                            recording: videoIsland.isCameraRecording
+                            disabled: videoIsland.isFinalizing || videoIsland.isScreenRecording || !RecordingService.hasCamera
+                            onTriggered: videoIsland.toggleCameraRecording()
                         }
 
                         // 3. Right — Photo Camera Shutter Button (works recording or idle)
@@ -403,15 +424,9 @@ Item {
                             id: shutterBtn
                             anchors.verticalCenter: parent.verticalCenter
                             buttonSize: 44
-                            enabled: cameraPaneLoader.active
-                                && cameraPaneLoader.item !== null
-                                && cameraPaneLoader.item.canSnapPhoto
+                            enabled: RecordingService.canSnapPhoto
                             brightFrosted: true
-                            onTriggered: {
-                                if (cameraPaneLoader.active && cameraPaneLoader.item) {
-                                    cameraPaneLoader.item.capturePhoto();
-                                }
-                            }
+                            onTriggered: RecordingService.capturePhoto()
 
                             // SF-Symbol style Still Camera silhouette
                             Shape {
@@ -479,69 +494,93 @@ Item {
                         }
                     }
 
-                    // Live Tabular Recording Time Counter directly beneath the 3 buttons
-                    Row {
+                    // Live Tabular Camera Recording Timer + Mode Sub-label
+                    ColumnLayout {
                         Layout.alignment: Qt.AlignHCenter
-                        spacing: 8
+                        spacing: 4
 
-                        Rectangle {
-                            id: expRecDot
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 8
-                            height: 8
-                            radius: 4
-                            color: videoIsland.accent
-                            opacity: videoIsland.isRecording
-                                ? (videoIsland.isPaused ? 0.50 : 1.0)
-                                : 0.30
-                            antialiasing: true
+                        Row {
+                            Layout.alignment: Qt.AlignHCenter
+                            spacing: 8
 
-                            SequentialAnimation {
-                                running: videoIsland.stage === "expanded" && videoIsland.isActivelyRecording
-                                loops: Animation.Infinite
-                                onRunningChanged: {
-                                    if (!running) {
-                                        expRecDot.opacity = videoIsland.isRecording
-                                            ? (videoIsland.isPaused ? 0.50 : 1.0)
-                                            : 0.30;
+                            Rectangle {
+                                id: expRecDot
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 8
+                                height: 8
+                                radius: 4
+                                color: videoIsland.accent
+                                opacity: videoIsland.isCameraRecording
+                                    ? (videoIsland.isPaused ? 0.50 : 1.0)
+                                    : 0.30
+                                antialiasing: true
+
+                                SequentialAnimation {
+                                    running: videoIsland.stage === "expanded" && videoIsland.isCameraRecording && !videoIsland.isPaused
+                                    loops: Animation.Infinite
+                                    onRunningChanged: {
+                                        if (!running) {
+                                            expRecDot.opacity = videoIsland.isCameraRecording
+                                                ? (videoIsland.isPaused ? 0.50 : 1.0)
+                                                : 0.30;
+                                        }
+                                    }
+
+                                    NumberAnimation {
+                                        target: expRecDot
+                                        property: "opacity"
+                                        from: 1.0
+                                        to: 0.32
+                                        duration: 780
+                                        easing.type: Easing.InOutSine
+                                    }
+                                    NumberAnimation {
+                                        target: expRecDot
+                                        property: "opacity"
+                                        from: 0.32
+                                        to: 1.0
+                                        duration: 780
+                                        easing.type: Easing.InOutSine
                                     }
                                 }
+                            }
 
-                                NumberAnimation {
-                                    target: expRecDot
-                                    property: "opacity"
-                                    from: 1.0
-                                    to: 0.32
-                                    duration: 780
-                                    easing.type: Easing.InOutSine
-                                }
-                                NumberAnimation {
-                                    target: expRecDot
-                                    property: "opacity"
-                                    from: 0.32
-                                    to: 1.0
-                                    duration: 780
-                                    easing.type: Easing.InOutSine
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: videoIsland.isCameraRecording ? RecordingService.videoFormatted : "00:00"
+                                color: videoIsland.isCameraRecording ? "#F5F5F7" : "#8E8E93"
+                                font.family: Theme.fontFamily
+                                font.pixelSize: 22
+                                font.weight: Font.DemiBold
+                                font.features: ({ "tnum": 1 })
+                                textFormat: Text.PlainText
+
+                                Behavior on color {
+                                    ColorAnimation {
+                                        duration: Theme.scaledDuration(160)
+                                        easing.type: Easing.OutCubic
+                                    }
                                 }
                             }
                         }
 
                         Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: RecordingService.videoFormatted
-                            color: videoIsland.isRecording ? "#F5F5F7" : "#8E8E93"
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 22
-                            font.weight: Font.DemiBold
-                            font.features: ({ "tnum": 1 })
-                            textFormat: Text.PlainText
-
-                            Behavior on color {
-                                ColorAnimation {
-                                    duration: Theme.scaledDuration(160)
-                                    easing.type: Easing.OutCubic
+                            Layout.alignment: Qt.AlignHCenter
+                            text: {
+                                if (videoIsland.isScreenRecording) {
+                                    return "SCREEN REC ACTIVE";
                                 }
+                                if (videoIsland.isCameraRecording) {
+                                    return videoIsland.isPaused ? "CAMERA · PAUSED" : "CAMERA RECORDING";
+                                }
+                                return "CAMERA VIDEO";
                             }
+                            color: videoIsland.isCameraRecording && !videoIsland.isPaused ? "#F5F5F7" : "#8E8E93"
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 9
+                            font.weight: Font.DemiBold
+                            font.letterSpacing: 0.7
+                            textFormat: Text.PlainText
                         }
                     }
                 }
@@ -550,7 +589,9 @@ Item {
     }
 
     // =========================================================================
-    // CONDITIONAL CAMERA COMPONENT (INSTANTIATED STRICTLY WHILE EXPANDED)
+    // CONDITIONAL CAMERA PREVIEW SURFACE (INSTANTIATED STRICTLY WHILE EXPANDED)
+    // Hardware camera & MediaRecorder live in RecordingService so collapsing
+    // expanded mid-recording never aborts an active camera video.
     // =========================================================================
     Component {
         id: cameraPaneComponent
@@ -558,119 +599,34 @@ Item {
         Item {
             id: camPane
 
-            property int selectedIndex: 0
             property bool drawerOpen: false
-            property bool pendingPhotoCapture: false
-            property string lastPhotoFileName: ""
 
-            readonly property var cameras: mediaDevices.videoInputs
-            readonly property int cameraCount: cameras ? cameras.length : 0
-            readonly property bool hasCamera: cameraCount > 0
-            readonly property int safeIndex: hasCamera
-                ? Math.max(0, Math.min(cameraCount - 1, selectedIndex))
-                : -1
-            readonly property var activeCameraDevice: safeIndex >= 0
-                ? cameras[safeIndex]
-                : mediaDevices.defaultVideoInput
-            readonly property string activeCameraLabel: {
-                if (!hasCamera || !activeCameraDevice) {
-                    return "No Camera";
-                }
-                const desc = String(activeCameraDevice.description || "").trim();
-                return desc.length > 0 ? desc : ("Camera " + (safeIndex + 1));
-            }
-            readonly property bool canSnapPhoto: hasCamera && imgCapture.readyForCapture
-
-            function syncDefaultCamera() {
-                if (!hasCamera) {
-                    selectedIndex = 0;
-                    return;
-                }
-                const defDev = mediaDevices.defaultVideoInput;
-                if (defDev && defDev.id) {
-                    for (let i = 0; i < cameras.length; ++i) {
-                        if (cameras[i] && cameras[i].id === defDev.id) {
-                            selectedIndex = i;
-                            return;
-                        }
-                    }
-                }
-                selectedIndex = 0;
-            }
-
-            function executePhotoCapture() {
-                if (!canSnapPhoto) {
-                    return;
-                }
-                const target = RecordingService.buildPhotoTarget();
-                lastPhotoFileName = target.fileName;
-                shutterFlashAnim.restart();
-                imgCapture.captureToFile(target.path);
-            }
-
-            function capturePhoto() {
-                if (!canSnapPhoto) {
-                    return;
-                }
-                if (RecordingService.photoDirReady) {
-                    executePhotoCapture();
-                } else {
-                    pendingPhotoCapture = true;
-                    RecordingService.ensurePhotoDir();
-                }
-            }
+            readonly property var cameras: RecordingService.cameras
+            readonly property int cameraCount: RecordingService.cameraCount
+            readonly property bool hasCamera: RecordingService.hasCamera
+            readonly property int safeIndex: RecordingService.safeCameraIndex
+            readonly property string activeCameraLabel: RecordingService.activeCameraLabel
+            readonly property bool canSwitchCamera: hasCamera && !RecordingService.cameraRecording
 
             Component.onCompleted: {
-                syncDefaultCamera();
+                RecordingService.attachCameraPreview(videoOut);
                 RecordingService.ensurePhotoDir();
             }
 
             Component.onDestruction: {
-                cam.stop();
-                cam.active = false;
+                RecordingService.detachCameraPreview(videoOut);
             }
 
             Connections {
                 target: RecordingService
-                function onPhotoDirEnsured() {
-                    if (camPane.pendingPhotoCapture) {
-                        camPane.pendingPhotoCapture = false;
-                        camPane.executePhotoCapture();
+                function onCameraShutterFlash() {
+                    shutterFlashAnim.restart();
+                }
+                function onCameraRecordingChanged() {
+                    if (RecordingService.cameraRecording) {
+                        camPane.drawerOpen = false;
                     }
                 }
-            }
-
-            MediaDevices {
-                id: mediaDevices
-                onVideoInputsChanged: {
-                    if (camPane.selectedIndex >= mediaDevices.videoInputs.length) {
-                        camPane.syncDefaultCamera();
-                    }
-                }
-            }
-
-            Camera {
-                id: cam
-                cameraDevice: camPane.activeCameraDevice
-                active: camPane.hasCamera
-            }
-
-            ImageCapture {
-                id: imgCapture
-                onImageSaved: (requestId, filePath) => {
-                    const idx = filePath.lastIndexOf("/");
-                    const savedName = idx >= 0 ? filePath.slice(idx + 1) : (camPane.lastPhotoFileName || filePath);
-                    RecordingService.notifyPhotoSaved(savedName);
-                }
-                onErrorOccurred: (requestId, error, message) => {
-                    console.warn("[Delta:VideoRec] Photo capture error:", message);
-                }
-            }
-
-            CaptureSession {
-                camera: cam
-                imageCapture: imgCapture
-                videoOutput: videoOut
             }
 
             ColumnLayout {
@@ -867,7 +823,7 @@ Item {
                                             acceptedButtons: Qt.LeftButton
                                             cursorShape: Qt.PointingHandCursor
                                             onClicked: {
-                                                camPane.selectedIndex = index;
+                                                RecordingService.selectCamera(index);
                                                 camPane.drawerOpen = false;
                                             }
                                         }
@@ -920,7 +876,7 @@ Item {
 
                         // Clean vector chevron (rotates smoothly when inline drawer opens)
                         Shape {
-                            visible: camPane.hasCamera
+                            visible: camPane.canSwitchCamera
                             Layout.alignment: Qt.AlignVCenter
                             width: 10
                             height: 10
@@ -954,9 +910,9 @@ Item {
                         id: selectorArea
                         anchors.fill: parent
                         hoverEnabled: true
-                        enabled: camPane.hasCamera
+                        enabled: camPane.canSwitchCamera
                         acceptedButtons: Qt.LeftButton
-                        cursorShape: camPane.hasCamera ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        cursorShape: camPane.canSwitchCamera ? Qt.PointingHandCursor : Qt.ArrowCursor
                         onClicked: camPane.drawerOpen = !camPane.drawerOpen
                     }
                 }

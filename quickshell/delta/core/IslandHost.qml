@@ -480,6 +480,18 @@ Scope {
                 if (id === "videorec") {
                     return mode === "expanded" ? { w: 420, h: 224 } : { w: 288, h: 60 };
                 }
+                if (id === "prodgrid") {
+                    return mode === "expanded" ? { w: 430, h: 210 } : { w: 264, h: 102 };
+                }
+                if (id === "prodspider") {
+                    return { w: 268, h: 252 };
+                }
+                if (id === "btdevices") {
+                    if (ShellState.hotIslandId === "btdevices" && mode !== "expanded") {
+                        return { w: 290, h: 72 };
+                    }
+                    return mode === "expanded" ? { w: Theme.islandExpandedWidth, h: 240 } : { w: 280, h: 104 };
+                }
                 return mode === "expanded"
                     ? { w: Theme.islandExpandedWidth, h: Theme.islandExpandedHeight }
                     : { w: Theme.islandExtendedWidth, h: Theme.islandExtendedHeight };
@@ -1054,6 +1066,11 @@ Scope {
                     readonly property real liveTargetRadius: {
                         if (isBrightnessMode) return 28;
                         if (isToastMode) return Math.min(28, liveTargetH * 0.5);
+                        if (hostWindow.renderedStageId === "btdevices"
+                            && ShellState.hotIslandId === "btdevices"
+                            && !isExpandedMode) {
+                            return liveTargetH * 0.5;
+                        }
                         return Math.min(Math.max(24, Math.min(28, Theme.radiusExpanded)), liveTargetH * 0.5);
                     }
 

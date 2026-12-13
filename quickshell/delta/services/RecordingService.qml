@@ -1,6 +1,7 @@
 pragma Singleton
 
 import QtQuick
+import QtMultimedia
 import Quickshell
 import Quickshell.Io
 import Quickshell.Hyprland
@@ -36,15 +37,19 @@ Singleton {
     property bool _voiceStopping: false
 
     // =========================================================================
-    // SCREEN / VIDEO RECORDER PUBLIC STATE (.mp4 -> ~/Videos/Recordings)
+    // SCREEN / CAMERA VIDEO RECORDER PUBLIC STATE (.mp4 -> ~/Videos/Recordings)
+    // Strictly mutually exclusive: recordingMode is "none" | "screen" | "camera"
     // =========================================================================
-    property bool videoRecording: false
+    property string recordingMode: "none"
+    readonly property bool screenRecording: recordingMode === "screen"
+    readonly property bool cameraRecording: recordingMode === "camera"
+    readonly property bool videoRecording: recordingMode !== "none"
     property bool videoPaused: false
     property bool videoFinalizing: false
     property int videoElapsedSec: 0
     readonly property string videoFormatted: formatDuration(videoElapsedSec)
 
-    // Internal video recording coordination
+    // Internal screen recording coordination
     property real _videoAccumulatedMs: 0
     property real _videoAnchorMs: 0
     property string _videoTempDir: ""
@@ -55,6 +60,43 @@ Singleton {
     property string _videoStopAction: "" // "" | "pause" | "stop" | "abort"
     property bool _videoPendingResume: false
     property bool _videoStopDuringPrepare: false
+
+    // =========================================================================
+    // CAMERA PIPELINE & CAMERA VIDEO RECORDING STATE (OWNED BY SINGLETON)
+    // Keeps camera active strictly while expanded preview OR camera recording
+    // =========================================================================
+    property int selectedCameraIndex: 0
+    property var _previewOutputs: []
+    property bool _cameraInitialized: false
+    property string _cameraFinalPath: ""
+    property string _cameraFinalName: ""
+    property bool _cameraStopping: false
+    property bool _cameraHadError: false
+    property bool _cameraStopDuringPrepare: false
+    property bool _pendingPhotoCapture: false
+    property string _lastPhotoFileName: ""
+
+    readonly property var cameras: mediaDevices.videoInputs
+    readonly property int cameraCount: cameras ? cameras.length : 0
+    readonly property bool hasCamera: cameraCount > 0
+    readonly property int safeCameraIndex: hasCamera
+        ? Math.max(0, Math.min(cameraCount - 1, selectedCameraIndex))
+        : -1
+    readonly property var activeCameraDevice: safeCameraIndex >= 0
+        ? cameras[safeCameraIndex]
+        : mediaDevices.defaultVideoInput
+    readonly property string activeCameraLabel: {
+        if (!hasCamera || !activeCameraDevice) {
+            return "No Camera";
+        }
+        const desc = String(activeCameraDevice.description || "").trim();
+        return desc.length > 0 ? desc : ("Camera " + (safeCameraIndex + 1));
+    }
+    readonly property bool hasActivePreview: _previewOutputs.length > 0
+    readonly property bool cameraActive: hasCamera && (hasActivePreview || cameraRecording)
+    readonly property bool canSnapPhoto: hasCamera && cameraActive && camImageCapture.readyForCapture
+
+    signal cameraShutterFlash()
 
     // =========================================================================
     // PHOTO CAPTURE DIRECTORY COORDINATION (~/Pictures/Photos)
@@ -361,7 +403,7 @@ Singleton {
     }
 
     // =========================================================================
-    // VIDEO / SCREEN RECORDER ACTIONS
+    // SCREEN RECORDER ACTIONS (wf-recorder -> screen_YYYYMMDD_HHMMSS.mp4)
     // =========================================================================
     function _resolveVideoOutputName() {
         if (Quickshell.screens && Quickshell.screens.length > 1) {
@@ -377,7 +419,7 @@ Singleton {
     }
 
     function _spawnNextVideoSegment() {
-        if (!videoRecording || videoPaused || videoFinalizing) {
+        if (!screenRecording || videoPaused || videoFinalizing) {
             return;
         }
         _videoSegmentIndex += 1;
@@ -395,8 +437,8 @@ Singleton {
         videoRecProc.running = true;
     }
 
-    function startVideoRecording() {
-        if (videoRecording || videoFinalizing || videoRecProc.running || videoPrepareProc.running) {
+    function startScreenRecording() {
+        if (recordingMode !== "none" || videoFinalizing || videoRecProc.running || videoPrepareProc.running || cameraPrepareProc.running) {
             return;
         }
 
@@ -414,15 +456,15 @@ Singleton {
 
         videoElapsedSec = 0;
         videoPaused = false;
-        videoRecording = true;
+        recordingMode = "screen";
 
         videoPrepareProc.running = false;
         videoPrepareProc.command = ["mkdir", "-p", _videoTempDir, videoDir];
         videoPrepareProc.running = true;
     }
 
-    function toggleVideoPause() {
-        if (!videoRecording || videoFinalizing) {
+    function toggleScreenPause() {
+        if (!screenRecording || videoFinalizing) {
             return;
         }
 
@@ -459,8 +501,8 @@ Singleton {
         }
     }
 
-    function stopVideoRecording() {
-        if (!videoRecording || videoFinalizing) {
+    function stopScreenRecording() {
+        if (!screenRecording || videoFinalizing) {
             return;
         }
 
@@ -475,7 +517,7 @@ Singleton {
         if (videoPrepareProc.running) {
             _videoStopDuringPrepare = true;
             videoPrepareProc.running = false;
-            _resetVideoState();
+            _resetScreenState();
             return;
         }
 
@@ -495,8 +537,10 @@ Singleton {
         }
     }
 
-    function _resetVideoState() {
-        videoRecording = false;
+    function _resetScreenState() {
+        if (recordingMode === "screen") {
+            recordingMode = "none";
+        }
         videoPaused = false;
         videoFinalizing = false;
         videoElapsedSec = 0;
@@ -512,7 +556,9 @@ Singleton {
         const finalPath = _videoFinalPath;
         const outDir = videoDir;
 
-        videoRecording = false;
+        if (recordingMode === "screen") {
+            recordingMode = "none";
+        }
         videoPaused = false;
         videoElapsedSec = 0;
         _videoAccumulatedMs = 0;
@@ -528,6 +574,291 @@ Singleton {
         videoFinalizeProc.running = false;
         videoFinalizeProc.command = ["sh", "-c", _videoFinalizeScript, "_", tempDir, finalPath, outDir];
         videoFinalizeProc.running = true;
+    }
+
+    // =========================================================================
+    // CAMERA LIFECYCLE, PREVIEW ATTACHMENT & CAMERA VIDEO RECORDING
+    // (QtMultimedia CaptureSession + Camera + AudioInput + MediaRecorder)
+    // =========================================================================
+    function syncDefaultCamera() {
+        if (!hasCamera) {
+            selectedCameraIndex = 0;
+            return;
+        }
+        const defDev = mediaDevices.defaultVideoInput;
+        if (defDev && defDev.id) {
+            for (let i = 0; i < cameras.length; ++i) {
+                if (cameras[i] && cameras[i].id === defDev.id) {
+                    selectedCameraIndex = i;
+                    return;
+                }
+            }
+        }
+        selectedCameraIndex = 0;
+    }
+
+    function selectCamera(index) {
+        if (cameraRecording || !hasCamera) {
+            return;
+        }
+        const clamped = Math.max(0, Math.min(cameraCount - 1, Math.floor(Number(index) || 0)));
+        selectedCameraIndex = clamped;
+    }
+
+    function attachCameraPreview(videoOut) {
+        if (!videoOut) {
+            return;
+        }
+        if (!_cameraInitialized) {
+            _cameraInitialized = true;
+            syncDefaultCamera();
+        }
+        const next = [];
+        for (let i = 0; i < _previewOutputs.length; ++i) {
+            if (_previewOutputs[i] && _previewOutputs[i] !== videoOut) {
+                next.push(_previewOutputs[i]);
+            }
+        }
+        next.push(videoOut);
+        _previewOutputs = next;
+        camSession.videoOutput = videoOut;
+    }
+
+    function detachCameraPreview(videoOut) {
+        const next = [];
+        for (let i = 0; i < _previewOutputs.length; ++i) {
+            if (_previewOutputs[i] && _previewOutputs[i] !== videoOut) {
+                next.push(_previewOutputs[i]);
+            }
+        }
+        _previewOutputs = next;
+        camSession.videoOutput = next.length > 0 ? next[next.length - 1] : null;
+    }
+
+    function _configureCameraMediaFormat() {
+        // Prefer MP4 + H.264 + AAC; gracefully fall back if backend lacks an encoder
+        camRecorder.mediaFormat.fileFormat = MediaFormat.MPEG4;
+        camRecorder.mediaFormat.videoCodec = MediaFormat.VideoCodec.H264;
+        camRecorder.mediaFormat.audioCodec = MediaFormat.AudioCodec.AAC;
+        if (camRecorder.mediaFormat.isSupported(MediaFormat.Encode)) {
+            return;
+        }
+
+        camRecorder.mediaFormat.fileFormat = MediaFormat.MPEG4;
+        camRecorder.mediaFormat.videoCodec = MediaFormat.VideoCodec.Unspecified;
+        camRecorder.mediaFormat.audioCodec = MediaFormat.AudioCodec.Unspecified;
+        if (camRecorder.mediaFormat.isSupported(MediaFormat.Encode)) {
+            return;
+        }
+
+        camRecorder.mediaFormat.fileFormat = MediaFormat.UnspecifiedFormat;
+        camRecorder.mediaFormat.videoCodec = MediaFormat.VideoCodec.Unspecified;
+        camRecorder.mediaFormat.audioCodec = MediaFormat.AudioCodec.Unspecified;
+    }
+
+    function _beginCameraMediaRecorder() {
+        if (recordingMode !== "camera" || !hasCamera) {
+            _resetCameraState();
+            return;
+        }
+
+        // Attach default microphone strictly for the duration of camera recording
+        const hasAudioIn = mediaDevices.audioInputs && mediaDevices.audioInputs.length > 0;
+        camSession.audioInput = hasAudioIn ? camAudioInput : null;
+
+        _configureCameraMediaFormat();
+        camRecorder.outputLocation = ShellState.toFileUrl(_cameraFinalPath);
+
+        if (!camDevice.active) {
+            camDevice.active = true;
+        }
+
+        _videoAnchorMs = Date.now();
+        camRecorder.record();
+    }
+
+    function startCameraRecording() {
+        if (recordingMode !== "none" || videoFinalizing || !hasCamera || videoPrepareProc.running || cameraPrepareProc.running) {
+            return;
+        }
+        if (!_cameraInitialized) {
+            _cameraInitialized = true;
+            syncDefaultCamera();
+        }
+
+        const ts = timestampString();
+        _cameraFinalName = "camera_" + ts + ".mp4";
+        _cameraFinalPath = videoDir + "/" + _cameraFinalName;
+        _cameraStopping = false;
+        _cameraHadError = false;
+        _cameraStopDuringPrepare = false;
+
+        _videoAccumulatedMs = 0;
+        _videoAnchorMs = Date.now();
+        videoElapsedSec = 0;
+        videoPaused = false;
+        recordingMode = "camera";
+
+        cameraPrepareProc.running = false;
+        cameraPrepareProc.command = ["mkdir", "-p", videoDir];
+        cameraPrepareProc.running = true;
+    }
+
+    function toggleCameraPause() {
+        if (!cameraRecording || videoFinalizing) {
+            return;
+        }
+
+        if (!videoPaused) {
+            if (_videoAnchorMs > 0) {
+                _videoAccumulatedMs += Math.max(0, Date.now() - _videoAnchorMs);
+                _videoAnchorMs = 0;
+            }
+            videoElapsedSec = Math.floor(_videoAccumulatedMs / 1000);
+            videoPaused = true;
+            if (camRecorder.recorderState === MediaRecorder.RecordingState) {
+                camRecorder.pause();
+            }
+        } else {
+            videoPaused = false;
+            _videoAnchorMs = Date.now();
+            if (camRecorder.recorderState === MediaRecorder.PausedState) {
+                camRecorder.record();
+            }
+        }
+    }
+
+    function stopCameraRecording() {
+        if (!cameraRecording || videoFinalizing) {
+            return;
+        }
+
+        videoFinalizing = true;
+        if (!videoPaused && _videoAnchorMs > 0) {
+            _videoAccumulatedMs += Math.max(0, Date.now() - _videoAnchorMs);
+            _videoAnchorMs = 0;
+        }
+
+        if (cameraPrepareProc.running) {
+            _cameraStopDuringPrepare = true;
+            cameraPrepareProc.running = false;
+            _resetCameraState();
+            return;
+        }
+
+        if (camRecorder.recorderState !== MediaRecorder.StoppedState) {
+            _cameraStopping = true;
+            camRecorder.stop();
+            cameraStopFallbackTimer.restart();
+        } else {
+            _completeCameraStop();
+        }
+    }
+
+    function _resetCameraState() {
+        cameraStopFallbackTimer.stop();
+        camSession.audioInput = null;
+        if (recordingMode === "camera") {
+            recordingMode = "none";
+        }
+        videoPaused = false;
+        videoFinalizing = false;
+        videoElapsedSec = 0;
+        _videoAccumulatedMs = 0;
+        _videoAnchorMs = 0;
+        _cameraStopping = false;
+        _cameraHadError = false;
+        _cameraStopDuringPrepare = false;
+        _cameraFinalPath = "";
+        _cameraFinalName = "";
+    }
+
+    function _completeCameraStop() {
+        cameraStopFallbackTimer.stop();
+        camSession.audioInput = null;
+
+        let savedName = _cameraFinalName;
+        const actualStr = String(camRecorder.actualLocation || "");
+        if (actualStr.length > 0) {
+            const slash = actualStr.lastIndexOf("/");
+            if (slash >= 0 && slash + 1 < actualStr.length) {
+                savedName = decodeURIComponent(actualStr.slice(slash + 1));
+            }
+        }
+
+        const hadError = _cameraHadError;
+        if (recordingMode === "camera") {
+            recordingMode = "none";
+        }
+        videoPaused = false;
+        videoFinalizing = false;
+        videoElapsedSec = 0;
+        _videoAccumulatedMs = 0;
+        _videoAnchorMs = 0;
+        _cameraStopping = false;
+        _cameraHadError = false;
+        _cameraStopDuringPrepare = false;
+        _cameraFinalPath = "";
+        _cameraFinalName = "";
+
+        if (!hadError && savedName.length > 0) {
+            sendNotification("Camera Recording Saved", savedName);
+        }
+    }
+
+    function _executePhotoCapture() {
+        if (!canSnapPhoto) {
+            return;
+        }
+        const target = buildPhotoTarget();
+        _lastPhotoFileName = target.fileName;
+        cameraShutterFlash();
+        camImageCapture.captureToFile(target.path);
+    }
+
+    function capturePhoto() {
+        if (!canSnapPhoto) {
+            return;
+        }
+        if (photoDirReady) {
+            _executePhotoCapture();
+        } else {
+            _pendingPhotoCapture = true;
+            ensurePhotoDir();
+        }
+    }
+
+    // Generic mode-aware wrappers (for backwards compatibility)
+    function startVideoRecording() {
+        startScreenRecording();
+    }
+
+    function toggleVideoPause() {
+        if (recordingMode === "camera") {
+            toggleCameraPause();
+        } else if (recordingMode === "screen") {
+            toggleScreenPause();
+        }
+    }
+
+    function stopVideoRecording() {
+        if (recordingMode === "camera") {
+            stopCameraRecording();
+        } else if (recordingMode === "screen") {
+            stopScreenRecording();
+        }
+    }
+
+    onCameraActiveChanged: {
+        if (!cameraActive) {
+            camDevice.stop();
+        }
+    }
+
+    function _checkCameraIslandClosed() {
+        if (cameraRecording && !ShellState.isActive("videorec")) {
+            stopCameraRecording();
+        }
     }
 
     // =========================================================================
@@ -558,7 +889,7 @@ Singleton {
     }
 
     // =========================================================================
-    // STAGING AUTO-DISMISS COORDINATION WITH ShellState
+    // STAGING AUTO-DISMISS & ISLAND CLOSE COORDINATION WITH ShellState
     // =========================================================================
     Connections {
         target: ShellState
@@ -569,6 +900,79 @@ Singleton {
                 service.dismissVoiceStaging();
             }
         }
+        function onDockedIdsChanged() {
+            if (service.cameraRecording) {
+                Qt.callLater(service._checkCameraIslandClosed);
+            }
+        }
+        function onDetachedIdsChanged() {
+            if (service.cameraRecording) {
+                Qt.callLater(service._checkCameraIslandClosed);
+            }
+        }
+    }
+
+    // =========================================================================
+    // QT MULTIMEDIA CAMERA CAPTURE SESSION (STRICT LIFECYCLE SAFETY)
+    // =========================================================================
+    MediaDevices {
+        id: mediaDevices
+        onVideoInputsChanged: {
+            if (service.selectedCameraIndex >= mediaDevices.videoInputs.length) {
+                service.syncDefaultCamera();
+            }
+        }
+    }
+
+    Camera {
+        id: camDevice
+        cameraDevice: service.activeCameraDevice
+        active: service.cameraActive
+    }
+
+    AudioInput {
+        id: camAudioInput
+        device: mediaDevices.defaultAudioInput
+    }
+
+    ImageCapture {
+        id: camImageCapture
+        onImageSaved: (requestId, filePath) => {
+            const idx = filePath.lastIndexOf("/");
+            const savedName = idx >= 0 ? filePath.slice(idx + 1) : (service._lastPhotoFileName || filePath);
+            service.notifyPhotoSaved(savedName);
+        }
+        onErrorOccurred: (requestId, error, message) => {
+            console.warn("[Delta:Recording] Photo capture error:", message);
+        }
+    }
+
+    MediaRecorder {
+        id: camRecorder
+        quality: MediaRecorder.HighQuality
+
+        onRecorderStateChanged: state => {
+            if (state === MediaRecorder.StoppedState && service.recordingMode === "camera") {
+                service._completeCameraStop();
+            }
+        }
+
+        onErrorOccurred: (error, errorString) => {
+            console.warn("[Delta:Recording] Camera MediaRecorder error:", error, errorString);
+            service._cameraHadError = true;
+            if (camRecorder.recorderState === MediaRecorder.StoppedState && service.recordingMode === "camera") {
+                service._completeCameraStop();
+            }
+        }
+    }
+
+    CaptureSession {
+        id: camSession
+        camera: camDevice
+        audioInput: null
+        imageCapture: camImageCapture
+        recorder: camRecorder
+        videoOutput: null
     }
 
     // =========================================================================
@@ -618,6 +1022,17 @@ Singleton {
         onTriggered: {
             if (videoRecProc.running) {
                 videoRecProc.running = false;
+            }
+        }
+    }
+
+    Timer {
+        id: cameraStopFallbackTimer
+        interval: 4000
+        repeat: false
+        onTriggered: {
+            if (service.recordingMode === "camera") {
+                service._completeCameraStop();
             }
         }
     }
@@ -703,18 +1118,34 @@ Singleton {
     Process {
         id: videoPrepareProc
         onExited: (exitCode, exitStatus) => {
-            if (service._videoStopDuringPrepare || !service.videoRecording) {
-                service._resetVideoState();
+            if (service._videoStopDuringPrepare || !service.screenRecording) {
+                service._resetScreenState();
                 return;
             }
             if (exitCode !== 0) {
                 console.warn("[Delta:Recording] Failed to prepare video directories");
-                service._resetVideoState();
+                service._resetScreenState();
                 return;
             }
             if (!service.videoPaused) {
                 service._spawnNextVideoSegment();
             }
+        }
+    }
+
+    Process {
+        id: cameraPrepareProc
+        onExited: (exitCode, exitStatus) => {
+            if (service._cameraStopDuringPrepare || !service.cameraRecording) {
+                service._resetCameraState();
+                return;
+            }
+            if (exitCode !== 0) {
+                console.warn("[Delta:Recording] Failed to prepare camera recording directory");
+                service._resetCameraState();
+                return;
+            }
+            service._beginCameraMediaRecorder();
         }
     }
 
@@ -731,7 +1162,7 @@ Singleton {
             }
 
             if (action === "pause") {
-                if (service._videoPendingResume && service.videoRecording && !service.videoPaused && !service.videoFinalizing) {
+                if (service._videoPendingResume && service.screenRecording && !service.videoPaused && !service.videoFinalizing) {
                     service._videoPendingResume = false;
                     service._spawnNextVideoSegment();
                 }
@@ -739,7 +1170,7 @@ Singleton {
             }
 
             // Unexpected exit while actively recording
-            if (service.videoRecording && !service.videoPaused && !service.videoFinalizing) {
+            if (service.screenRecording && !service.videoPaused && !service.videoFinalizing) {
                 console.warn("[Delta:Recording] wf-recorder exited unexpectedly:", exitCode);
                 service.videoFinalizing = true;
                 service._finalizeVideoRecording();
@@ -776,7 +1207,12 @@ Singleton {
             if (exitCode === 0) {
                 service.photoDirReady = true;
                 service.photoDirEnsured();
+                if (service._pendingPhotoCapture) {
+                    service._pendingPhotoCapture = false;
+                    service._executePhotoCapture();
+                }
             } else {
+                service._pendingPhotoCapture = false;
                 console.warn("[Delta:Recording] Failed to create photo directory:", service.photoDir);
             }
         }
@@ -790,6 +1226,15 @@ Singleton {
         tickTimer.stop();
         voiceKillFallbackTimer.stop();
         videoKillFallbackTimer.stop();
+        cameraStopFallbackTimer.stop();
+
+        if (camRecorder.recorderState !== MediaRecorder.StoppedState) {
+            camRecorder.stop();
+        }
+        camDevice.stop();
+        camDevice.active = false;
+        camSession.audioInput = null;
+        camSession.videoOutput = null;
 
         spectrumProc.running = false;
         voicePrepareProc.running = false;
@@ -797,6 +1242,7 @@ Singleton {
         voiceSignalProc.running = false;
 
         videoPrepareProc.running = false;
+        cameraPrepareProc.running = false;
         videoRecProc.running = false;
         videoSignalProc.running = false;
         videoFinalizeProc.running = false;

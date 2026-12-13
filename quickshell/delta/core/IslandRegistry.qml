@@ -13,9 +13,8 @@ Singleton {
         "System",
         "Connectivity",
         "Media",
-        "Telemetry",
+        "Productivity",
         "Utilities",
-        "Security",
         "All"
     ]
 
@@ -162,10 +161,21 @@ Singleton {
             name: "Bluetooth",
             category: "Connectivity",
             islandType: "standard",
-            hasExpanded: true,
+            hasExpanded: false,
             icon: "\uf294",
             accentToken: "connectivity",
             componentUrl: Qt.resolvedUrl("../islands/bluetooth/BluetoothIsland.qml").toString(),
+            supportedStages: ["minimal", "extended"]
+        },
+        {
+            id: "btdevices",
+            name: "Bluetooth Devices",
+            category: "Connectivity",
+            islandType: "standard",
+            hasExpanded: true,
+            icon: "\uf025",
+            accentToken: "btDeviceGrey",
+            componentUrl: Qt.resolvedUrl("../islands/btdevices/BluetoothDevicesIsland.qml").toString(),
             supportedStages: ["minimal", "extended", "expanded"]
         },
         {
@@ -227,7 +237,7 @@ Singleton {
         {
             id: "cpu",
             name: "CPU",
-            category: "Telemetry",
+            category: "System",
             islandType: "standard",
             hasExpanded: true,
             icon: "\uf2db",
@@ -238,7 +248,7 @@ Singleton {
         {
             id: "gpu",
             name: "GPU",
-            category: "Telemetry",
+            category: "System",
             islandType: "standard",
             hasExpanded: true,
             icon: "\udb81\ude1a",
@@ -249,7 +259,7 @@ Singleton {
         {
             id: "memory",
             name: "Memory",
-            category: "Telemetry",
+            category: "System",
             islandType: "standard",
             hasExpanded: true,
             icon: "\udb80\udf5b",
@@ -260,7 +270,7 @@ Singleton {
         {
             id: "netusage",
             name: "Network",
-            category: "Telemetry",
+            category: "System",
             islandType: "standard",
             hasExpanded: false,
             icon: "\uf0ec",
@@ -271,12 +281,34 @@ Singleton {
         {
             id: "disk",
             name: "Disk",
-            category: "Telemetry",
+            category: "System",
             islandType: "standard",
             hasExpanded: false,
             icon: "\uf0a0",
             accentToken: "diskTeal",
             componentUrl: Qt.resolvedUrl("../islands/disk/DiskIsland.qml").toString(),
+            supportedStages: ["minimal", "extended"]
+        },
+        {
+            id: "prodgrid",
+            name: "Productivity Grid",
+            category: "Productivity",
+            islandType: "standard",
+            hasExpanded: true,
+            icon: "\uf00a",
+            accentToken: "githubGreen",
+            componentUrl: Qt.resolvedUrl("../islands/prodgrid/ProdGridIsland.qml").toString(),
+            supportedStages: ["minimal", "extended", "expanded"]
+        },
+        {
+            id: "prodspider",
+            name: "Focus Radar",
+            category: "Productivity",
+            islandType: "standard",
+            hasExpanded: false,
+            icon: "\uf126",
+            accentToken: "githubGreen",
+            componentUrl: Qt.resolvedUrl("../islands/prodspider/ProdSpiderIsland.qml").toString(),
             supportedStages: ["minimal", "extended"]
         },
         {

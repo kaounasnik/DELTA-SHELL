@@ -25,6 +25,7 @@ Singleton {
     property real animSpeed: 1.0
     property string wallpaperDir: "~/Pictures/Wallpapers"
     property var accentOverrides: ({})
+    property string selectedGridApp: ""
 
     // Resolved absolute path expanding ~ or $HOME cleanly
     readonly property string resolvedWallpaperDir: resolvePath(wallpaperDir)
@@ -88,6 +89,10 @@ Singleton {
         } else {
             settings.accentOverrides = ({});
         }
+
+        settings.selectedGridApp = (typeof settingsAdapter.selectedGridApp === "string")
+            ? settingsAdapter.selectedGridApp.trim()
+            : "";
     }
 
     function nextShadeOpacity() {
@@ -116,6 +121,15 @@ Singleton {
         save();
     }
 
+    function setSelectedGridApp(appName) {
+        const next = (typeof appName === "string") ? appName.trim() : "";
+        if (selectedGridApp === next) {
+            return;
+        }
+        selectedGridApp = next;
+        save();
+    }
+
     function save() {
         settingsAdapter.fontFamily = settings.fontFamily;
         settingsAdapter.systemAccent = settings.systemAccent;
@@ -126,6 +140,7 @@ Singleton {
         settingsAdapter.animSpeed = settings.animSpeed;
         settingsAdapter.wallpaperDir = settings.wallpaperDir;
         settingsAdapter.accentOverrides = Object.assign({}, settings.accentOverrides || ({}));
+        settingsAdapter.selectedGridApp = settings.selectedGridApp;
 
         settings.ignoreFileEvents = true;
         ignoreResetTimer.restart();
@@ -194,6 +209,7 @@ Singleton {
             property real animSpeed: 1.0
             property string wallpaperDir: "~/Pictures/Wallpapers"
             property var accentOverrides: ({})
+            property string selectedGridApp: ""
         }
     }
 }
