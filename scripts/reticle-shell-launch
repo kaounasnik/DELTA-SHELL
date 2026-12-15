@@ -1,0 +1,271 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Reticle Shell launcher & safe reload wrapper
+# Applies persisted QT_SCALE_FACTOR from ~/.config/reticle/scale.env at process launch.
+
+CONFIG_BASE="${XDG_CONFIG_HOME:-$HOME/.config}"
+CONFIG_DIR="${CONFIG_BASE}/reticle"
+SCALE_ENV_FILE="${CONFIG_DIR}/scale.env"
+
+DO_RELOAD=0
+REOPEN_SETTINGS=0
+REOPEN_CATEGORY="display"
+WRITE_SCALE=""
+WRITE_ONLY=0
+DELAY_MS=180
+
+ORIGINAL_ARGS=("$@")
+
+usage() {
+    cat <<'EOF'
+Usage: reticle-shell-launch [options]
+
+Options:
+  --reload               Cleanly replace any running `qs -c reticle` instance (detached).
+  --reopen-settings      After IPC is ready, reopen Reticle Settings.
+  --category <id>        Settings category for --reopen-settings (default: display).
+  --write-scale <val>    Atomically persist QT_SCALE_FACTOR=<val> (0.85..1.60) to scale.env.
+  --write-only           Write scale.env and exit without launching or reloading qs.
+  --delay-ms <ms>        Delay before stopping existing qs during --reload (default: 180).
+  -h, --help             Show this help message.
+EOF
+}
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --reload)
+            DO_RELOAD=1
+            shift
+            ;;
+        --reopen-settings)
+            REOPEN_SETTINGS=1
+            shift
+            ;;
+        --category)
+            if [[ $# -lt 2 ]]; then
+                echo "[reticle-shell-launch] Missing value for --category" >&2
+                exit 2
+            fi
+            REOPEN_CATEGORY="$2"
+            shift 2
+            ;;
+        --write-scale)
+            if [[ $# -lt 2 ]]; then
+                echo "[reticle-shell-launch] Missing value for --write-scale" >&2
+                exit 2
+            fi
+            WRITE_SCALE="$2"
+            shift 2
+            ;;
+        --write-only)
+            WRITE_ONLY=1
+            shift
+            ;;
+        --delay-ms)
+            if [[ $# -lt 2 ]]; then
+                echo "[reticle-shell-launch] Missing value for --delay-ms" >&2
+                exit 2
+            fi
+            DELAY_MS="$2"
+            shift 2
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        *)
+            echo "[reticle-shell-launch] Unknown argument: $1" >&2
+            exit 2
+            ;;
+    esac
+done
+
+validate_scale() {
+    local raw="${1:-}"
+    # Strip quotes, CR, and surrounding whitespace
+    raw="$(printf '%s' "$raw" | tr -d '\r"'"'" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+    if [[ -z "$raw" ]]; then
+        return 1
+    fi
+    LC_ALL=C awk -v v="$raw" '
+        BEGIN {
+            if (v !~ /^[0-9]+(\.[0-9]+)?$/) exit 1;
+            n = v + 0.0;
+            if (n < 0.85 || n > 1.60) exit 1;
+            # Snap cleanly to 2 decimal places and drop trailing zero if e.g. 1.20 -> 1.2, keeping 1.0
+            s = sprintf("%.2f", n);
+            sub(/0$/, "", s);
+            print s;
+            exit 0;
+        }
+    '
+}
+
+write_scale_env() {
+    local scale_val="$1"
+    mkdir -p "$CONFIG_DIR"
+    local tmp_file
+    tmp_file="$(mktemp "${CONFIG_DIR}/scale.env.XXXXXX")"
+    printf 'QT_SCALE_FACTOR=%s\n' "$scale_val" > "$tmp_file"
+    mv -f "$tmp_file" "$SCALE_ENV_FILE"
+}
+
+read_scale_env() {
+    if [[ ! -r "$SCALE_ENV_FILE" ]]; then
+        printf '1.0\n'
+        return 0
+    fi
+    local line raw validated
+    line="$(grep -E '^[[:space:]]*(export[[:space:]]+)?QT_SCALE_FACTOR=' "$SCALE_ENV_FILE" | tail -n 1 || true)"
+    if [[ -z "$line" ]]; then
+        printf '1.0\n'
+        return 0
+    fi
+    raw="${line#*=}"
+    if validated="$(validate_scale "$raw")"; then
+        printf '%s\n' "$validated"
+    else
+        printf '1.0\n'
+    fi
+}
+
+find_reticle_qs_pids() {
+    local pid comm cmdline_args arg prev_c has_reticle has_ipc
+    for proc_dir in /proc/[0-9]*; do
+        pid="${proc_dir##*/}"
+        [[ "$pid" == "$$" ]] && continue
+        [[ -r "$proc_dir/comm" && -r "$proc_dir/cmdline" ]] || continue
+        comm="$(cat "$proc_dir/comm" 2>/dev/null || true)"
+        case "$comm" in
+            qs|quickshell|.qs-wrapped) ;;
+            *) continue ;;
+        esac
+
+        has_reticle=0
+        has_ipc=0
+        prev_c=0
+        while IFS= read -r -d '' arg; do
+            if [[ "$prev_c" -eq 1 ]]; then
+                if [[ "$arg" == "reticle" ]]; then
+                    has_reticle=1
+                fi
+                prev_c=0
+                continue
+            fi
+            case "$arg" in
+                -c|--config)
+                    prev_c=1
+                    ;;
+                -creticle|--config=reticle)
+                    has_reticle=1
+                    ;;
+                ipc)
+                    has_ipc=1
+                    ;;
+            esac
+        done < "$proc_dir/cmdline" 2>/dev/null || true
+
+        if [[ "$has_reticle" -eq 1 && "$has_ipc" -eq 0 ]]; then
+            printf '%s\n' "$pid"
+        fi
+    done
+}
+
+# Detach into our own session immediately on --reload so killing old qs NEVER kills this script.
+if [[ "$DO_RELOAD" -eq 1 && "${RETICLE_LAUNCH_DETACHED:-0}" != "1" ]]; then
+    SELF_PATH="$(readlink -f "$0" 2>/dev/null || printf '%s' "$0")"
+    if command -v setsid >/dev/null 2>&1; then
+        RETICLE_LAUNCH_DETACHED=1 setsid -f "$SELF_PATH" "${ORIGINAL_ARGS[@]}" </dev/null >/dev/null 2>&1
+    else
+        RETICLE_LAUNCH_DETACHED=1 nohup "$SELF_PATH" "${ORIGINAL_ARGS[@]}" </dev/null >/dev/null 2>&1 &
+        disown || true
+    fi
+    exit 0
+fi
+
+if [[ -n "$WRITE_SCALE" ]]; then
+    if VALID_WRITE="$(validate_scale "$WRITE_SCALE")"; then
+        write_scale_env "$VALID_WRITE"
+    else
+        echo "[reticle-shell-launch] Invalid scale value '$WRITE_SCALE' (expected 0.85..1.60)" >&2
+        exit 2
+    fi
+fi
+
+if [[ "$WRITE_ONLY" -eq 1 ]]; then
+    exit 0
+fi
+
+SCALE_VAL="$(read_scale_env)"
+
+export QT_ENABLE_HIGHDPI_SCALING=1
+export QT_SCALE_FACTOR_ROUNDING_POLICY=PassThrough
+export QT_SCALE_FACTOR="$SCALE_VAL"
+
+if [[ "$DO_RELOAD" -eq 1 ]]; then
+    # Give FileView.writeAdapter() a brief beat to flush ~/.config/reticle/settings.json before SIGTERM
+    if [[ "$DELAY_MS" =~ ^[0-9]+$ && "$DELAY_MS" -gt 0 ]]; then
+        sleep "$(LC_ALL=C awk -v ms="$DELAY_MS" 'BEGIN { printf "%.3f", ms / 1000.0 }')"
+    fi
+
+    mapfile -t OLD_PIDS < <(find_reticle_qs_pids)
+    if [[ ${#OLD_PIDS[@]} -gt 0 ]]; then
+        kill -TERM "${OLD_PIDS[@]}" 2>/dev/null || true
+        for _ in $(seq 1 50); do
+            still_alive=0
+            for p in "${OLD_PIDS[@]}"; do
+                if kill -0 "$p" 2>/dev/null; then
+                    still_alive=1
+                    break
+                fi
+            done
+            [[ "$still_alive" -eq 0 ]] && break
+            sleep 0.05
+        done
+
+        # Force kill any stubborn stragglers
+        for p in "${OLD_PIDS[@]}"; do
+            if kill -0 "$p" 2>/dev/null; then
+                kill -KILL "$p" 2>/dev/null || true
+            fi
+        done
+        sleep 0.08
+    fi
+
+    if command -v setsid >/dev/null 2>&1; then
+        setsid -f qs -c reticle </dev/null >/dev/null 2>&1
+    else
+        nohup qs -c reticle </dev/null >/dev/null 2>&1 &
+        disown || true
+    fi
+
+    if [[ "$REOPEN_SETTINGS" -eq 1 ]]; then
+        for _ in $(seq 1 60); do
+            sleep 0.12
+            if qs -c reticle ipc call settings openCategory "$REOPEN_CATEGORY" >/dev/null 2>&1; then
+                exit 0
+            fi
+        done
+    fi
+    exit 0
+fi
+
+# Non-reload invocation (e.g. Hyprland autostart or manual launch)
+if [[ "$REOPEN_SETTINGS" -eq 1 ]]; then
+    if command -v setsid >/dev/null 2>&1; then
+        setsid -f qs -c reticle </dev/null >/dev/null 2>&1
+    else
+        nohup qs -c reticle </dev/null >/dev/null 2>&1 &
+        disown || true
+    fi
+    for _ in $(seq 1 60); do
+        sleep 0.12
+        if qs -c reticle ipc call settings openCategory "$REOPEN_CATEGORY" >/dev/null 2>&1; then
+            exit 0
+        fi
+    done
+    exit 0
+fi
+
+exec qs -c reticle

@@ -1,14 +1,14 @@
-# Delta Shell Roadmap & Current State
+# Reticle Shell Roadmap & Current State
 
 ## Project Vision
 Replace the stock CachyOS Noctalia setup with a custom, zero-bloat, Apple-inspired Dynamic Island desktop shell built in Quickshell v0.3+ and Hyprland 0.57.2+ Lua. All active minimal islands live grouped inside a single top `#000000` capsule reserving a fixed non-overlapping exclusive zone, with seamless hover (`extended`), click (`expanded`), and floating (`DetachedHost`) transitions.
 
 ## Architecture Map
-- `quickshell/delta/shell.qml` — Root entrypoint; instantiates hosts, overlays, and eager services (`PolkitService`, `NetworkService`, `NotifService`, `AudioService`, `PowerService`, `AirplaneService`, `AutoRotateService`, `BluetoothService`, `ProductivityService`, `DownloadService`, `WaterService`, `PomodoroService`, `CaptureToolsService`, `IdleInhibitorService`).
-- `quickshell/delta/core/` — `Theme.qml`, `Settings.qml`, `ShellState.qml`, `IslandRegistry.qml`, `IslandHost.qml`, `DetachedHost.qml`, `WorkspaceDots.qml`, `IpcRouter.qml`, `PolkitOverlay.qml`, `PowerOverlay.qml`, `BrightnessOverlay.qml`, `LockScreen.qml`.
-- `quickshell/delta/components/` — Reusable primitives (`PillSurface.qml`, `IconGlyph.qml`, `RingProgress.qml`, `DeltaSlider.qml`, `AppleCapsuleSlider.qml`, `IslandChrome.qml`, `SparklineGraph.qml`, `AirplaneIcon.qml`, `AutoRotateIcon.qml`, `ColorPickerIcon.qml`, `TimerGaugeIcon.qml`, `VideoCameraIcon.qml`, `VoiceRecIcon.qml`, `SpiderWebIcon.qml`, `BluetoothDeviceIcon.qml`, `WeatherIcon.qml`, `IssIcon.qml`, `AntigravityLogo.qml`, `PackageBoxIcon.qml`, `FlightMap.qml`, `MarketChart.qml`, `SettingsGearIcon.qml`, `QrCodeIcon.qml`, `TextOcrIcon.qml`, `FanGlyph.qml`, `CaffeineIcon.qml`).
-- `quickshell/delta/services/` — Native singletons (`SystemService`, `HyprlandService`, `PowerService`, `AudioService`, `NetworkService`, `BluetoothService`, `NotifService`, `PolkitService`, `TelemetryService`, `MediaService`, `AirplaneService`, `AutoRotateService`, `RecordingService`, `TimerService`, `ProductivityService`, `LocationService`, `WeatherService`, `IssService`, `AntigravityService`, `PackageService`, `FlightService`, `CryptoService`, `StockService`, `DownloadsService`, `GameAudioService`, `WaterService`, `CigaretteService`, `PomodoroService`, `CaptureToolsService`, `WandaService`, `FanService`, `IdleInhibitorService`).
-- `quickshell/delta/islands/` — Pluggable island modules.
+- `quickshell/reticle/shell.qml` — Root entrypoint; instantiates hosts, overlays, and eager services (`PolkitService`, `NetworkService`, `NotifService`, `AudioService`, `PowerService`, `AirplaneService`, `AutoRotateService`, `BluetoothService`, `ProductivityService`, `DownloadService`, `WaterService`, `PomodoroService`, `CaptureToolsService`, `IdleInhibitorService`).
+- `quickshell/reticle/core/` — `Theme.qml`, `Settings.qml`, `ShellState.qml`, `IslandRegistry.qml`, `IslandHost.qml`, `DetachedHost.qml`, `WorkspaceDots.qml`, `IpcRouter.qml`, `PolkitOverlay.qml`, `PowerOverlay.qml`, `BrightnessOverlay.qml`, `LockScreen.qml`.
+- `quickshell/reticle/components/` — Reusable primitives (`PillSurface.qml`, `IconGlyph.qml`, `RingProgress.qml`, `ReticleSlider.qml`, `AppleCapsuleSlider.qml`, `IslandChrome.qml`, `SparklineGraph.qml`, `AirplaneIcon.qml`, `AutoRotateIcon.qml`, `ColorPickerIcon.qml`, `TimerGaugeIcon.qml`, `VideoCameraIcon.qml`, `VoiceRecIcon.qml`, `SpiderWebIcon.qml`, `BluetoothDeviceIcon.qml`, `WeatherIcon.qml`, `IssIcon.qml`, `AntigravityLogo.qml`, `PackageBoxIcon.qml`, `FlightMap.qml`, `MarketChart.qml`, `SettingsGearIcon.qml`, `QrCodeIcon.qml`, `TextOcrIcon.qml`, `FanGlyph.qml`, `CaffeineIcon.qml`).
+- `quickshell/reticle/services/` — Native singletons (`SystemService`, `HyprlandService`, `PowerService`, `AudioService`, `NetworkService`, `BluetoothService`, `NotifService`, `PolkitService`, `TelemetryService`, `MediaService`, `AirplaneService`, `AutoRotateService`, `RecordingService`, `TimerService`, `ProductivityService`, `LocationService`, `WeatherService`, `IssService`, `AntigravityService`, `PackageService`, `FlightService`, `CryptoService`, `StockService`, `DownloadsService`, `GameAudioService`, `WaterService`, `CigaretteService`, `PomodoroService`, `CaptureToolsService`, `WandaService`, `FanService`, `IdleInhibitorService`).
+- `quickshell/reticle/islands/` — Pluggable island modules.
 
 ## Completed Phases
 - **Phase 1 (Done):** Core engine (`IslandHost`, `DetachedHost`, `ShellState`, `IslandRegistry`), Polkit auth overlay (half-blur scrim), App Launcher, Control Center shade (empty user-configurable `Home`), Wallpaper Carousel.
@@ -50,9 +50,9 @@ Replace the stock CachyOS Noctalia setup with a custom, zero-bloat, Apple-inspir
     - **Batch 9B (Done):** Wanda the Fish Quote Island (`WandaService`, animated `ClownfishSprite`, `WandaIsland` with `fortune -s` & `wl-copy`), Cooling Fan Telemetry (`FanService` multi-hardware hwmon + ThinkPad ACPI reader, spinning `FanGlyph`, `FanIsland` 270° radial arc gauge & multi-fan strip), and Caffeine Idle Inhibitor (`IdleInhibitorService` dual-layer Wayland `IdleInhibitor` + `systemd-inhibit` lock with timed presets, steaming `CaffeineIcon`, `IdleInhibitorIsland`)
 
 ## Active & Upcoming Phases
-- **Phase 5:** Delta Shell Settings App (dedicated settings interface — spec TBD).
+- **Phase 5:** Reticle Shell Settings App (dedicated settings interface — spec TBD).
 - **Phase 6:** System Integration & Hardware Modes:
   - Custom Hyprland keybinds
   - Caelestia terminal / clipboard / screenshot ports
   - ThinkPad Yoga 2-in-1 tablet/orientation mode toggle in Hot Settings
-- **Phase 7 (Endgame):** System-aware CachyOS Hyprland installer (evicts Noctalia cleanly, deploys modular `~/delta-shell/hypr/` Lua config, detects workstation vs. laptop/2-in-1 hardware, and installs/bootstraps Delta Shell end-to-end).
+- **Phase 7 (Endgame):** System-aware CachyOS Hyprland installer (evicts Noctalia cleanly, deploys modular `~/reticle-shell/hypr/` Lua config, detects workstation vs. laptop/2-in-1 hardware, and installs/bootstraps Reticle Shell end-to-end).

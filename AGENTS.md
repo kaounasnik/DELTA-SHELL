@@ -1,8 +1,8 @@
-# Delta Shell — Project Rules
+# Reticle Shell — Project Rules
 
 ## Stack & Live Environment
 - **OS / WM:** CachyOS Linux, Hyprland 0.57.2+ using **Lua config** (`~/.config/hypr/`), Fish shell.
-- **Shell:** Quickshell v0.3+ (Qt 6 / QML), live-linked from `~/.config/quickshell/delta` -> `~/delta-shell/quickshell/delta`.
+- **Shell:** Quickshell v0.3+ (Qt 6 / QML), live-linked from `~/.config/quickshell/reticle` -> `~/reticle-shell/quickshell/reticle`.
 - **Hardware:** Dell Precision 7520 workstation & Lenovo ThinkPad X1 Yoga Gen 7 (`tpacpi::kbd_backlight`, PipeWire, NetworkManager, BlueZ, UPower, PowerProfiles).
 - **Project Scope & Phase Status:** See @ROADMAP.md before planning new features or phases.
 

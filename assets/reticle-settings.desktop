@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=Reticle Settings
+GenericName=Reticle Shell Settings
+Comment=Configure Reticle Shell islands, home profiles, network, and system preferences
+Exec=reticle-settings
+Icon=reticle-settings
+Type=Application
+Terminal=false
+Categories=Settings;System;DesktopSettings;
+Keywords=reticle;settings;reticle-settings;preferences;islands;profiles;wifi;bluetooth;apps;region;
+StartupNotify=false

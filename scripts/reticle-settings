@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Open and focus Reticle Settings via running Quickshell IPC
+if qs -c reticle ipc call settings open >/dev/null 2>&1; then
+    exit 0
+fi
+
+# Clean fallback: if qs -c reticle is not running, start it via reticle-shell-launch (preserves UI scale)
+if ! pgrep -f "qs -c reticle" >/dev/null 2>&1; then
+    if command -v reticle-shell-launch >/dev/null 2>&1; then
+        setsid -f reticle-shell-launch </dev/null >/dev/null 2>&1
+    elif [[ -x "$HOME/.local/bin/reticle-shell-launch" ]]; then
+        setsid -f "$HOME/.local/bin/reticle-shell-launch" </dev/null >/dev/null 2>&1
+    else
+        nohup qs -c reticle >/dev/null 2>&1 &
+        disown || true
+    fi
+    for _ in $(seq 1 20); do
+        sleep 0.15
+        if qs -c reticle ipc call settings open >/dev/null 2>&1; then
+            exit 0
+        fi
+    done
+fi
+
+if command -v notify-send >/dev/null 2>&1; then
+    notify-send -a "Reticle Shell" "Reticle Settings" "Reticle Shell (qs -c reticle) is not running." || true
+fi
+exit 1
