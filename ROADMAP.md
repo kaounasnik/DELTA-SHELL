@@ -4,10 +4,12 @@
 Replace the stock CachyOS Noctalia setup with a custom, zero-bloat, Apple-inspired Dynamic Island desktop shell built in Quickshell v0.3+ and Hyprland 0.57.2+ Lua. All active minimal islands live grouped inside a single top `#000000` capsule reserving a fixed non-overlapping exclusive zone, with seamless hover (`extended`), click (`expanded`), and floating (`DetachedHost`) transitions.
 
 ## Architecture Map
-- `quickshell/reticle/shell.qml` — Root entrypoint; instantiates hosts, overlays, and eager services (`PolkitService`, `NetworkService`, `NotifService`, `AudioService`, `PowerService`, `AirplaneService`, `AutoRotateService`, `BluetoothService`, `ProductivityService`, `DownloadService`, `WaterService`, `PomodoroService`, `CaptureToolsService`, `IdleInhibitorService`).
+- `quickshell/reticle/shell.qml` — Root entrypoint; instantiates hosts, overlays, Reticle Settings, Reticle Shell Center, and eager services (`PolkitService`, `NetworkService`, `NotifService`, `AudioService`, `PowerService`, `AirplaneService`, `AutoRotateService`, `BluetoothService`, `ProductivityService`, `DownloadService`, `WaterService`, `PomodoroService`, `CaptureToolsService`, `IdleInhibitorService`, `SettingsService`, `HomeProfilesService`, `CenterService`).
 - `quickshell/reticle/core/` — `Theme.qml`, `Settings.qml`, `ShellState.qml`, `IslandRegistry.qml`, `IslandHost.qml`, `DetachedHost.qml`, `WorkspaceDots.qml`, `IpcRouter.qml`, `PolkitOverlay.qml`, `PowerOverlay.qml`, `BrightnessOverlay.qml`, `LockScreen.qml`.
-- `quickshell/reticle/components/` — Reusable primitives (`PillSurface.qml`, `IconGlyph.qml`, `RingProgress.qml`, `ReticleSlider.qml`, `AppleCapsuleSlider.qml`, `IslandChrome.qml`, `SparklineGraph.qml`, `AirplaneIcon.qml`, `AutoRotateIcon.qml`, `ColorPickerIcon.qml`, `TimerGaugeIcon.qml`, `VideoCameraIcon.qml`, `VoiceRecIcon.qml`, `SpiderWebIcon.qml`, `BluetoothDeviceIcon.qml`, `WeatherIcon.qml`, `IssIcon.qml`, `AntigravityLogo.qml`, `PackageBoxIcon.qml`, `FlightMap.qml`, `MarketChart.qml`, `SettingsGearIcon.qml`, `QrCodeIcon.qml`, `TextOcrIcon.qml`, `FanGlyph.qml`, `CaffeineIcon.qml`).
-- `quickshell/reticle/services/` — Native singletons (`SystemService`, `HyprlandService`, `PowerService`, `AudioService`, `NetworkService`, `BluetoothService`, `NotifService`, `PolkitService`, `TelemetryService`, `MediaService`, `AirplaneService`, `AutoRotateService`, `RecordingService`, `TimerService`, `ProductivityService`, `LocationService`, `WeatherService`, `IssService`, `AntigravityService`, `PackageService`, `FlightService`, `CryptoService`, `StockService`, `DownloadsService`, `GameAudioService`, `WaterService`, `CigaretteService`, `PomodoroService`, `CaptureToolsService`, `WandaService`, `FanService`, `IdleInhibitorService`).
+- `quickshell/reticle/settings/` — Translucent macOS Sequoia-style **Reticle Settings** (`ReticleSettingsWindow.qml`, Home dashboard profiles studio, Display & Qt UI Scale, Wi-Fi, Default Apps, App Shortcuts, Language & Region).
+- `quickshell/reticle/center/` — Translucent obsidian **Reticle Shell Center** (`ReticleCenterWindow.qml`, `TrailerStage.qml`, crash-proof dynamic `TrailerVideoPlayer.qml`, `ReticleBrandLogo.qml`, `MarkdownViewer.qml`).
+- `quickshell/reticle/components/` — Reusable primitives (`PillSurface.qml`, `IconGlyph.qml`, `RingProgress.qml`, `ReticleSlider.qml`, `AppleCapsuleSlider.qml`, `IslandChrome.qml`, `SparklineGraph.qml`, `AirplaneIcon.qml`, `AutoRotateIcon.qml`, `AutoHideBarIcon.qml`, `ColorPickerIcon.qml`, `TimerGaugeIcon.qml`, `VideoCameraIcon.qml`, `VoiceRecIcon.qml`, `SpiderWebIcon.qml`, `BluetoothDeviceIcon.qml`, `WeatherIcon.qml`, `IssIcon.qml`, `AntigravityLogo.qml`, `PackageBoxIcon.qml`, `FlightMap.qml`, `MarketChart.qml`, `SettingsGearIcon.qml`, `QrCodeIcon.qml`, `TextOcrIcon.qml`, `FanGlyph.qml`, `CaffeineIcon.qml`).
+- `quickshell/reticle/services/` — Native singletons (`SystemService`, `HyprlandService`, `PowerService`, `AudioService`, `NetworkService`, `BluetoothService`, `NotifService`, `PolkitService`, `TelemetryService`, `MediaService`, `AirplaneService`, `AutoRotateService`, `RecordingService`, `TimerService`, `ProductivityService`, `LocationService`, `WeatherService`, `IssService`, `AntigravityService`, `PackageService`, `FlightService`, `CryptoService`, `StockService`, `DownloadsService`, `GameAudioService`, `WaterService`, `CigaretteService`, `PomodoroService`, `CaptureToolsService`, `WandaService`, `FanService`, `IdleInhibitorService`, `SettingsService`, `HomeProfilesService`, `KeyboardLayoutService`, `DesktopShortcutsService`, `CenterService`).
 - `quickshell/reticle/islands/` — Pluggable island modules.
 
 ## Completed Phases
@@ -49,10 +51,27 @@ Replace the stock CachyOS Noctalia setup with a custom, zero-bloat, Apple-inspir
     - **Batch 9A (Done):** Settings Gear action tile (`SettingsGearIcon`), Region QR Scanner (`QrCodeIcon`), and Live-Text OCR Extractor (`TextOcrIcon`, `CaptureToolsService`, `scripts/region_capture.py`)
     - **Batch 9B (Done):** Wanda the Fish Quote Island (`WandaService`, animated `ClownfishSprite`, `WandaIsland` with `fortune -s` & `wl-copy`), Cooling Fan Telemetry (`FanService` multi-hardware hwmon + ThinkPad ACPI reader, spinning `FanGlyph`, `FanIsland` 270° radial arc gauge & multi-fan strip), and Caffeine Idle Inhibitor (`IdleInhibitorService` dual-layer Wayland `IdleInhibitor` + `systemd-inhibit` lock with timed presets, steaming `CaffeineIcon`, `IdleInhibitorIsland`)
 
-## Active & Upcoming Phases
-- **Phase 5:** Reticle Shell Settings App (dedicated settings interface — spec TBD).
-- **Phase 6:** System Integration & Hardware Modes:
-  - Custom Hyprland keybinds
-  - Caelestia terminal / clipboard / screenshot ports
-  - ThinkPad Yoga 2-in-1 tablet/orientation mode toggle in Hot Settings
-- **Phase 7 (Endgame):** System-aware CachyOS Hyprland installer (evicts Noctalia cleanly, deploys modular `~/reticle-shell/hypr/` Lua config, detects workstation vs. laptop/2-in-1 hardware, and installs/bootstraps Reticle Shell end-to-end).
+- **Phase 5 (Done — `v0.7-baseline`):** Reticle Shell Settings App (`ReticleSettingsWindow`, `SettingsService`, `HomeProfilesService`, `KeyboardLayoutService`, `DesktopShortcutsService`, native Qt 6 `QT_SCALE_FACTOR` UI scaling with 10-second revert safety via `reticle-shell-launch`, Auto-Hide Main Island toggle, Wi-Fi telemetry, Default Apps, `.desktop` shortcut creator, and Language & Region).
+- **Phase 6 (Done):** Reticle Shell Center (`quickshell/reticle/center/`, `CenterService`, `scripts/center_probe.py`, `ReticleCenterWindow.qml` translucent obsidian welcome & command hub with crash-proof dynamic `TrailerVideoPlayer.qml` + animated Optical HUD Standby Canvas, `assets/branding/` safe asset fallback, `by KAOUNASNIK` header, GitHub/Instagram/Email pills, 2×2 action grid with interactive `pacman -Syu` launcher, scrollable Markdown README viewer, hardware profile detector, `target: "center"` IPC, Control Center tile, `.desktop` app launcher entry, Hyprland float/center rule, and persistent `launchWelcomeOnStartup` startup hook in `scripts/reticle-shell-launch`).
+
+## Master Plan: Upcoming Phases (Phases 7–12)
+- **Phase 7:** Native System Utilities & Caelestia-Style Tools:
+  - Wayland Clipboard History pill (`cliphist` / `wl-paste` event-driven viewer with instant paste & image preview)
+  - Screenshot & Annotation Studio (region / window / monitor capture with quick copy, save, and OCR handoff)
+  - Quick Terminal scratchpad & custom Hyprland keybind integration
+- **Phase 8:** Hardware & 2-in-1 Yoga Modes:
+  - ThinkPad X1 Yoga 2-in-1 tablet/orientation mode switcher in Hot Settings & Control Center (`SW_TABLET_MODE` aware)
+  - Stylus / Wacom & touchscreen gesture ergonomics, on-screen keyboard handoff, and display profile presets
+- **Phase 9:** Audio, Display & Notification Polish:
+  - Per-application PipeWire volume mixer inside expanded Audio island
+  - Multi-monitor layout & refresh/scale profiles in Reticle Settings
+  - Rich Notification grouping, inline actions, and persistent Do Not Disturb schedules
+- **Phase 10:** Theme, Typography & Motion Studio:
+  - Curated monochrome & obsidian-glass presets, live accent token editor, and wallpaper-derived adaptive accents
+  - Expanded Settings preview & exportable/importable `settings.json` + Home profile bundles
+- **Phase 11:** Modular Hyprland 0.57.2+ Lua Config & Noctalia Eviction:
+  - Clean modular `~/reticle-shell/hypr/` Lua configuration (keybinds, layer blur rules, window rules, autostart, monitors, workspaces)
+  - Zero-remnant Noctalia eviction and clean `reticle-shell-launch` session bootstrap
+- **Phase 12 (Endgame):** System-Aware CachyOS Installer & Public Release (`v1.0`):
+  - Interactive hardware-aware installer detecting Workstation vs. Laptop vs. 2-in-1 Yoga
+  - Automated dependency check, icon/desktop/CLI deployment, `README.md` showcase with branding & trailer, and release tagging

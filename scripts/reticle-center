@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+focus_center() {
+    if command -v hyprctl >/dev/null 2>&1; then
+        hyprctl dispatch focuswindow 'title:^Reticle Shell Center$' >/dev/null 2>&1 || true
+    fi
+}
+
+# Open and focus Reticle Shell Center via running Quickshell IPC
+if qs -c reticle ipc call center open >/dev/null 2>&1; then
+    sleep 0.08
+    focus_center
+    exit 0
+fi
+
+# Clean fallback: if qs -c reticle is not running, start it via reticle-shell-launch (preserves UI scale)
+if ! pgrep -f "qs -c reticle" >/dev/null 2>&1; then
+    if command -v reticle-shell-launch >/dev/null 2>&1; then
+        setsid -f reticle-shell-launch </dev/null >/dev/null 2>&1
+    elif [[ -x "$HOME/.local/bin/reticle-shell-launch" ]]; then
+        setsid -f "$HOME/.local/bin/reticle-shell-launch" </dev/null >/dev/null 2>&1
+    else
+        nohup qs -c reticle >/dev/null 2>&1 &
+        disown || true
+    fi
+    for _ in $(seq 1 25); do
+        sleep 0.15
+        if qs -c reticle ipc call center open >/dev/null 2>&1; then
+            sleep 0.08
+            focus_center
+            exit 0
+        fi
+    done
+fi
+
+if command -v notify-send >/dev/null 2>&1; then
+    notify-send -a "Reticle Shell" "Reticle Shell Center" "Reticle Shell (qs -c reticle) is not running." || true
+fi
+exit 1

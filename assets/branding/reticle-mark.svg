@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Created with Inkscape (http://www.inkscape.org/) -->
+
+<svg
+   version="1.1"
+   id="svg1"
+   width="512"
+   height="512"
+   viewBox="0 0 512 512"
+   sodipodi:docname="reticle-mark.svg"
+   inkscape:version="1.4.4 (dcaf3e7d9e, 2026-05-05)"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns:xlink="http://www.w3.org/1999/xlink"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <defs
+     id="defs1">
+    <linearGradient
+       id="swatch6"
+       inkscape:swatch="solid">
+      <stop
+         style="stop-color:#ff0000;stop-opacity:1;"
+         offset="0"
+         id="stop6" />
+    </linearGradient>
+    <linearGradient
+       inkscape:collect="always"
+       xlink:href="#swatch6"
+       id="linearGradient6"
+       x1="0"
+       y1="98.96"
+       x2="103.68"
+       y2="98.96"
+       gradientUnits="userSpaceOnUse" />
+    <linearGradient
+       inkscape:collect="always"
+       xlink:href="#swatch6"
+       id="linearGradient7"
+       gradientUnits="userSpaceOnUse"
+       x1="0"
+       y1="98.96"
+       x2="103.68"
+       y2="98.96" />
+    <linearGradient
+       inkscape:collect="always"
+       xlink:href="#swatch6"
+       id="linearGradient8"
+       gradientUnits="userSpaceOnUse"
+       x1="0"
+       y1="98.96"
+       x2="103.68"
+       y2="98.96" />
+  </defs>
+  <sodipodi:namedview
+     id="namedview1"
+     pagecolor="#ffffff"
+     bordercolor="#000000"
+     borderopacity="0.25"
+     inkscape:showpageshadow="2"
+     inkscape:pageopacity="0.0"
+     inkscape:pagecheckerboard="true"
+     inkscape:deskcolor="#d1d1d1"
+     inkscape:zoom="1.0967791"
+     inkscape:cx="168.67572"
+     inkscape:cy="299.51338"
+     inkscape:window-width="1804"
+     inkscape:window-height="1014"
+     inkscape:window-x="0"
+     inkscape:window-y="0"
+     inkscape:window-maximized="1"
+     inkscape:current-layer="svg1">
+    <inkscape:page
+       x="0"
+       y="0"
+       width="512"
+       height="512"
+       id="page2"
+       margin="0"
+       bleed="0" />
+  </sodipodi:namedview>
+  <g
+     id="g1"
+     style="fill:url(#linearGradient6)"
+     transform="matrix(2.3204197,0,0,2.3204197,135.70944,26.371266)">
+    <path
+       style="fill:url(#linearGradient7)"
+       d="m 0,70.080001 v -0.32 h 0.27191392 0.27191392 l 5.59019526,-7.6 5.5901949,-7.6 L 31.542109,27.540708 51.36,0.52141565 51.624362,0.18070783 51.888724,-0.16 l 0.135952,0.32 0.135953,0.32 4.004344,5.4400001 4.004344,5.4399999 2.464755,3.36 2.464754,3.36 5.316509,7.2 5.31651,7.2 10.827407,14.72 10.827408,14.720001 2.65607,3.55202 2.65607,3.55202 0.4906,0.407162 0.4906,0.407162 v 0.280818 0.280818 L 90.96,70.3837 78.24,70.3674 74.4,65.001981 70.56,59.636562 61.44,47.106196 52.32,34.57583 52,34.576637 51.68,34.577444 43.872586,45.208722 36.065171,55.840001 30.752586,63.098832 25.44,70.357664 12.72,70.378833 0,70.400001 Z"
+       id="path2" />
+    <path
+       style="fill:url(#linearGradient8)"
+       d="m 48,167.68 v -30.4 H 30.72 13.44 v -3.52 -3.52 H 30.72 48 V 102.71147 75.182936 l 1.774631,-2.151468 1.77463,-2.151467 H 51.68 51.810739 l 1.77463,2.151467 L 55.36,75.182936 V 102.71147 130.24 H 72.8 90.24 v 3.52 3.52 H 72.8 55.36 v 30.4 30.4 H 51.68 48 Z"
+       id="path1" />
+  </g>
+</svg>

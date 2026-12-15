@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=Reticle Shell Center
+GenericName=Reticle Shell Welcome Hub
+Comment=Welcome hub, trailer, links, and documentation for Reticle Shell
+Exec=reticle-center
+Icon=reticle-center
+Type=Application
+Terminal=false
+Categories=System;Settings;
+Keywords=reticle;center;welcome;hello;reticle-center;readme;hardware;update;trailer;
+StartupNotify=false

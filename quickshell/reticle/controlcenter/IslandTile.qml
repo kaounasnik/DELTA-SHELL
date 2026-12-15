@@ -23,6 +23,7 @@ Item {
     readonly property bool isToggleTile: islandMeta.islandType === "toggle"
     readonly property bool isPowerTile: islandMeta.id === "power"
     readonly property bool isSettingsTile: islandMeta.id === "reticle-settings"
+    readonly property bool isCenterTile: islandMeta.id === "reticle-center"
     readonly property bool isQrScannerTile: islandMeta.id === "qr-scanner"
     readonly property bool isTextExtractorTile: islandMeta.id === "text-extractor"
     readonly property bool isAirplaneTile: islandMeta.id === "airplane"
@@ -968,6 +969,59 @@ Item {
                     }
                 }
 
+                // Reticle Shell Center bespoke optical chevron + stadia crosshair emblem
+                Shape {
+                    id: centerTileShape
+                    visible: tile.isCenterTile
+                    anchors.centerIn: parent
+                    width: 22
+                    height: 22
+                    preferredRendererType: Shape.CurveRenderer
+                    antialiasing: true
+
+                    property color markColor: (tile.isActive || tileArea.containsMouse || tileArea.pressed)
+                        ? Theme.critical
+                        : Theme.accentSurface(Theme.critical, 0.82)
+
+                    Behavior on markColor {
+                        ColorAnimation {
+                            duration: Theme.scaledDuration(140)
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+
+                    // Precision chevron
+                    ShapePath {
+                        fillColor: centerTileShape.markColor
+                        strokeColor: "transparent"
+                        startX: 11.0; startY: 2.0
+                        PathLine { x: 19.2; y: 10.6 }
+                        PathLine { x: 15.6; y: 10.6 }
+                        PathLine { x: 11.0; y: 5.8 }
+                        PathLine { x: 6.4; y: 10.6 }
+                        PathLine { x: 2.8; y: 10.6 }
+                        PathLine { x: 11.0; y: 2.0 }
+                    }
+                    // Vertical stadia bar
+                    ShapePath {
+                        fillColor: "transparent"
+                        strokeColor: centerTileShape.markColor
+                        strokeWidth: 1.7
+                        capStyle: ShapePath.RoundCap
+                        startX: 11.0; startY: 11.4
+                        PathLine { x: 11.0; y: 20.0 }
+                    }
+                    // Horizontal stadia bar
+                    ShapePath {
+                        fillColor: "transparent"
+                        strokeColor: centerTileShape.markColor
+                        strokeWidth: 1.6
+                        capStyle: ShapePath.RoundCap
+                        startX: 5.2; startY: 15.6
+                        PathLine { x: 16.8; y: 15.6 }
+                    }
+                }
+
                 // QR Code Scanner crisp grey vector QR glyph
                 QrCodeIcon {
                     visible: tile.isQrScannerTile
@@ -1023,6 +1077,7 @@ Item {
                 IconGlyph {
                     visible: !tile.isPowerTile
                         && !tile.isSettingsTile
+                        && !tile.isCenterTile
                         && !tile.isQrScannerTile
                         && !tile.isTextExtractorTile
                         && !tile.isAirplaneTile
@@ -1170,6 +1225,8 @@ Item {
             if (tile.isControlCenterOnlyTile) {
                 if (tile.isSettingsTile) {
                     SettingsService.openSettings("");
+                } else if (tile.isCenterTile) {
+                    CenterService.openCenter("");
                 } else if (tile.isQrScannerTile) {
                     CaptureToolsService.runQrScan();
                 } else if (tile.isTextExtractorTile) {

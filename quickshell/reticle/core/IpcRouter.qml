@@ -87,6 +87,14 @@ Scope {
         function openSettings(categoryId: string): bool {
             return SettingsService.openSettings(categoryId);
         }
+
+        function toggleCenter(): bool {
+            return CenterService.toggleCenter();
+        }
+
+        function openCenter(tab: string): bool {
+            return CenterService.openCenter(tab);
+        }
     }
 
     // Dedicated IPC target for Reticle Settings desktop launcher & CLI control
@@ -132,6 +140,27 @@ Scope {
                 monitorScale: SettingsService.monitorScale,
                 monitorName: SettingsService.monitorName
             });
+        }
+    }
+
+    // Dedicated IPC target for Reticle Shell Center desktop launcher, startup hook & CLI control
+    IpcHandler {
+        target: "center"
+
+        function open(): bool {
+            return CenterService.openCenter("");
+        }
+
+        function close(): void {
+            CenterService.closeCenter();
+        }
+
+        function toggle(): bool {
+            return CenterService.toggleCenter();
+        }
+
+        function openTab(tab: string): bool {
+            return CenterService.openCenter(tab);
         }
     }
 }

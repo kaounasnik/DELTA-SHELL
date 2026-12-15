@@ -7,6 +7,7 @@ set -euo pipefail
 CONFIG_BASE="${XDG_CONFIG_HOME:-$HOME/.config}"
 CONFIG_DIR="${CONFIG_BASE}/reticle"
 SCALE_ENV_FILE="${CONFIG_DIR}/scale.env"
+SETTINGS_JSON_FILE="${CONFIG_DIR}/settings.json"
 
 DO_RELOAD=0
 REOPEN_SETTINGS=0
@@ -266,6 +267,43 @@ if [[ "$REOPEN_SETTINGS" -eq 1 ]]; then
         fi
     done
     exit 0
+fi
+
+# Phase 6 Startup Hook: on normal session launch (NOT --reload / --reopen-settings),
+# check ~/.config/reticle/settings.json for launchWelcomeOnStartup (missing -> true).
+should_launch_welcome() {
+    if [[ ! -r "$SETTINGS_JSON_FILE" ]]; then
+        return 0
+    fi
+    if command -v python3 >/dev/null 2>&1; then
+        python3 - "$SETTINGS_JSON_FILE" <<'PYEOF'
+import json, sys
+try:
+    with open(sys.argv[1], "r", encoding="utf-8") as fh:
+        data = json.load(fh)
+    val = data.get("launchWelcomeOnStartup", True) if isinstance(data, dict) else True
+    sys.exit(0 if val is not False else 1)
+except Exception:
+    sys.exit(0)
+PYEOF
+        return $?
+    fi
+    if grep -Eq '"launchWelcomeOnStartup"[[:space:]]*:[[:space:]]*false' "$SETTINGS_JSON_FILE"; then
+        return 1
+    fi
+    return 0
+}
+
+if should_launch_welcome; then
+    (
+        for _ in $(seq 1 60); do
+            sleep 0.15
+            if qs -c reticle ipc call center open >/dev/null 2>&1; then
+                exit 0
+            fi
+        done
+    ) </dev/null >/dev/null 2>&1 &
+    disown || true
 fi
 
 exec qs -c reticle

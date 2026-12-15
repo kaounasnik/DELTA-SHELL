@@ -7,6 +7,7 @@ import "./services"
 import "./controlcenter"
 import "./launcher"
 import "./settings"
+import "./center"
 
 ShellRoot {
     id: root
@@ -28,6 +29,7 @@ ShellRoot {
     readonly property bool _idleInhibitorReady: IdleInhibitorService.active || !IdleInhibitorService.active
     readonly property bool _settingsReady: SettingsService.windowOpen || !SettingsService.windowOpen
     readonly property bool _homeProfilesReady: HomeProfilesService.hydrated || !HomeProfilesService.hydrated
+    readonly property bool _centerReady: CenterService.windowOpen || !CenterService.windowOpen
 
     // Native multi-monitor background wallpaper renderer (WlrLayer.Background)
     WallpaperLayer {
@@ -81,6 +83,11 @@ ShellRoot {
     // Phase 5: Translucent macOS Sequoia-style Reticle Settings App (visible: false when closed)
     ReticleSettingsWindow {
         id: reticleSettingsWindow
+    }
+
+    // Phase 6: Translucent obsidian Reticle Shell Center welcome & command hub (visible: false when closed)
+    ReticleCenterWindow {
+        id: reticleCenterWindow
     }
 
     IpcRouter {

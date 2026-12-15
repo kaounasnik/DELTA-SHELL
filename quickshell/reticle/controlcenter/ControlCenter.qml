@@ -576,6 +576,7 @@ PanelWindow {
                                     actionActive: (modelData.id === "power" && ShellState.powerOverlayOpen)
                                         || (modelData.id === "brightness" && ShellState.brightnessOverlayOpen)
                                         || (modelData.id === "reticle-settings" && SettingsService.windowOpen)
+                                        || (modelData.id === "reticle-center" && CenterService.windowOpen)
                                         || (modelData.id === "qr-scanner" && CaptureToolsService.busy && CaptureToolsService.activeMode === "qr")
                                         || (modelData.id === "text-extractor" && CaptureToolsService.busy && CaptureToolsService.activeMode === "ocr")
                                     toggleActive: (modelData.id === "autorotate" && AutoRotateService.enabled)

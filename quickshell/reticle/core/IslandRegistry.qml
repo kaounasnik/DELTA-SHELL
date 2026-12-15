@@ -174,6 +174,19 @@ Singleton {
             supportedStages: []
         },
         {
+            id: "reticle-center",
+            name: "Reticle Center",
+            category: "System",
+            islandType: "action",
+            controlCenterOnly: true,
+            hasExtended: false,
+            hasExpanded: false,
+            icon: "\uf05b",
+            accentToken: "critical",
+            componentUrl: "",
+            supportedStages: []
+        },
+        {
             id: "wifi",
             name: "Wi-Fi",
             category: "Connectivity",

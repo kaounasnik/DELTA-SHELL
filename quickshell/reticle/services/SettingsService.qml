@@ -36,6 +36,10 @@ Singleton {
     readonly property var defaultApps: Settings.defaultApps
     readonly property string activeHomeProfileId: Settings.activeHomeProfileId
     readonly property bool autoHideBar: Settings.autoHideBar
+    readonly property bool launchWelcomeOnStartup: Settings.launchWelcomeOnStartup
+    readonly property string githubUrl: Settings.githubUrl
+    readonly property string instagramUrl: Settings.instagramUrl
+    readonly property string contactEmail: Settings.contactEmail
 
     // =========================================================================
     // 2. WINDOW LIFECYCLE & NAVIGATION STATE
@@ -231,6 +235,42 @@ Singleton {
     function toggleAutoHideBar() {
         setAutoHideBar(!Settings.autoHideBar);
         return Settings.autoHideBar;
+    }
+
+    function setLaunchWelcomeOnStartup(val) {
+        const next = !!val;
+        if (Settings.launchWelcomeOnStartup === next) {
+            return;
+        }
+        Settings.launchWelcomeOnStartup = next;
+        Settings.save();
+    }
+
+    function setGithubUrl(url) {
+        const next = String(url || "").trim() || "https://github.com/kaounasnik/reticle-shell";
+        if (Settings.githubUrl === next) {
+            return;
+        }
+        Settings.githubUrl = next;
+        Settings.save();
+    }
+
+    function setInstagramUrl(url) {
+        const next = String(url || "").trim() || "https://instagram.com/";
+        if (Settings.instagramUrl === next) {
+            return;
+        }
+        Settings.instagramUrl = next;
+        Settings.save();
+    }
+
+    function setContactEmail(email) {
+        const next = String(email || "").trim();
+        if (Settings.contactEmail === next) {
+            return;
+        }
+        Settings.contactEmail = next;
+        Settings.save();
     }
 
     // =========================================================================

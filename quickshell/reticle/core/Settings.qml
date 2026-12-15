@@ -43,6 +43,12 @@ Singleton {
     property string activeHomeProfileId: "default"
     property bool autoHideBar: false
 
+    // Phase 6: Reticle Shell Center persistent schema
+    property bool launchWelcomeOnStartup: true
+    property string githubUrl: "https://github.com/kaounasnik/reticle-shell"
+    property string instagramUrl: "https://instagram.com/"
+    property string contactEmail: ""
+
     // Resolved absolute path expanding ~ or $HOME cleanly
     readonly property string resolvedWallpaperDir: resolvePath(wallpaperDir)
 
@@ -163,6 +169,16 @@ Singleton {
         const rawProfile = String(settingsAdapter.activeHomeProfileId || "default").trim();
         settings.activeHomeProfileId = rawProfile.length > 0 ? rawProfile : "default";
         settings.autoHideBar = settingsAdapter.autoHideBar === true;
+
+        // Phase 6 schema hydration (missing launchWelcomeOnStartup defaults to true on fresh installs)
+        settings.launchWelcomeOnStartup = settingsAdapter.launchWelcomeOnStartup !== false;
+        const rawGithub = (typeof settingsAdapter.githubUrl === "string") ? settingsAdapter.githubUrl.trim() : "";
+        settings.githubUrl = rawGithub.length > 0 ? rawGithub : "https://github.com/kaounasnik/reticle-shell";
+        const rawIg = (typeof settingsAdapter.instagramUrl === "string") ? settingsAdapter.instagramUrl.trim() : "";
+        settings.instagramUrl = rawIg.length > 0 ? rawIg : "https://instagram.com/";
+        settings.contactEmail = (typeof settingsAdapter.contactEmail === "string")
+            ? settingsAdapter.contactEmail.trim()
+            : "";
     }
 
     function nextShadeOpacity() {
@@ -225,6 +241,10 @@ Singleton {
         settingsAdapter.defaultApps = Object.assign({}, settings.defaultApps || ({}));
         settingsAdapter.activeHomeProfileId = settings.activeHomeProfileId;
         settingsAdapter.autoHideBar = settings.autoHideBar;
+        settingsAdapter.launchWelcomeOnStartup = settings.launchWelcomeOnStartup;
+        settingsAdapter.githubUrl = settings.githubUrl;
+        settingsAdapter.instagramUrl = settings.instagramUrl;
+        settingsAdapter.contactEmail = settings.contactEmail;
 
         settings.ignoreFileEvents = true;
         ignoreResetTimer.restart();
@@ -308,6 +328,10 @@ Singleton {
             property var defaultApps: ({})
             property string activeHomeProfileId: "default"
             property bool autoHideBar: false
+            property bool launchWelcomeOnStartup: true
+            property string githubUrl: "https://github.com/kaounasnik/reticle-shell"
+            property string instagramUrl: "https://instagram.com/"
+            property string contactEmail: ""
         }
     }
 }
