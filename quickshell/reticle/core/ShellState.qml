@@ -100,6 +100,10 @@ Singleton {
     // Emitted when the Reticle Settings window is requested via Control Center / IPC / ShellState
     signal settingsOpenRequested(string categoryId)
 
+    // Emitted to delegate wallpaper catalog scanning & updates to WallpaperService (single owner)
+    signal wallpaperRefreshRequested()
+    signal wallpaperChangeRequested(string path)
+
     // Color Picker process coordination state (transient, never persisted)
     property bool _pickerExited: false
     property bool _pickerStdoutDone: false
@@ -107,34 +111,6 @@ Singleton {
 
     // True once initial state.json read completes or initializes
     property bool hydrated: false
-
-    readonly property string wallpaperScanScript: [
-        "primary=\"$1\"",
-        "scan_dir() {",
-        "  find \"$1\" -maxdepth \"$2\" -type f \\( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' \\) 2>/dev/null | LC_ALL=C sort -f",
-        "}",
-        "res=\"\"",
-        "src=\"\"",
-        "if [ -n \"$primary\" ] && [ -d \"$primary\" ]; then",
-        "  res=\"$(scan_dir \"$primary\" 2)\"",
-        "  if [ -n \"$res\" ]; then",
-        "    src=\"$primary\"",
-        "  fi",
-        "fi",
-        "if [ -z \"$res\" ] && [ -d \"/usr/share/wallpapers\" ]; then",
-        "  res=\"$(scan_dir \"/usr/share/wallpapers\" 2)\"",
-        "  if [ -z \"$res\" ]; then",
-        "    res=\"$(scan_dir \"/usr/share/wallpapers\" 4)\"",
-        "  fi",
-        "  if [ -n \"$res\" ]; then",
-        "    src=\"/usr/share/wallpapers\"",
-        "  fi",
-        "fi",
-        "printf '%s\\n' \"$src\"",
-        "if [ -n \"$res\" ]; then",
-        "  printf '%s\\n' \"$res\"",
-        "fi"
-    ].join("\n")
 
     // Hard mutual-exclusion guards so two focus-grab / exclusive layers never deadlock
     onControlCenterOpenChanged: {
@@ -230,17 +206,6 @@ Singleton {
         }
     }
 
-    Component.onCompleted: {
-        refreshWallpapers();
-    }
-
-    Connections {
-        target: Settings
-        function onResolvedWallpaperDirChanged() {
-            state.refreshWallpapers();
-        }
-    }
-
     function resolveUserDir(rawPath) {
         const home = Quickshell.env("HOME") || "";
         const input = (typeof rawPath === "string") ? rawPath.trim() : "";
@@ -282,36 +247,19 @@ Singleton {
     }
 
     function refreshWallpapers() {
-        if (wallpaperScanProc.running) {
-            return;
-        }
-        const targetDir = resolveUserDir(Settings.wallpaperDir);
-        wallpaperScanProc.command = ["sh", "-c", wallpaperScanScript, "_", targetDir];
-        wallpapersScanning = true;
-        wallpaperScanProc.running = true;
+        wallpaperRefreshRequested();
     }
 
-    function parseWallpaperScan(rawOutput) {
-        const text = rawOutput || "";
-        const lines = text.split("\n");
-        const detectedSource = (lines.length > 0) ? lines[0].trim() : "";
-        const items = [];
-
-        for (let i = 1; i < lines.length; ++i) {
-            const p = lines[i].trim();
-            if (p.length === 0) {
-                continue;
-            }
-            items.push({
-                fileName: baseName(p),
-                filePath: p,
-                fileUrl: toFileUrl(p)
-            });
+    function syncWallpaperFromService(path) {
+        if (typeof path !== "string") {
+            return;
         }
-
-        items.sort((a, b) => a.fileName.localeCompare(b.fileName, undefined, { sensitivity: "base" }));
-        wallpaperSourceDir = detectedSource;
-        wallpaperList = items;
+        const trimmed = path.trim();
+        if (trimmed === currentWallpaper) {
+            return;
+        }
+        currentWallpaper = trimmed;
+        persistState();
     }
 
     function setWallpaper(path) {
@@ -324,6 +272,7 @@ Singleton {
         }
         currentWallpaper = trimmed;
         persistState();
+        wallpaperChangeRequested(trimmed);
     }
 
     function setCurrentWallpaper(path) {
@@ -1203,22 +1152,6 @@ Singleton {
         hotHideTimer.stop();
         colorPickerProc.running = false;
         colorNotifyProc.running = false;
-        wallpaperScanProc.running = false;
-    }
-
-    Process {
-        id: wallpaperScanProc
-
-        stdout: StdioCollector {
-            id: wallpaperStdout
-            onStreamFinished: {
-                state.parseWallpaperScan(wallpaperStdout.text);
-            }
-        }
-
-        onExited: (exitCode, exitStatus) => {
-            state.wallpapersScanning = false;
-        }
     }
 
     FileView {

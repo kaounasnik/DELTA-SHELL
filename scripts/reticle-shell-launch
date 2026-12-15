@@ -204,6 +204,32 @@ export QT_ENABLE_HIGHDPI_SCALING=1
 export QT_SCALE_FACTOR_ROUNDING_POLICY=PassThrough
 export QT_SCALE_FACTOR="$SCALE_VAL"
 
+# Phase 7: Ensure wallpaper daemon (swww-daemon or awww-daemon) is running detached once
+# so WallpaperService can re-apply the persisted wallpaper immediately at startup.
+ensure_wallpaper_daemon() {
+    local cli_bin="" daemon_bin=""
+    if command -v swww >/dev/null 2>&1 && command -v swww-daemon >/dev/null 2>&1; then
+        cli_bin="swww"
+        daemon_bin="swww-daemon"
+    elif command -v awww >/dev/null 2>&1 && command -v awww-daemon >/dev/null 2>&1; then
+        cli_bin="awww"
+        daemon_bin="awww-daemon"
+    else
+        return 0
+    fi
+
+    if ! "$cli_bin" query >/dev/null 2>&1 && ! pgrep -x "$daemon_bin" >/dev/null 2>&1; then
+        if command -v setsid >/dev/null 2>&1; then
+            setsid -f "$daemon_bin" </dev/null >/dev/null 2>&1 || true
+        else
+            nohup "$daemon_bin" </dev/null >/dev/null 2>&1 &
+            disown || true
+        fi
+    fi
+}
+
+ensure_wallpaper_daemon
+
 if [[ "$DO_RELOAD" -eq 1 ]]; then
     # Give FileView.writeAdapter() a brief beat to flush ~/.config/reticle/settings.json before SIGTERM
     if [[ "$DELAY_MS" =~ ^[0-9]+$ && "$DELAY_MS" -gt 0 ]]; then

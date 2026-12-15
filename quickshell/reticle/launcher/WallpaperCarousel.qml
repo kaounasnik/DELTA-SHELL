@@ -5,6 +5,7 @@ import Quickshell.Wayland
 import Quickshell.Hyprland
 import "../core"
 import "../components"
+import "../services"
 
 PanelWindow {
     id: carouselWindow
@@ -20,7 +21,8 @@ PanelWindow {
     readonly property int pillHeight: 296
     readonly property int cardSlotWidth: 272
 
-    readonly property int wallCount: ShellState.wallpaperList.length
+    readonly property var wallItems: WallpaperService.wallpapers
+    readonly property int wallCount: Array.isArray(wallItems) ? wallItems.length : 0
 
     // Obeys the empty Region {} click-through rule: strictly invisible once closed
     visible: ShellState.wallpaperCarouselOpen || openAnim.running || openProgress > 0.001
@@ -56,13 +58,13 @@ PanelWindow {
     }
 
     function indexForCurrentWallpaper() {
-        const list = ShellState.wallpaperList;
-        const curr = ShellState.currentWallpaper;
-        if (!curr || curr.length === 0) {
+        const list = wallItems;
+        const curr = WallpaperService.wallpaperPath;
+        if (!curr || curr.length === 0 || !Array.isArray(list)) {
             return 0;
         }
         for (let i = 0; i < list.length; ++i) {
-            if (list[i].filePath === curr) {
+            if (list[i].path === curr) {
                 return i;
             }
         }
@@ -70,8 +72,8 @@ PanelWindow {
     }
 
     function syncInitialSelection() {
-        const list = ShellState.wallpaperList;
-        if (list.length === 0) {
+        const list = wallItems;
+        if (!Array.isArray(list) || list.length === 0) {
             return;
         }
 
@@ -82,14 +84,13 @@ PanelWindow {
         syncedOnOpen = true;
         autoApplyArmed = true;
 
-        // If no wallpaper was applied yet, live-preview the first item right away
-        if (ShellState.currentWallpaper.length === 0) {
-            ShellState.setWallpaper(list[idx].filePath);
+        if (WallpaperService.wallpaperPath.length === 0) {
+            WallpaperService.setWallpaper(list[idx].path, true);
         }
     }
 
     function stepBy(delta) {
-        const count = ShellState.wallpaperList.length;
+        const count = wallCount;
         if (count === 0) {
             return;
         }
@@ -117,8 +118,8 @@ PanelWindow {
                 carouselWindow.syncInitialSelection();
 
                 openAnim.to = 1.0;
-                openAnim.duration = Theme.scaledDuration(200);
-                openAnim.easing.type = Easing.OutCubic;
+                openAnim.duration = Theme.scaledDuration(220);
+                openAnim.easing.type = Easing.OutExpo;
                 openAnim.start();
 
                 keyScope.forceActiveFocus();
@@ -127,13 +128,17 @@ PanelWindow {
                 carouselWindow.wheelAccum = 0;
 
                 openAnim.to = 0.0;
-                openAnim.duration = Theme.scaledDuration(150);
+                openAnim.duration = Theme.scaledDuration(130);
                 openAnim.easing.type = Easing.InCubic;
                 openAnim.start();
             }
         }
+    }
 
-        function onWallpaperListChanged() {
+    Connections {
+        target: WallpaperService
+
+        function onWallpapersChanged() {
             if (ShellState.wallpaperCarouselOpen && !carouselWindow.syncedOnOpen) {
                 carouselWindow.syncInitialSelection();
             }
@@ -144,19 +149,19 @@ PanelWindow {
         id: carouselPill
 
         anchors.horizontalCenter: parent.horizontalCenter
-        y: Math.round(14 + 14 * (1.0 - carouselWindow.openProgress))
+        y: Math.round(14 + 12 * (1.0 - carouselWindow.openProgress))
         width: carouselWindow.pillWidth
         height: carouselWindow.pillHeight
 
         radius: Theme.pillRadius
         color: Theme.shadeBg
         border.width: 1
-        border.color: Theme.borderHairline
+        border.color: Theme.shadeBorder
         clip: true
         antialiasing: true
 
         opacity: carouselWindow.openProgress
-        scale: 0.95 + 0.05 * carouselWindow.openProgress
+        scale: 0.94 + 0.06 * carouselWindow.openProgress
         transformOrigin: Item.Center
 
         onXChanged: carouselMask.changed()
@@ -201,92 +206,83 @@ PanelWindow {
 
             ColumnLayout {
                 anchors.fill: parent
-                anchors.leftMargin: 18
-                anchors.rightMargin: 18
+                anchors.leftMargin: 16
+                anchors.rightMargin: 16
                 anchors.topMargin: 14
                 anchors.bottomMargin: 14
                 spacing: 10
 
-                // Compact top bar
+                // Quiet Apple-style header row (zero tutorial chrome, zero colored borders)
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 8
-
-                    IconGlyph {
-                        glyph: "\uf03e"
-                        color: Theme.amber
-                        size: Theme.fontSm
-                    }
+                    spacing: 10
 
                     Text {
-                        text: "WALLPAPERS"
+                        text: "Wallpapers"
                         color: Theme.textPrimary
                         font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fontSm
-                        font.weight: Font.Bold
+                        font.pixelSize: Theme.fontMd
+                        font.weight: Font.DemiBold
                         textFormat: Text.PlainText
                     }
 
+                    // Neutral frosted count capsule
                     Rectangle {
                         visible: carouselWindow.wallCount > 0
-                        implicitWidth: countBadgeText.implicitWidth + 12
-                        implicitHeight: 20
+                        Layout.preferredWidth: countBadgeText.implicitWidth + 14
+                        Layout.preferredHeight: 20
                         radius: 10
-                        color: Theme.accentSurface(Theme.amber, 0.18)
-                        border.width: 1
-                        border.color: Theme.accentSurface(Theme.amber, 0.45)
+                        color: Qt.rgba(1, 1, 1, 0.10)
 
                         Text {
                             id: countBadgeText
                             anchors.centerIn: parent
                             text: (carouselList.currentIndex + 1) + " / " + carouselWindow.wallCount
-                            color: Theme.amber
+                            color: Theme.textPrimary
                             font.family: Theme.fontFamily
                             font.pixelSize: Theme.fontXs
+                            font.weight: Font.Medium
+                            font.features: ({ "tnum": 1 })
                             textFormat: Text.PlainText
                         }
                     }
 
-                    Text {
-                        visible: ShellState.wallpaperSourceDir.length > 0
+                    Item {
                         Layout.fillWidth: true
-                        text: ShellState.wallpaperSourceDir
+                    }
+
+                    Text {
+                        visible: carouselWindow.wallCount > 0
+                            && carouselList.currentIndex >= 0
+                            && carouselList.currentIndex < carouselWindow.wallCount
+                        text: {
+                            const item = carouselWindow.wallItems[carouselList.currentIndex];
+                            if (!item) return "";
+                            const tag = item.isStock ? "Stock" : "Library";
+                            return item.isGif ? (tag + " · Animated GIF") : tag;
+                        }
                         color: Theme.textMuted
                         font.family: Theme.fontFamily
                         font.pixelSize: Theme.fontXs
-                        elide: Text.ElideMiddle
-                        textFormat: Text.PlainText
-                    }
-
-                    Item {
-                        visible: ShellState.wallpaperSourceDir.length === 0
-                        Layout.fillWidth: true
-                    }
-
-                    Text {
-                        text: "←/→ or scroll · Enter/Esc done"
-                        color: Theme.textMuted
-                        font.family: Theme.fontFamily
-                        font.pixelSize: 9
+                        font.weight: Font.Medium
                         textFormat: Text.PlainText
                     }
                 }
 
-                // Hairline separator
+                // Whisper-thin divider
                 Rectangle {
                     Layout.fillWidth: true
-                    implicitHeight: 1
-                    color: Theme.borderHairline
+                    Layout.preferredHeight: 1
+                    color: Qt.rgba(1, 1, 1, 0.08)
                 }
 
-                // Horizontal Caelestia-style centered carousel
+                // Horizontal centered wallpaper carousel
                 Item {
                     id: carouselStage
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     clip: true
 
-                    // Mouse wheel & horizontal trackpad stepping mapped cleanly to currentIndex
                     WheelHandler {
                         id: wheelStepper
                         acceptedDevices: PointerDevice.AllDevices
@@ -319,23 +315,21 @@ PanelWindow {
                         keyNavigationEnabled: false
                         boundsBehavior: Flickable.StopAtBounds
 
-                        // Smoothly center the focused card inside the viewport
                         preferredHighlightBegin: Math.max(0, Math.round((width - carouselWindow.cardSlotWidth) / 2))
                         preferredHighlightEnd: preferredHighlightBegin + carouselWindow.cardSlotWidth
                         highlightRangeMode: ListView.StrictlyEnforceRange
                         highlightMoveDuration: Theme.scaledDuration(220)
                         highlightMoveVelocity: -1
 
-                        model: ShellState.wallpaperList
+                        model: carouselWindow.wallItems
 
-                        // Auto-apply live the instant focus changes
                         onCurrentIndexChanged: {
                             if (!carouselWindow.autoApplyArmed || !ShellState.wallpaperCarouselOpen) {
                                 return;
                             }
-                            const list = ShellState.wallpaperList;
-                            if (currentIndex >= 0 && currentIndex < list.length) {
-                                ShellState.setWallpaper(list[currentIndex].filePath);
+                            const list = carouselWindow.wallItems;
+                            if (Array.isArray(list) && currentIndex >= 0 && currentIndex < list.length) {
+                                WallpaperService.setWallpaper(list[currentIndex].path, true);
                             }
                         }
 
@@ -345,7 +339,13 @@ PanelWindow {
                             required property int index
 
                             readonly property bool isCurrent: carouselList.currentIndex === index
-                            readonly property bool isApplied: ShellState.currentWallpaper === modelData.filePath
+                            readonly property bool isApplied: WallpaperService.wallpaperPath === modelData.path
+                            readonly property bool isGif: modelData.isGif === true
+                            readonly property bool isStock: modelData.isStock === true
+                            readonly property string thumbUrl: {
+                                const _rev = WallpaperService.thumbnailRevision;
+                                return WallpaperService.thumbnailUrlFor(modelData.path);
+                            }
 
                             width: carouselWindow.cardSlotWidth
                             height: carouselList.height
@@ -357,19 +357,19 @@ PanelWindow {
                                 width: parent.width
                                 height: 212
 
-                                scale: cardItem.isCurrent ? 1.0 : 0.86
+                                scale: cardItem.isCurrent ? 1.0 : 0.88
                                 opacity: cardItem.isCurrent ? 1.0 : 0.56
 
                                 Behavior on scale {
                                     NumberAnimation {
                                         duration: Theme.scaledDuration(220)
-                                        easing.type: Easing.OutCubic
+                                        easing.type: Easing.OutExpo
                                     }
                                 }
 
                                 Behavior on opacity {
                                     NumberAnimation {
-                                        duration: Theme.scaledDuration(200)
+                                        duration: Theme.scaledDuration(180)
                                         easing.type: Easing.OutCubic
                                     }
                                 }
@@ -378,38 +378,66 @@ PanelWindow {
                                     anchors.fill: parent
                                     spacing: 8
 
-                                    // Rounded 16:9 thumbnail frame
+                                    // Concentric 16:9 thumbnail frame
                                     Rectangle {
                                         id: thumbBox
                                         Layout.fillWidth: true
                                         Layout.preferredHeight: 162
-                                        radius: 16
+                                        radius: 14
                                         color: Theme.bgPill
                                         clip: true
                                         antialiasing: true
                                         border.width: cardItem.isCurrent ? 2 : 1
                                         border.color: {
-                                            if (cardItem.isCurrent) return Theme.amber;
-                                            if (cardItem.isApplied) return Theme.positive;
-                                            return cardArea.containsMouse ? Qt.rgba(1, 1, 1, 0.35) : Theme.borderHairline;
+                                            if (cardItem.isCurrent) return Theme.systemAccent;
+                                            return cardArea.containsMouse
+                                                ? Qt.rgba(1, 1, 1, 0.24)
+                                                : Qt.rgba(1, 1, 1, 0.09);
                                         }
 
                                         Behavior on border.color {
                                             ColorAnimation { duration: Theme.animFast }
                                         }
 
+                                        // Cached 320x180 static PNG thumbnail (zero QML GIF decoding)
                                         Image {
                                             anchors.fill: parent
                                             anchors.margins: cardItem.isCurrent ? 2 : 1
-                                            source: cardItem.modelData.fileUrl
+                                            source: cardItem.thumbUrl
                                             asynchronous: true
                                             cache: true
                                             smooth: true
+                                            mipmap: true
                                             fillMode: Image.PreserveAspectCrop
-                                            sourceSize: Qt.size(480, 270)
+                                            sourceSize: Qt.size(320, 180)
                                         }
 
-                                        // Applied indicator dot
+                                        // Clean frosted pill GIF badge on animated items
+                                        Rectangle {
+                                            visible: cardItem.isGif
+                                            anchors.top: parent.top
+                                            anchors.left: parent.left
+                                            anchors.margins: 8
+                                            width: gifBadgeLabel.implicitWidth + 12
+                                            height: 18
+                                            radius: height / 2
+                                            color: Qt.rgba(0, 0, 0, 0.72)
+                                            border.width: 1
+                                            border.color: Qt.rgba(1, 1, 1, 0.14)
+
+                                            Text {
+                                                id: gifBadgeLabel
+                                                anchors.centerIn: parent
+                                                text: "GIF"
+                                                color: "#FFFFFF"
+                                                font.family: Theme.fontFamily
+                                                font.pixelSize: 9
+                                                font.weight: Font.DemiBold
+                                                textFormat: Text.PlainText
+                                            }
+                                        }
+
+                                        // Solid Apple fill check badge for active wallpaper
                                         Rectangle {
                                             visible: cardItem.isApplied
                                             anchors.top: parent.top
@@ -418,14 +446,12 @@ PanelWindow {
                                             width: 20
                                             height: 20
                                             radius: 10
-                                            color: Theme.bgPill
-                                            border.width: 1
-                                            border.color: Theme.positive
+                                            color: Theme.systemAccent
 
                                             IconGlyph {
                                                 anchors.centerIn: parent
                                                 glyph: "\uf00c"
-                                                color: Theme.positive
+                                                color: Theme.dynamicAccentText
                                                 size: 10
                                             }
                                         }
@@ -433,7 +459,7 @@ PanelWindow {
 
                                     Text {
                                         Layout.fillWidth: true
-                                        text: cardItem.modelData.fileName
+                                        text: cardItem.modelData.name
                                         color: cardItem.isCurrent ? Theme.textPrimary : Theme.textMuted
                                         font.family: Theme.fontFamily
                                         font.pixelSize: cardItem.isCurrent ? Theme.fontSm : Theme.fontXs
@@ -451,7 +477,7 @@ PanelWindow {
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: {
                                         if (carouselList.currentIndex === cardItem.index) {
-                                            ShellState.setWallpaper(cardItem.modelData.filePath);
+                                            WallpaperService.setWallpaper(cardItem.modelData.path, true);
                                         } else {
                                             carouselList.currentIndex = cardItem.index;
                                         }
@@ -469,16 +495,16 @@ PanelWindow {
 
                         IconGlyph {
                             Layout.alignment: Qt.AlignHCenter
-                            glyph: ShellState.wallpapersScanning ? "\uf110" : "\uf03e"
+                            glyph: WallpaperService.scanning ? "\uf110" : "\uf03e"
                             color: Theme.textMuted
                             size: Theme.fontLg
                         }
 
                         Text {
                             Layout.alignment: Qt.AlignHCenter
-                            text: ShellState.wallpapersScanning
+                            text: WallpaperService.scanning
                                 ? "Scanning wallpapers..."
-                                : "No wallpapers found in " + Settings.wallpaperDir + " or /usr/share/wallpapers"
+                                : "No wallpapers found in " + Settings.wallpaperDir
                             color: Theme.textMuted
                             font.family: Theme.fontFamily
                             font.pixelSize: Theme.fontXs

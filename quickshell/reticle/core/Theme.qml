@@ -9,20 +9,105 @@ Singleton {
 
     // Layer 1: Monochrome Neutral Surfaces
     readonly property color bgPill: "#000000"
-    readonly property color borderHairline: Qt.rgba(1, 1, 1, 0.12)
+    readonly property color borderHairline: {
+        if (dynamicThemeActive && _dynamicBorderInactive.length > 0) {
+            const c = Qt.color(_dynamicBorderInactive);
+            return Qt.rgba(c.r, c.g, c.b, 0.28);
+        }
+        return Qt.rgba(1, 1, 1, 0.12);
+    }
     readonly property color textPrimary: Qt.rgba(1, 1, 1, 0.95)
     readonly property color textMuted: Qt.rgba(1, 1, 1, 0.55)
     readonly property color tileOffBg: Qt.rgba(1, 1, 1, 0.06)
     readonly property color tileOffIcon: Qt.rgba(1, 1, 1, 0.35)
 
-    // Translucent Frosted-Glass Control Shade & Launcher Tokens (live-bound to Settings)
-    readonly property color shadeBg: Qt.rgba(0.05, 0.05, 0.07, Settings.shadeOpacity)
-    readonly property color shadeBorder: Qt.rgba(1, 1, 1, 0.14)
+    // Phase 7: Dynamic Wallpaper Theme Engine reactive state (updated live by ThemeEngineService)
+    property bool dynamicThemeActive: Settings.dynamicThemeEnabled
+    property string activeThemeMode: Settings.themeMode || "obsidian"
+    property string _dynamicAccent: ""
+    property string _dynamicAccentSoft: ""
+    property string _dynamicAccentText: ""
+    property string _dynamicSurfaceTint: ""
+    property string _dynamicBorderActive: ""
+    property string _dynamicBorderInactive: ""
 
-    // Global User-Configurable System Accent (live-bound to Settings)
-    readonly property color systemAccent: (Settings.systemAccent && Settings.systemAccent.trim().length > 0)
-        ? Settings.systemAccent.trim()
-        : "#F5F5F7"
+    function applyDynamicPalette(tokens, enabled, mode, manualAccentHex) {
+        dynamicThemeActive = !!enabled;
+        activeThemeMode = (typeof mode === "string" && mode.length > 0) ? mode : "obsidian";
+        if (tokens && typeof tokens === "object") {
+            _dynamicAccent = (typeof tokens.accent === "string") ? tokens.accent.trim() : "";
+            _dynamicAccentSoft = (typeof tokens.accentSoft === "string") ? tokens.accentSoft.trim() : "";
+            _dynamicAccentText = (typeof tokens.accentText === "string") ? tokens.accentText.trim() : "";
+            _dynamicSurfaceTint = (typeof tokens.surfaceTint === "string") ? tokens.surfaceTint.trim() : "";
+            _dynamicBorderActive = (typeof tokens.borderActive === "string") ? tokens.borderActive.trim() : "";
+            _dynamicBorderInactive = (typeof tokens.borderInactive === "string") ? tokens.borderInactive.trim() : "";
+        } else {
+            _dynamicAccent = (typeof manualAccentHex === "string") ? manualAccentHex.trim() : "";
+            _dynamicAccentSoft = "";
+            _dynamicAccentText = "";
+            _dynamicSurfaceTint = "";
+            _dynamicBorderActive = _dynamicAccent;
+            _dynamicBorderInactive = "";
+        }
+    }
+
+    // Translucent Frosted-Glass Control Shade & Launcher Tokens (live-bound to Settings + Dynamic Theme)
+    readonly property color shadeBg: {
+        if (dynamicThemeActive && _dynamicSurfaceTint.length > 0) {
+            const t = Qt.color(_dynamicSurfaceTint);
+            const boost = (activeThemeMode === "slate") ? 0.06 : 0.0;
+            return Qt.rgba(
+                Math.min(0.16, t.r + boost),
+                Math.min(0.16, t.g + boost),
+                Math.min(0.19, t.b + boost),
+                Settings.shadeOpacity
+            );
+        }
+        return Qt.rgba(0.05, 0.05, 0.07, Settings.shadeOpacity);
+    }
+    readonly property color shadeBorder: {
+        if (dynamicThemeActive && _dynamicBorderActive.length > 0) {
+            const c = Qt.color(_dynamicBorderActive);
+            return Qt.rgba(
+                0.55 + c.r * 0.45,
+                0.55 + c.g * 0.45,
+                0.55 + c.b * 0.45,
+                0.20
+            );
+        }
+        return Qt.rgba(1, 1, 1, 0.14);
+    }
+
+    // Global User-Configurable System Accent (live-bound to ThemeEngineService + Settings)
+    readonly property color systemAccent: {
+        if (dynamicThemeActive && _dynamicAccent.length > 0) {
+            return _dynamicAccent;
+        }
+        if (Settings.manualAccent && Settings.manualAccent.trim().length > 0) {
+            return Settings.manualAccent.trim();
+        }
+        return (Settings.systemAccent && Settings.systemAccent.trim().length > 0)
+            ? Settings.systemAccent.trim()
+            : "#0A84FF";
+    }
+
+    // Dedicated Dynamic Theme Tokens for surfaces, pills, and settings previews
+    readonly property color dynamicAccent: systemAccent
+    readonly property color dynamicAccentSoft: (_dynamicAccentSoft.length > 0)
+        ? _dynamicAccentSoft
+        : accentSurface(systemAccent, 0.18)
+    readonly property color dynamicAccentText: (_dynamicAccentText.length > 0)
+        ? _dynamicAccentText
+        : "#FFFFFF"
+    readonly property color dynamicSurfaceTint: (_dynamicSurfaceTint.length > 0)
+        ? _dynamicSurfaceTint
+        : "#07080B"
+    readonly property color dynamicBorderActive: (_dynamicBorderActive.length > 0)
+        ? _dynamicBorderActive
+        : systemAccent
+    readonly property color dynamicBorderInactive: (_dynamicBorderInactive.length > 0)
+        ? _dynamicBorderInactive
+        : Qt.rgba(1, 1, 1, 0.14)
 
     // Dedicated Symbol-Only Icon Accent Tokens
     readonly property color brightnessSunIcon: "#FFB36B"

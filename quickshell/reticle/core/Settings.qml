@@ -49,6 +49,13 @@ Singleton {
     property string instagramUrl: "https://instagram.com/"
     property string contactEmail: ""
 
+    // Phase 7: Wallpaper Engine & Dynamic Theme Engine persistent schema
+    property string wallpaperPath: ""
+    property string wallpaperTransition: "none"
+    property bool dynamicThemeEnabled: true
+    property string themeMode: "obsidian"
+    property string manualAccent: "#0A84FF"
+
     // Resolved absolute path expanding ~ or $HOME cleanly
     readonly property string resolvedWallpaperDir: resolvePath(wallpaperDir)
 
@@ -179,6 +186,21 @@ Singleton {
         settings.contactEmail = (typeof settingsAdapter.contactEmail === "string")
             ? settingsAdapter.contactEmail.trim()
             : "";
+
+        // Phase 7 schema hydration
+        settings.wallpaperPath = (typeof settingsAdapter.wallpaperPath === "string")
+            ? settingsAdapter.wallpaperPath.trim()
+            : "";
+        const rawTrans = String(settingsAdapter.wallpaperTransition || "none").trim().toLowerCase();
+        const validTrans = ["none", "wipe", "grow", "fade", "outer", "any", "simple", "wave", "center", "left", "right", "top", "bottom"];
+        settings.wallpaperTransition = (validTrans.indexOf(rawTrans) !== -1) ? rawTrans : "none";
+        settings.dynamicThemeEnabled = settingsAdapter.dynamicThemeEnabled !== false;
+        const rawMode = String(settingsAdapter.themeMode || "obsidian").trim().toLowerCase();
+        settings.themeMode = (rawMode === "obsidian" || rawMode === "slate" || rawMode === "light")
+            ? rawMode
+            : "obsidian";
+        const rawManualAcc = (typeof settingsAdapter.manualAccent === "string") ? settingsAdapter.manualAccent.trim() : "";
+        settings.manualAccent = /^#[0-9A-Fa-f]{6}$/.test(rawManualAcc) ? rawManualAcc.toUpperCase() : "#0A84FF";
     }
 
     function nextShadeOpacity() {
@@ -245,6 +267,11 @@ Singleton {
         settingsAdapter.githubUrl = settings.githubUrl;
         settingsAdapter.instagramUrl = settings.instagramUrl;
         settingsAdapter.contactEmail = settings.contactEmail;
+        settingsAdapter.wallpaperPath = settings.wallpaperPath;
+        settingsAdapter.wallpaperTransition = settings.wallpaperTransition;
+        settingsAdapter.dynamicThemeEnabled = settings.dynamicThemeEnabled;
+        settingsAdapter.themeMode = settings.themeMode;
+        settingsAdapter.manualAccent = settings.manualAccent;
 
         settings.ignoreFileEvents = true;
         ignoreResetTimer.restart();
@@ -332,6 +359,11 @@ Singleton {
             property string githubUrl: "https://github.com/kaounasnik/reticle-shell"
             property string instagramUrl: "https://instagram.com/"
             property string contactEmail: ""
+            property string wallpaperPath: ""
+            property string wallpaperTransition: "none"
+            property bool dynamicThemeEnabled: true
+            property string themeMode: "obsidian"
+            property string manualAccent: "#0A84FF"
         }
     }
 }

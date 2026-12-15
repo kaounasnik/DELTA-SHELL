@@ -30,6 +30,8 @@ ShellRoot {
     readonly property bool _settingsReady: SettingsService.windowOpen || !SettingsService.windowOpen
     readonly property bool _homeProfilesReady: HomeProfilesService.hydrated || !HomeProfilesService.hydrated
     readonly property bool _centerReady: CenterService.windowOpen || !CenterService.windowOpen
+    readonly property bool _wallpaperReady: WallpaperService.hydrated || !WallpaperService.hydrated
+    readonly property bool _themeEngineReady: ThemeEngineService.hydrated || !ThemeEngineService.hydrated
 
     // Native multi-monitor background wallpaper renderer (WlrLayer.Background)
     WallpaperLayer {

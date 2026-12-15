@@ -163,4 +163,70 @@ Scope {
             return CenterService.openCenter(tab);
         }
     }
+
+    // Phase 7: Dedicated IPC targets for Wallpaper Engine & Dynamic Theme Engine
+    IpcHandler {
+        target: "wallpaper"
+
+        function set(path: string): bool {
+            return WallpaperService.setWallpaper(path, true);
+        }
+
+        function next(): bool {
+            return WallpaperService.nextWallpaper();
+        }
+
+        function refresh(): void {
+            WallpaperService.refresh();
+        }
+
+        function status(): string {
+            return JSON.stringify({
+                wallpaperPath: WallpaperService.wallpaperPath,
+                isGif: WallpaperService.isGif,
+                transition: WallpaperService.transition,
+                backend: WallpaperService.backend,
+                daemonAvailable: WallpaperService.daemonAvailable,
+                daemonActive: WallpaperService.daemonActive,
+                daemonHandlingDesktop: WallpaperService.daemonHandlingDesktop,
+                swwwActive: WallpaperService.swwwActive,
+                count: Array.isArray(WallpaperService.wallpapers) ? WallpaperService.wallpapers.length : 0,
+                stockDir: WallpaperService.stockDir,
+                userDir: WallpaperService.userDir
+            });
+        }
+    }
+
+    IpcHandler {
+        target: "theme"
+
+        function setDynamic(enabled: bool): bool {
+            return ThemeEngineService.setDynamicThemeEnabled(enabled);
+        }
+
+        function setMode(mode: string): string {
+            return ThemeEngineService.setThemeMode(mode);
+        }
+
+        function setAccent(hexColor: string): bool {
+            return ThemeEngineService.setManualAccent(hexColor);
+        }
+
+        function reapply(): void {
+            ThemeEngineService.reapply();
+        }
+
+        function status(): string {
+            return JSON.stringify({
+                dynamicThemeEnabled: ThemeEngineService.dynamicThemeEnabled,
+                themeMode: ThemeEngineService.themeMode,
+                manualAccent: ThemeEngineService.manualAccent,
+                paletteSource: ThemeEngineService.paletteSource,
+                extracting: ThemeEngineService.extracting,
+                systemAccent: String(Theme.systemAccent),
+                dynamicBorderActive: String(Theme.dynamicBorderActive),
+                dynamicSurfaceTint: String(Theme.dynamicSurfaceTint)
+            });
+        }
+    }
 }
