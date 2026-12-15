@@ -37,3 +37,4 @@ singleton DesktopShortcutsService 1.0 DesktopShortcutsService.qml
 singleton CenterService 1.0 CenterService.qml
 singleton WallpaperService 1.0 WallpaperService.qml
 singleton ThemeEngineService 1.0 ThemeEngineService.qml
+singleton ScreensaverService 1.0 ScreensaverService.qml

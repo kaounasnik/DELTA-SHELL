@@ -11,7 +11,7 @@ SETTINGS_JSON_FILE="${CONFIG_DIR}/settings.json"
 
 DO_RELOAD=0
 REOPEN_SETTINGS=0
-REOPEN_CATEGORY="display"
+REOPEN_CATEGORY="appearance"
 WRITE_SCALE=""
 WRITE_ONLY=0
 DELAY_MS=180
@@ -25,7 +25,7 @@ Usage: reticle-shell-launch [options]
 Options:
   --reload               Cleanly replace any running `qs -c reticle` instance (detached).
   --reopen-settings      After IPC is ready, reopen Reticle Settings.
-  --category <id>        Settings category for --reopen-settings (default: display).
+  --category <id>        Settings category for --reopen-settings (default: appearance).
   --write-scale <val>    Atomically persist QT_SCALE_FACTOR=<val> (0.85..1.60) to scale.env.
   --write-only           Write scale.env and exit without launching or reloading qs.
   --delay-ms <ms>        Delay before stopping existing qs during --reload (default: 180).

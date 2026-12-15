@@ -236,6 +236,10 @@ Singleton {
         scanProc.running = true;
     }
 
+    function scanWallpapers() {
+        refresh();
+    }
+
     function setTransition(nextTransition) {
         // Instant wallpaper switching is enforced globally (zero wipe/unfold delay)
         transition = "none";

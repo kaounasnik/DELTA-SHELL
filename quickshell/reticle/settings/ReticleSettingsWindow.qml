@@ -56,10 +56,10 @@ FloatingWindow {
             external: false
         },
         {
-            id: "display",
-            label: "Appearance & Scale",
-            title: "Appearance & Scale",
-            icon: "display",
+            id: "appearance",
+            label: "Appearance",
+            title: "Appearance",
+            icon: "appearance",
             external: false
         },
         {
@@ -113,11 +113,18 @@ FloatingWindow {
         { categoryId: "islands", categoryLabel: "Islands", section: "Home Board", title: "Home Drag-and-Drop Board", settingKey: "islands-home", keywords: "islands dynamic island home board drag drop live widgets canvas minimal extended expanded" },
         { categoryId: "islands", categoryLabel: "Islands", section: "Home Profiles", title: "Home Profiles Switcher & Manager", settingKey: "islands-profiles", keywords: "profiles home profiles layout presets switch create rename duplicate delete" },
 
-        // Appearance & Scale
-        { categoryId: "display", categoryLabel: "Appearance & Scale", section: "Display & Scale", title: "Global Shell UI Scale", settingKey: "display-scale-slider", keywords: "scale ui scale dpi size small zoom display monitor magnification qt_scale_factor appearance" },
-        { categoryId: "display", categoryLabel: "Appearance & Scale", section: "Display & Scale", title: "Quick Scale Presets (100%–150%)", settingKey: "display-scale-presets", keywords: "scale ui scale dpi size small zoom presets 100 115 125 135 150 appearance" },
-        { categoryId: "display", categoryLabel: "Appearance & Scale", section: "Window & Appearance", title: "Window Glass Opacity", settingKey: "window-opacity", keywords: "opacity transparency glass blur translucency appearance window" },
-        { categoryId: "display", categoryLabel: "Appearance & Scale", section: "Window & Appearance", title: "Auto-Hide Main Island", settingKey: "auto-hide-bar", keywords: "auto-hide autohide hide bar top bar island fullscreen hover tuck overlay" },
+        // Appearance (Wallpapers, Dynamic Theme, Fonts, Screensaver, Display Scale & Glass)
+        { categoryId: "appearance", categoryLabel: "Appearance", section: "Wallpaper & GIFs", title: "Wallpaper & Playable GIF Gallery", settingKey: "appearance-wallpaper", keywords: "appearance wallpaper background gif animated gallery image picture swww awww" },
+        { categoryId: "appearance", categoryLabel: "Appearance", section: "Dynamic Theme & Colors", title: "Sync Colors with Wallpaper (Matugen)", settingKey: "appearance-dynamic-theme", keywords: "appearance theme matugen dynamic wallpaper color palette sync material you" },
+        { categoryId: "appearance", categoryLabel: "Appearance", section: "Dynamic Theme & Colors", title: "Theme Mode (Obsidian / Slate / Light)", settingKey: "appearance-theme-mode", keywords: "appearance theme mode dark light obsidian slate color" },
+        { categoryId: "appearance", categoryLabel: "Appearance", section: "Dynamic Theme & Colors", title: "Accent Color & Custom Hex", settingKey: "appearance-accent", keywords: "appearance accent color hex cobalt cyan emerald amber crimson titanium" },
+        { categoryId: "appearance", categoryLabel: "Appearance", section: "System-Wide Fonts", title: "Interface Font (Shell, GTK & Qt)", settingKey: "appearance-ui-font", keywords: "appearance font typeface sans ui gtk qt fontconfig" },
+        { categoryId: "appearance", categoryLabel: "Appearance", section: "System-Wide Fonts", title: "Monospace Font", settingKey: "appearance-mono-font", keywords: "appearance font typeface monospace code terminal nerd font" },
+        { categoryId: "appearance", categoryLabel: "Appearance", section: "Screensaver", title: "Screensaver Style & Live Preview", settingKey: "appearance-screensaver", keywords: "appearance screensaver radar datarain orbital oled hypridle idle" },
+        { categoryId: "appearance", categoryLabel: "Appearance", section: "Display Scale, Glass & Top Bar", title: "Global Shell UI Scale", settingKey: "display-scale-slider", keywords: "appearance scale ui scale dpi size small zoom display monitor magnification qt_scale_factor" },
+        { categoryId: "appearance", categoryLabel: "Appearance", section: "Display Scale, Glass & Top Bar", title: "Quick Scale Presets (100%–150%)", settingKey: "display-scale-presets", keywords: "appearance scale ui scale dpi size small zoom presets 100 115 125 135 150" },
+        { categoryId: "appearance", categoryLabel: "Appearance", section: "Display Scale, Glass & Top Bar", title: "Settings Glass Opacity", settingKey: "window-opacity", keywords: "appearance opacity transparency glass blur translucency window" },
+        { categoryId: "appearance", categoryLabel: "Appearance", section: "Display Scale, Glass & Top Bar", title: "Auto-Hide Main Island", settingKey: "auto-hide-bar", keywords: "appearance auto-hide autohide hide bar top bar island fullscreen hover tuck overlay" },
 
         // Default Apps
         { categoryId: "default-apps", categoryLabel: "Default Apps", section: "Core Applications", title: "Web Browser", settingKey: "app-browser", keywords: "browser web http https firefox chrome brave zen default apps" },
@@ -959,7 +966,8 @@ FloatingWindow {
                                             case "wifi": return wifiPageComp;
                                             case "bluetooth": return bluetoothPageComp;
                                             case "islands": return islandsPageComp;
-                                            case "display": return displayScalePageComp;
+                                            case "appearance":
+                                            case "display": return appearancePageComp;
                                             case "default-apps": return defaultAppsPageComp;
                                             case "app-shortcuts": return appShortcutsPageComp;
                                             case "language-region": return languageRegionPageComp;
@@ -1021,7 +1029,7 @@ FloatingWindow {
     Component { id: wifiPageComp; WifiPage {} }
     Component { id: bluetoothPageComp; BluetoothPage {} }
     Component { id: islandsPageComp; IslandsPage {} }
-    Component { id: displayScalePageComp; DisplayScalePage {} }
+    Component { id: appearancePageComp; AppearancePage {} }
     Component { id: defaultAppsPageComp; DefaultAppsPage {} }
     Component { id: appShortcutsPageComp; AppShortcutsPage {} }
     Component { id: languageRegionPageComp; LanguageRegionPage {} }

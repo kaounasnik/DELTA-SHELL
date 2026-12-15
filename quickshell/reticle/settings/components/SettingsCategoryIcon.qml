@@ -20,6 +20,7 @@ Rectangle {
         case "wifi": return "#0A84FF";
         case "bluetooth": return "#0A84FF";
         case "islands": return "#5E5CE6";
+        case "appearance": return "#AF52DE";
         case "display": return "#BF5AF2";
         case "default-apps": return "#32ADE6";
         case "app-shortcuts": return "#5856D6";
@@ -190,6 +191,56 @@ Rectangle {
                 radius: width / 2
                 color: "#5E5CE6"
                 antialiasing: true
+            }
+        }
+    }
+
+    // 4A. APPEARANCE: macOS-style artist paintbrush & palette silhouette
+    Shape {
+        visible: badge.kind === "appearance"
+        anchors.centerIn: parent
+        width: badge.s
+        height: badge.s
+        preferredRendererType: Shape.CurveRenderer
+        antialiasing: true
+
+        // Diagonal angled brush handle (upper-right to center)
+        ShapePath {
+            fillColor: badge.glyphColor
+            strokeColor: "transparent"
+            startX: 18.6 * badge.u; startY: 3.4 * badge.u
+            PathQuad { x: 20.6 * badge.u; y: 5.4 * badge.u; controlX: 20.8 * badge.u; controlY: 3.2 * badge.u }
+            PathLine { x: 12.6 * badge.u; y: 13.4 * badge.u }
+            PathLine { x: 10.6 * badge.u; y: 11.4 * badge.u }
+            PathLine { x: 18.6 * badge.u; y: 3.4 * badge.u }
+        }
+        // Crisp ferrule band separating handle and brush tip
+        ShapePath {
+            fillColor: "transparent"
+            strokeColor: badge.glyphColor
+            strokeWidth: 2.0 * badge.u
+            capStyle: ShapePath.RoundCap
+            startX: 9.8 * badge.u; startY: 12.2 * badge.u
+            PathLine { x: 11.8 * badge.u; y: 14.2 * badge.u }
+        }
+        // Organic teardrop brush bristles (lower-left)
+        ShapePath {
+            fillColor: badge.glyphColor
+            strokeColor: "transparent"
+            startX: 9.2 * badge.u; startY: 13.6 * badge.u
+            PathQuad { x: 10.4 * badge.u; y: 18.4 * badge.u; controlX: 11.8 * badge.u; controlY: 15.8 * badge.u }
+            PathQuad { x: 3.6 * badge.u; y: 20.0 * badge.u; controlX: 8.2 * badge.u; controlY: 21.2 * badge.u }
+            PathQuad { x: 6.2 * badge.u; y: 15.0 * badge.u; controlX: 5.4 * badge.u; controlY: 17.6 * badge.u }
+            PathQuad { x: 9.2 * badge.u; y: 13.6 * badge.u; controlX: 7.2 * badge.u; controlY: 13.2 * badge.u }
+        }
+        // Subtle floating pigment dot (top-left) for visual balance
+        ShapePath {
+            fillColor: badge.glyphColor
+            strokeColor: "transparent"
+            PathAngleArc {
+                centerX: 6.4 * badge.u; centerY: 7.2 * badge.u
+                radiusX: 1.7 * badge.u; radiusY: 1.7 * badge.u
+                startAngle: 0; sweepAngle: 360
             }
         }
     }

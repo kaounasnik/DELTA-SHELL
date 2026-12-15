@@ -49,12 +49,15 @@ Singleton {
     property string instagramUrl: "https://instagram.com/"
     property string contactEmail: ""
 
-    // Phase 7: Wallpaper Engine & Dynamic Theme Engine persistent schema
+    // Phase 7: Wallpaper Engine, Dynamic Theme Engine, Fonts & Screensaver persistent schema
     property string wallpaperPath: ""
     property string wallpaperTransition: "none"
     property bool dynamicThemeEnabled: true
     property string themeMode: "obsidian"
     property string manualAccent: "#0A84FF"
+    property string uiFont: ""
+    property string monoFont: ""
+    property string screensaverStyle: "radar"
 
     // Resolved absolute path expanding ~ or $HOME cleanly
     readonly property string resolvedWallpaperDir: resolvePath(wallpaperDir)
@@ -201,6 +204,10 @@ Singleton {
             : "obsidian";
         const rawManualAcc = (typeof settingsAdapter.manualAccent === "string") ? settingsAdapter.manualAccent.trim() : "";
         settings.manualAccent = /^#[0-9A-Fa-f]{6}$/.test(rawManualAcc) ? rawManualAcc.toUpperCase() : "#0A84FF";
+        settings.uiFont = (typeof settingsAdapter.uiFont === "string") ? settingsAdapter.uiFont.trim() : "";
+        settings.monoFont = (typeof settingsAdapter.monoFont === "string") ? settingsAdapter.monoFont.trim() : "";
+        const rawSaver = String(settingsAdapter.screensaverStyle || "radar").trim();
+        settings.screensaverStyle = rawSaver.length > 0 ? rawSaver : "radar";
     }
 
     function nextShadeOpacity() {
@@ -272,6 +279,9 @@ Singleton {
         settingsAdapter.dynamicThemeEnabled = settings.dynamicThemeEnabled;
         settingsAdapter.themeMode = settings.themeMode;
         settingsAdapter.manualAccent = settings.manualAccent;
+        settingsAdapter.uiFont = settings.uiFont;
+        settingsAdapter.monoFont = settings.monoFont;
+        settingsAdapter.screensaverStyle = settings.screensaverStyle;
 
         settings.ignoreFileEvents = true;
         ignoreResetTimer.restart();
@@ -364,6 +374,9 @@ Singleton {
             property bool dynamicThemeEnabled: true
             property string themeMode: "obsidian"
             property string manualAccent: "#0A84FF"
+            property string uiFont: ""
+            property string monoFont: ""
+            property string screensaverStyle: "radar"
         }
     }
 }

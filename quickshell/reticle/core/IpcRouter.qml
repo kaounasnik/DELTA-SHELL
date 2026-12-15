@@ -114,7 +114,8 @@ Scope {
         }
 
         function openCategory(cat: string): bool {
-            return SettingsService.openSettings(cat);
+            const norm = String(cat || "").trim().toLowerCase();
+            return SettingsService.openSettings(norm === "display" ? "appearance" : cat);
         }
 
         function applyScale(scale: real): void {
@@ -226,6 +227,38 @@ Scope {
                 systemAccent: String(Theme.systemAccent),
                 dynamicBorderActive: String(Theme.dynamicBorderActive),
                 dynamicSurfaceTint: String(Theme.dynamicSurfaceTint)
+            });
+        }
+    }
+
+    IpcHandler {
+        target: "screensaver"
+
+        function select(id: string): bool {
+            return ScreensaverService.selectScreensaver(id);
+        }
+
+        function refresh(): void {
+            ScreensaverService.scanScreensavers();
+        }
+
+        function importFile(path: string): bool {
+            return ScreensaverService.importScreensaver(path);
+        }
+
+        function createTemplate(): bool {
+            return ScreensaverService.createTemplateQml();
+        }
+
+        function status(): string {
+            return JSON.stringify({
+                selectedId: ScreensaverService.selectedId,
+                selected: ScreensaverService.selectedScreensaver,
+                count: Array.isArray(ScreensaverService.screensavers) ? ScreensaverService.screensavers.length : 0,
+                screensavers: ScreensaverService.screensavers,
+                builtinDir: ScreensaverService.builtinDir,
+                userDir: ScreensaverService.userDir,
+                errorMessage: ScreensaverService.errorMessage
             });
         }
     }

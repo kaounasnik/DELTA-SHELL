@@ -90,6 +90,7 @@ Singleton {
             ? Settings.systemAccent.trim()
             : "#0A84FF";
     }
+    readonly property color accent: systemAccent
 
     // Dedicated Dynamic Theme Tokens for surfaces, pills, and settings previews
     readonly property color dynamicAccent: systemAccent
@@ -216,8 +217,15 @@ Singleton {
         return neutral;
     }
 
-    // Typography (live-bound to Settings)
-    readonly property string fontFamily: Settings.fontFamily || "JetBrainsMono Nerd Font"
+    // Typography (live-bound to SettingsService / Settings uiFont & monoFont with built-in fallbacks)
+    readonly property string defaultFontFamily: Settings.fontFamily || "JetBrainsMono Nerd Font"
+    readonly property string defaultMonoFontFamily: "JetBrainsMono Nerd Font"
+    readonly property string fontFamily: (Settings.uiFont && Settings.uiFont.trim().length > 0)
+        ? Settings.uiFont.trim()
+        : defaultFontFamily
+    readonly property string monoFontFamily: (Settings.monoFont && Settings.monoFont.trim().length > 0)
+        ? Settings.monoFont.trim()
+        : defaultMonoFontFamily
     readonly property int fontXs: 10
     readonly property int fontSm: 12
     readonly property int fontMd: 14

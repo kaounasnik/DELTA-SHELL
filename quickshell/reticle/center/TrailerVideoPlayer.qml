@@ -10,6 +10,8 @@ Item {
 
     property url sourceUrl: ""
     property bool active: false
+    property bool muted: false
+    property bool showControls: true
     signal loadFailed()
 
     readonly property bool isPlaying: mediaPlayer.playbackState === MediaPlayer.PlayingState
@@ -47,8 +49,8 @@ Item {
 
     AudioOutput {
         id: audioOut
-        muted: false
-        volume: 0.85
+        muted: playerRoot.muted
+        volume: playerRoot.muted ? 0.0 : 0.85
     }
 
     MediaPlayer {
@@ -73,6 +75,8 @@ Item {
     MouseArea {
         id: stageHoverArea
         anchors.fill: parent
+        visible: playerRoot.showControls
+        enabled: playerRoot.showControls
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
         onClicked: {
@@ -90,6 +94,7 @@ Item {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         height: 68
+        visible: playerRoot.showControls
         opacity: (stageHoverArea.containsMouse || transportHover.containsMouse || !playerRoot.isPlaying) ? 1.0 : 0.0
         gradient: Gradient {
             GradientStop { position: 0.0; color: "transparent" }
@@ -117,7 +122,7 @@ Item {
         border.color: Qt.rgba(1, 1, 1, 0.12)
         antialiasing: true
         opacity: (stageHoverArea.containsMouse || transportHover.containsMouse || !playerRoot.isPlaying) ? 1.0 : 0.0
-        visible: opacity > 0.01
+        visible: playerRoot.showControls && opacity > 0.01
 
         Behavior on opacity {
             NumberAnimation { duration: Theme.scaledDuration(180); easing.type: Easing.OutCubic }

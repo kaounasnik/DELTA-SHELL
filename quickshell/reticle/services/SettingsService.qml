@@ -40,6 +40,9 @@ Singleton {
     readonly property string githubUrl: Settings.githubUrl
     readonly property string instagramUrl: Settings.instagramUrl
     readonly property string contactEmail: Settings.contactEmail
+    readonly property string uiFont: Settings.uiFont
+    readonly property string monoFont: Settings.monoFont
+    readonly property string screensaverStyle: Settings.screensaverStyle
 
     // =========================================================================
     // 2. WINDOW LIFECYCLE & NAVIGATION STATE
@@ -113,6 +116,14 @@ Singleton {
     property bool monitorInfoLoaded: false
     property bool monitorInfoLoading: false
 
+    // System-wide font discovery & application state (on-demand via font_manager.py)
+    property var availableSansFonts: []
+    property var availableMonoFonts: []
+    property bool fontsLoading: false
+    property bool fontsApplying: false
+    property string fontsError: ""
+    property var _queuedFontPayload: null
+
     property string _pendingOpenCategory: ""
 
     readonly property string launcherScriptPath: {
@@ -130,6 +141,9 @@ Singleton {
     )
     readonly property string defaultAppsScriptPath: decodeURIComponent(
         Qt.resolvedUrl("../scripts/default_apps.py").toString().replace(/^file:\/\//, "")
+    )
+    readonly property string fontManagerScriptPath: decodeURIComponent(
+        Qt.resolvedUrl("../scripts/font_manager.py").toString().replace(/^file:\/\//, "")
     )
 
     // =========================================================================
@@ -273,6 +287,52 @@ Singleton {
         Settings.save();
     }
 
+    function setScreensaverStyle(style) {
+        const cleaned = String(style || "radar").trim();
+        const next = cleaned.length > 0 ? cleaned : "radar";
+        if (Settings.screensaverStyle === next) {
+            return next;
+        }
+        Settings.screensaverStyle = next;
+        Settings.save();
+        return next;
+    }
+
+    function refreshFonts() {
+        if (fontListProc.running) {
+            return;
+        }
+        fontsLoading = true;
+        fontsError = "";
+        fontListProc.command = ["python3", fontManagerScriptPath, "list"];
+        fontListProc.running = true;
+    }
+
+    function setFonts(nextUiFont, nextMonoFont) {
+        const ui = (nextUiFont !== undefined && nextUiFont !== null) ? String(nextUiFont).trim() : Settings.uiFont;
+        const mono = (nextMonoFont !== undefined && nextMonoFont !== null) ? String(nextMonoFont).trim() : Settings.monoFont;
+
+        if (Settings.uiFont !== ui || Settings.monoFont !== mono) {
+            Settings.uiFont = ui;
+            Settings.monoFont = mono;
+            Settings.save();
+        }
+
+        const payload = { uiFont: ui, monoFont: mono };
+        if (fontApplyProc.running) {
+            _queuedFontPayload = payload;
+            return;
+        }
+        _runFontApply(payload);
+    }
+
+    function _runFontApply(payload) {
+        fontsApplying = true;
+        fontsError = "";
+        fontApplyProc.command = ["python3", fontManagerScriptPath, "apply", JSON.stringify(payload)];
+        fontApplyProc.running = true;
+    }
+
     // =========================================================================
     // GLOBAL SHELL UI SCALE (QT_SCALE_FACTOR + 10-SECOND SAFETY CONFIRMATION)
     // =========================================================================
@@ -287,7 +347,7 @@ Singleton {
         const reopenFlag = reopenSettings ? "--reopen-settings" : "";
         Quickshell.execDetached([
             "sh", "-c",
-            "L=\"$1\"; [ -x \"$L\" ] || L=\"$2\"; if [ -n \"$4\" ]; then exec \"$L\" --write-scale \"$3\" --reload \"$4\" --category display; else exec \"$L\" --write-scale \"$3\" --reload; fi",
+            "L=\"$1\"; [ -x \"$L\" ] || L=\"$2\"; if [ -n \"$4\" ]; then exec \"$L\" --write-scale \"$3\" --reload \"$4\" --category appearance; else exec \"$L\" --write-scale \"$3\" --reload; fi",
             "_",
             launcherScriptPath,
             fallbackLauncherScriptPath,
@@ -495,13 +555,13 @@ Singleton {
     // =========================================================================
     function _normalizeCategory(categoryId) {
         const c = String(categoryId || "").trim().toLowerCase();
-        if (c === "appearance" || c === "scale" || c === "display-scale") {
-            return "display";
+        if (c === "appearance" || c === "display" || c === "scale" || c === "display-scale" || c === "wallpaper" || c === "theme" || c === "fonts" || c === "screensaver") {
+            return "appearance";
         }
         if (c === "shortcuts" || c === "desktop" || c === "desktop-creator" || c === "apps") {
             return "app-shortcuts";
         }
-        if (c === "about" || c === "wifi" || c === "bluetooth" || c === "islands" || c === "display" || c === "default-apps" || c === "app-shortcuts" || c === "language-region") {
+        if (c === "about" || c === "wifi" || c === "bluetooth" || c === "islands" || c === "appearance" || c === "default-apps" || c === "app-shortcuts" || c === "language-region") {
             return c;
         }
         return "";
@@ -610,8 +670,12 @@ Singleton {
             refreshSystemAbout();
         } else if (catId === "bluetooth") {
             openBlueman();
-        } else if (catId === "display") {
+        } else if (catId === "appearance") {
             refreshMonitorInfo();
+            ScreensaverService.scanScreensavers();
+            if (availableSansFonts.length === 0 && availableMonoFonts.length === 0) {
+                refreshFonts();
+            }
         } else if (catId === "default-apps") {
             refreshDefaultApps();
         } else if (catId === "app-shortcuts") {
@@ -1090,6 +1154,71 @@ Singleton {
         }
     }
 
+    Process {
+        id: fontListProc
+
+        stdout: StdioCollector {
+            id: fontListStdout
+            onStreamFinished: {
+                const raw = String(fontListStdout.text || "").trim();
+                if (raw.length === 0) {
+                    return;
+                }
+                try {
+                    const parsed = JSON.parse(raw);
+                    if (Array.isArray(parsed.sans)) {
+                        svc.availableSansFonts = parsed.sans;
+                    }
+                    if (Array.isArray(parsed.monospace)) {
+                        svc.availableMonoFonts = parsed.monospace;
+                    }
+                    svc.fontsError = "";
+                } catch (e) {
+                    svc.fontsError = "Failed to enumerate system fonts";
+                    console.warn("[Reticle:SettingsService] font list parse error:", e);
+                }
+            }
+        }
+
+        onExited: (exitCode, exitStatus) => {
+            svc.fontsLoading = false;
+            if (exitCode !== 0 && svc.fontsError.length === 0) {
+                svc.fontsError = "Unable to query fontconfig";
+            }
+        }
+    }
+
+    Process {
+        id: fontApplyProc
+
+        stdout: StdioCollector {
+            id: fontApplyStdout
+            onStreamFinished: {
+                const raw = String(fontApplyStdout.text || "").trim();
+                if (raw.length === 0) {
+                    return;
+                }
+                try {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && parsed.ok === false && parsed.error) {
+                        svc.fontsError = String(parsed.error);
+                    } else {
+                        svc.fontsError = "";
+                    }
+                } catch (e) {}
+            }
+        }
+
+        onExited: (exitCode, exitStatus) => {
+            svc.fontsApplying = false;
+            if (svc._queuedFontPayload) {
+                const nextPayload = svc._queuedFontPayload;
+                svc._queuedFontPayload = null;
+                svc._runFontApply(nextPayload);
+            }
+        }
+    }
+
     Component.onDestruction: {
         openDelayTimer.stop();
         focusWindowTimer.stop();
@@ -1103,5 +1232,7 @@ Singleton {
         defaultAppsSetProc.running = false;
         timezoneProc.running = false;
         monitorScaleProc.running = false;
+        fontListProc.running = false;
+        fontApplyProc.running = false;
     }
 }
