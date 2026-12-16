@@ -22,6 +22,7 @@ FloatingWindow {
 
     readonly property var tabOptions: [
         { value: "overview", label: "Overview" },
+        { value: "keybinds", label: "Keybinds" },
         { value: "readme", label: "README" },
         { value: "hardware", label: "Hardware" }
     ]
@@ -383,9 +384,12 @@ FloatingWindow {
                     CenterService.selectTab("overview");
                     event.accepted = true;
                 } else if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_2) {
-                    CenterService.selectTab("readme");
+                    CenterService.selectTab("keybinds");
                     event.accepted = true;
                 } else if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_3) {
+                    CenterService.selectTab("readme");
+                    event.accepted = true;
+                } else if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_4) {
                     CenterService.selectTab("hardware");
                     event.accepted = true;
                 }
@@ -463,13 +467,13 @@ FloatingWindow {
                         }
                     }
 
-                    // Center: Apple-style segmented tab switcher (Overview · README · Hardware)
+                    // Center: Apple-style segmented tab switcher (Overview · Keybinds · README · Hardware)
                     SettingsSegmentedControl {
                         id: tabSwitcher
                         anchors.centerIn: parent
                         options: centerWin.tabOptions
                         currentValue: CenterService.activeTab
-                        segmentMinWidth: 74
+                        segmentMinWidth: 66
                         onSelected: value => CenterService.selectTab(value)
                     }
 
@@ -613,6 +617,7 @@ FloatingWindow {
                             x: Math.round((bodyFlick.width - width) * 0.5)
                             y: 20
                             implicitHeight: {
+                                if (CenterService.activeTab === "keybinds") return keybindsTabCol.implicitHeight;
                                 if (CenterService.activeTab === "readme") return readmeTabCol.implicitHeight;
                                 if (CenterService.activeTab === "hardware") return hardwareTabCol.implicitHeight;
                                 return overviewTabCol.implicitHeight;
@@ -1029,7 +1034,22 @@ FloatingWindow {
                             }
 
                             // =================================================
-                            // TAB 2: README VIEWER
+                            // TAB 2: KEYBINDS REFERENCE
+                            // =================================================
+                            ColumnLayout {
+                                id: keybindsTabCol
+                                visible: CenterService.activeTab === "keybinds"
+                                width: parent.width
+                                spacing: 12
+
+                                KeybindsReferenceView {
+                                    Layout.fillWidth: true
+                                    showOpenConfigButton: true
+                                }
+                            }
+
+                            // =================================================
+                            // TAB 3: README VIEWER
                             // =================================================
                             ColumnLayout {
                                 id: readmeTabCol

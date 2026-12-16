@@ -71,7 +71,8 @@ Replace the stock CachyOS Noctalia setup with a custom, zero-bloat, Apple-inspir
   - Expanded Settings preview & exportable/importable `settings.json` + Home profile bundles
 - **Phase 11:** Modular Hyprland 0.57.2+ Lua Config & Noctalia Eviction:
   - Clean modular `~/reticle-shell/hypr/` Lua configuration (keybinds, layer blur rules, window rules, autostart, monitors, workspaces)
-  - Zero-remnant Noctalia eviction and clean `reticle-shell-launch` session bootstrap
+  - Canonical config templates & declarative upgrade manifest (`assets/INSTALL_MANIFEST.json`) synced idempotently via `scripts/reticle-sync-configs` (`--install` / `--upgrade` / `--diff`) for `install.sh` and `sudo pacman -Syu` post-upgrade hooks
+  - Zero-remnant Noctalia eviction (`strip_legacy: ["noctalia"]`), `resize_on_border = false`, and clean `reticle-shell-launch` session bootstrap
 - **Phase 12 (Endgame):** System-Aware CachyOS Installer & Public Release (`v1.0`):
   - Interactive hardware-aware installer detecting Workstation vs. Laptop vs. 2-in-1 Yoga
   - Automated dependency check, icon/desktop/CLI deployment, `README.md` showcase with branding & trailer, and release tagging

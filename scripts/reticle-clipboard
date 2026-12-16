@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Reticle Shell Clipboard Manager CLI wrapper
+# Usage: reticle-clipboard [toggle|open|close]
+
+ACTION="${1:-toggle}"
+case "$ACTION" in
+    toggle|open|close) ;;
+    -h|--help)
+        echo "Usage: reticle-clipboard [toggle|open|close]"
+        exit 0
+        ;;
+    *)
+        echo "[reticle-clipboard] Unknown action: $ACTION (expected toggle, open, or close)" >&2
+        exit 2
+        ;;
+esac
+
+exec qs -c reticle ipc call clipboard "$ACTION"

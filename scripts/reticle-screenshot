@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Reticle Shell Screenshot Utility CLI wrapper
+# Usage: reticle-screenshot [open|close|region|window|active|full]
+
+MODE="${1:-open}"
+case "$MODE" in
+    open|close|region|window|full)
+        IPC_FN="$MODE"
+        ;;
+    active|activeWindow)
+        IPC_FN="activeWindow"
+        ;;
+    -h|--help)
+        echo "Usage: reticle-screenshot [open|close|region|window|active|full]"
+        exit 0
+        ;;
+    *)
+        echo "[reticle-screenshot] Unknown mode: $MODE (expected open, close, region, window, active, or full)" >&2
+        exit 2
+        ;;
+esac
+
+exec qs -c reticle ipc call screenshot "$IPC_FN"

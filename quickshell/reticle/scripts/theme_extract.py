@@ -724,6 +724,7 @@ def propagate_hyprland(tokens: dict[str, Any], is_light: bool) -> dict[str, Any]
     conf_content = (
         "# Managed by Reticle Theme Engine\n"
         "general {\n"
+        "    resize_on_border = false\n"
         f"    col.active_border = rgb({active_hex}) rgb({accent_hex}) 45deg\n"
         f"    col.inactive_border = rgba({inactive_hex}{inactive_alpha})\n"
         "}\n"
@@ -746,6 +747,7 @@ def propagate_hyprland(tokens: dict[str, Any], is_light: bool) -> dict[str, Any]
             "-- Managed by Reticle Theme Engine\n"
             "hl.config({\n"
             "    general = {\n"
+            "        resize_on_border = false,\n"
             "        col = {\n"
             "            active_border = {\n"
             f'                colors = {{ "rgba({active_hex}ff)", "rgba({accent_hex}ff)" }},\n'
@@ -770,7 +772,7 @@ def propagate_hyprland(tokens: dict[str, Any], is_light: bool) -> dict[str, Any]
             "-- Reticle Theme Engine dynamic borders",
         )
         lua_expr = (
-            "hl.config({ general = { col = { "
+            "hl.config({ general = { resize_on_border = false, col = { "
             f'active_border = {{ colors = {{ "rgba({active_hex}ff)", "rgba({accent_hex}ff)" }}, angle = 45 }}, '
             f'inactive_border = "rgba({inactive_hex}{inactive_alpha})" '
             "} }, misc = { "
@@ -799,6 +801,7 @@ def propagate_hyprland(tokens: dict[str, Any], is_light: bool) -> dict[str, Any]
                 "# Reticle Theme Engine dynamic borders",
             )
         batch = (
+            "keyword general:resize_on_border false ; "
             f"keyword general:col.active_border rgb({active_hex}) rgb({accent_hex}) 45deg ; "
             f"keyword general:col.inactive_border rgba({inactive_hex}{inactive_alpha}) ; "
             "keyword misc:disable_hyprland_logo true ; "

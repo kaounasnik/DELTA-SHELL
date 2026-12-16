@@ -1,0 +1,77 @@
+{
+  "$schema_version": 1,
+  "description": "Canonical user-config persistence manifest for Reticle Shell fresh installs and pacman -Syu upgrades.",
+  "backup_dir": "~/.config/reticle/backups",
+  "state_file": "~/.local/state/reticle/sync-manifest-state.json",
+  "strip_legacy": [
+    "noctalia"
+  ],
+  "hyprland": {
+    "config_dir": "~/.config/hypr",
+    "entrypoint": "~/.config/hypr/hyprland.lua",
+    "backup_dir": "~/.config/hypr/backup-pre-reticle",
+    "ensure_requires": [
+      {
+        "module": "reticle-theme",
+        "comment": "-- Reticle Theme Engine dynamic borders"
+      },
+      {
+        "module": "reticle-binds",
+        "comment": "-- Reticle Shell managed keybinds (Phase 8 Batch 2)"
+      }
+    ],
+    "ensure_options": {
+      "config/decorations.lua": [
+        {
+          "pattern": "resize_on_border\\s*=\\s*true",
+          "replacement": "resize_on_border = false"
+        }
+      ]
+    }
+  },
+  "files": [
+    {
+      "id": "hypr-reticle-binds",
+      "source": "assets/hypr/reticle-binds.lua",
+      "target": "~/.config/hypr/reticle-binds.lua",
+      "mode": "managed",
+      "reload": "hyprland",
+      "description": "Canonical Reticle Shell Hyprland 0.57.2+ Lua keybinds and legacy unbinds."
+    },
+    {
+      "id": "hypr-reticle-theme",
+      "source": "assets/hypr/reticle-theme.lua",
+      "target": "~/.config/hypr/reticle-theme.lua",
+      "mode": "preserve_if_modified",
+      "reload": "hyprland",
+      "description": "Reticle Theme Engine Lua drop-in (resize_on_border=false, pure #000000 canvas, dynamic borders)."
+    },
+    {
+      "id": "fastfetch-config",
+      "source": "assets/fastfetch/config.jsonc",
+      "target": "~/.config/fastfetch/config.jsonc",
+      "mode": "preserve_if_modified",
+      "reload": "none",
+      "description": "Fastfetch bordered system readout configured for 11-line file-raw Reticle logo."
+    },
+    {
+      "id": "fastfetch-logo",
+      "source": "assets/fastfetch/reticle.txt",
+      "target": "~/.config/fastfetch/reticle.txt",
+      "mode": "symlink",
+      "obsolete_targets": [
+        "~/.config/fastfetch/reticle-logo.txt"
+      ],
+      "reload": "none",
+      "description": "Live symlink to the canonical 11-line truecolor Reticle Fastfetch ASCII logo (assets/fastfetch/reticle.txt)."
+    },
+    {
+      "id": "fish-greeting",
+      "source": "assets/fish/fish_greeting.fish",
+      "target": "~/.config/fish/functions/fish_greeting.fish",
+      "mode": "managed",
+      "reload": "none",
+      "description": "Interactive Fish shell greeting invoking Fastfetch with narrow-pane (<70 cols) fallback."
+    }
+  ]
+}

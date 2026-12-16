@@ -31,3 +31,6 @@ FanGlyph 1.0 FanGlyph.qml
 CaffeineIcon 1.0 CaffeineIcon.qml
 AutoHideBarIcon 1.0 AutoHideBarIcon.qml
 ScreensaverHost 1.0 ScreensaverHost.qml
+ClipboardIcon 1.0 ClipboardIcon.qml
+ScreenshotIcon 1.0 ScreenshotIcon.qml
+KeybindsReferenceView 1.0 KeybindsReferenceView.qml

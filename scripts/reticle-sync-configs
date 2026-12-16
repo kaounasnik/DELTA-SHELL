@@ -1,0 +1,549 @@
+#!/usr/bin/env python3
+"""Reticle Shell — Declarative Config Sync & Upgrade Persistence Helper.
+
+Reads assets/INSTALL_MANIFEST.json and idempotently installs, upgrades, or diffs
+Reticle Shell's managed user configs (Hyprland Lua modules, Fastfetch config/logo,
+Fish greeting) while stripping legacy Noctalia hooks and backing up modified files.
+
+Designed to be called directly by Phase 11 install.sh and pacman post-upgrade hooks
+so user configurations survive fresh installs and `sudo pacman -Syu` cleanly.
+
+Usage:
+  reticle-sync-configs --diff
+  reticle-sync-configs --install [--force] [--no-reload]
+  reticle-sync-configs --upgrade [--force] [--no-reload]
+"""
+
+from __future__ import annotations
+
+import argparse
+import difflib
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+MANIFEST_PATH = REPO_ROOT / "assets" / "INSTALL_MANIFEST.json"
+
+
+def expand_path(raw: str) -> Path:
+    return Path(os.path.expandvars(os.path.expanduser(raw))).resolve()
+
+
+def expand_target_path(raw: str) -> Path:
+    """Expand ~ and env vars without resolving a trailing symlink."""
+    return Path(os.path.abspath(os.path.expandvars(os.path.expanduser(raw))))
+
+
+def sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def sha256_file(path: Path) -> str:
+    return sha256_bytes(path.read_bytes())
+
+
+def load_manifest(path: Path = MANIFEST_PATH) -> dict[str, Any]:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def load_state(state_path: Path) -> dict[str, Any]:
+    if not state_path.is_file():
+        return {"files": {}}
+    try:
+        data = json.loads(state_path.read_text(encoding="utf-8"))
+        if isinstance(data, dict) and isinstance(data.get("files"), dict):
+            return data
+    except Exception:
+        pass
+    return {"files": {}}
+
+
+def save_state(state_path: Path, state: dict[str, Any]) -> None:
+    state_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = state_path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(state_path)
+
+
+def backup_file(target: Path, backup_root: Path, run_stamp: str) -> Path | None:
+    if not target.is_file():
+        return None
+    home = Path.home().resolve()
+    try:
+        rel = target.resolve().relative_to(home)
+    except ValueError:
+        rel = Path(target.name)
+    dest = backup_root / run_stamp / rel
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(target, dest)
+    return dest
+
+
+def backup_hypr_original(target: Path, hypr_dir: Path, pre_backup_dir: Path) -> None:
+    if not target.is_file():
+        return
+    try:
+        rel = target.resolve().relative_to(hypr_dir.resolve())
+    except ValueError:
+        rel = Path(target.name)
+    dest = pre_backup_dir / rel
+    if not dest.exists():
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(target, dest)
+
+
+def _strip_lua_comment(line: str) -> str:
+    idx = line.find("--")
+    return line if idx == -1 else line[:idx]
+
+
+def find_active_legacy_lines(text: str, tokens: list[str], is_lua: bool) -> list[tuple[int, str]]:
+    hits: list[tuple[int, str]] = []
+    if not tokens:
+        return hits
+    pat = re.compile("|".join(re.escape(t) for t in tokens), re.IGNORECASE)
+    for lineno, line in enumerate(text.splitlines(), 1):
+        stripped = line.lstrip()
+        if is_lua and stripped.startswith("--"):
+            continue
+        if (not is_lua) and stripped.startswith("#"):
+            continue
+        code_part = _strip_lua_comment(line) if is_lua else line.split("#", 1)[0]
+        if pat.search(code_part):
+            hits.append((lineno, line))
+    return hits
+
+
+def strip_legacy_from_lua(text: str, tokens: list[str]) -> tuple[str, int]:
+    """Comment out active Lua statements/blocks referencing legacy shells (e.g. noctalia)."""
+    if not tokens:
+        return text, 0
+    pat = re.compile("|".join(re.escape(t) for t in tokens), re.IGNORECASE)
+    lines = text.splitlines(keepends=True)
+    out: list[str] = []
+    changes = 0
+    i = 0
+    n = len(lines)
+
+    while i < n:
+        line = lines[i]
+        stripped = line.lstrip()
+        if stripped.startswith("--"):
+            out.append(line)
+            i += 1
+            continue
+
+        code_part = _strip_lua_comment(line)
+        # Detect multi-line hl.layer_rule({ ... }) or hl.window_rule({ ... }) blocks
+        if re.match(r"^\s*hl\.(layer_rule|window_rule)\s*\(\s*\{", code_part):
+            depth = code_part.count("(") - code_part.count(")")
+            block = [line]
+            j = i + 1
+            while depth > 0 and j < n:
+                nxt = lines[j]
+                block.append(nxt)
+                nxt_code = _strip_lua_comment(nxt)
+                depth += nxt_code.count("(") - nxt_code.count(")")
+                j += 1
+            block_code = "".join(_strip_lua_comment(b) for b in block)
+            if pat.search(block_code):
+                tag = f"-- [reticle-disabled:{tokens[0]}] "
+                for idx, bline in enumerate(block):
+                    prefix = tag if idx == 0 else "-- "
+                    out.append(prefix + bline)
+                changes += 1
+            else:
+                out.extend(block)
+            i = j
+            continue
+
+        if pat.search(code_part):
+            indent = line[: len(line) - len(stripped)]
+            out.append(f"{indent}-- [reticle-disabled:{tokens[0]}] {stripped}")
+            changes += 1
+        else:
+            out.append(line)
+        i += 1
+
+    return "".join(out), changes
+
+
+def strip_legacy_from_conf(text: str, tokens: list[str]) -> tuple[str, int]:
+    if not tokens:
+        return text, 0
+    pat = re.compile("|".join(re.escape(t) for t in tokens), re.IGNORECASE)
+    lines = text.splitlines(keepends=True)
+    out: list[str] = []
+    changes = 0
+    for line in lines:
+        stripped = line.lstrip()
+        if stripped.startswith("#"):
+            out.append(line)
+            continue
+        code_part = line.split("#", 1)[0]
+        if pat.search(code_part):
+            indent = line[: len(line) - len(stripped)]
+            out.append(f"{indent}# [reticle-disabled:{tokens[0]}] {stripped}")
+            changes += 1
+        else:
+            out.append(line)
+    return "".join(out), changes
+
+
+def iter_hypr_config_files(hypr_dir: Path, pre_backup_dir: Path) -> list[Path]:
+    if not hypr_dir.is_dir():
+        return []
+    result: list[Path] = []
+    for path in sorted(hypr_dir.rglob("*")):
+        if not path.is_file():
+            continue
+        if path.suffix not in {".lua", ".conf"}:
+            continue
+        # Skip backup directory and Reticle's own managed files
+        try:
+            path.resolve().relative_to(pre_backup_dir.resolve())
+            continue
+        except ValueError:
+            pass
+        if path.name.startswith("reticle-"):
+            continue
+        result.append(path)
+    return result
+
+
+def check_or_apply_hyprland_hooks(
+    manifest: dict[str, Any],
+    *,
+    apply: bool,
+    backup_root: Path,
+    run_stamp: str,
+) -> tuple[bool, bool, list[str]]:
+    """Audit or fix Noctalia remnants, ensure_options, and ensure_requires in ~/.config/hypr/.
+
+    Returns: (has_issues_or_changes, hyprland_modified, messages)
+    """
+    hypr_cfg = manifest.get("hyprland", {})
+    hypr_dir = expand_path(hypr_cfg.get("config_dir", "~/.config/hypr"))
+    pre_backup_dir = expand_path(hypr_cfg.get("backup_dir", "~/.config/hypr/backup-pre-reticle"))
+    entrypoint = expand_path(hypr_cfg.get("entrypoint", "~/.config/hypr/hyprland.lua"))
+    legacy_tokens = list(manifest.get("strip_legacy", []))
+
+    issues = False
+    hypr_modified = False
+    msgs: list[str] = []
+
+    if not hypr_dir.is_dir():
+        msgs.append(f"INFO  Hyprland config directory not found: {hypr_dir}")
+        return False, False, msgs
+
+    # 1. Strip legacy hooks (e.g. noctalia) across ~/.config/hypr/
+    for cfg_file in iter_hypr_config_files(hypr_dir, pre_backup_dir):
+        is_lua = cfg_file.suffix == ".lua"
+        content = cfg_file.read_text(encoding="utf-8", errors="replace")
+        hits = find_active_legacy_lines(content, legacy_tokens, is_lua=is_lua)
+        if not hits:
+            continue
+        issues = True
+        if not apply:
+            msgs.append(
+                f"DRIFT {cfg_file}: {len(hits)} active legacy line(s) matching {legacy_tokens}"
+            )
+            for lineno, ltext in hits[:5]:
+                msgs.append(f"      L{lineno}: {ltext.strip()}")
+        else:
+            new_content, count = (
+                strip_legacy_from_lua(content, legacy_tokens)
+                if is_lua
+                else strip_legacy_from_conf(content, legacy_tokens)
+            )
+            if count > 0 and new_content != content:
+                backup_hypr_original(cfg_file, hypr_dir, pre_backup_dir)
+                backup_file(cfg_file, backup_root, run_stamp)
+                cfg_file.write_text(new_content, encoding="utf-8")
+                hypr_modified = True
+                msgs.append(f"CLEAN {cfg_file}: disabled {count} legacy hook(s)")
+
+    # 2. Enforce options (e.g. resize_on_border = false in config/decorations.lua)
+    ensure_options: dict[str, list[dict[str, str]]] = hypr_cfg.get("ensure_options", {})
+    for rel_file, rules in ensure_options.items():
+        cfg_file = hypr_dir / rel_file
+        if not cfg_file.is_file():
+            continue
+        content = cfg_file.read_text(encoding="utf-8", errors="replace")
+        updated = content
+        matched_rules = 0
+        for rule in rules:
+            pat = re.compile(rule["pattern"])
+            if pat.search(updated):
+                matched_rules += 1
+                updated = pat.sub(rule["replacement"], updated)
+        if matched_rules > 0 and updated != content:
+            issues = True
+            if not apply:
+                msgs.append(f"DRIFT {cfg_file}: {matched_rules} Hyprland option rule(s) need update")
+            else:
+                backup_hypr_original(cfg_file, hypr_dir, pre_backup_dir)
+                backup_file(cfg_file, backup_root, run_stamp)
+                cfg_file.write_text(updated, encoding="utf-8")
+                hypr_modified = True
+                msgs.append(f"PATCH {cfg_file}: applied {matched_rules} Hyprland option rule(s)")
+
+    # 3. Ensure require("reticle-theme") and require("reticle-binds") in hyprland.lua
+    if entrypoint.is_file():
+        content = entrypoint.read_text(encoding="utf-8", errors="replace")
+        updated = content
+        missing_modules: list[dict[str, str]] = []
+        for req in hypr_cfg.get("ensure_requires", []):
+            mod = req["module"]
+            pat = re.compile(rf"""^\s*require\s*\(\s*['"]{re.escape(mod)}['"]\s*\)""", re.MULTILINE)
+            if not pat.search(updated):
+                missing_modules.append(req)
+        if missing_modules:
+            issues = True
+            if not apply:
+                names = ", ".join(r["module"] for r in missing_modules)
+                msgs.append(f"DRIFT {entrypoint}: missing require(...) for {names}")
+            else:
+                backup_hypr_original(entrypoint, hypr_dir, pre_backup_dir)
+                backup_file(entrypoint, backup_root, run_stamp)
+                if updated and not updated.endswith("\n"):
+                    updated += "\n"
+                for req in missing_modules:
+                    comment = req.get("comment", "").strip()
+                    if comment:
+                        updated += f"\n{comment}\n"
+                    updated += f'require("{req["module"]}")\n'
+                entrypoint.write_text(updated, encoding="utf-8")
+                hypr_modified = True
+                names = ", ".join(r["module"] for r in missing_modules)
+                msgs.append(f"HOOK  {entrypoint}: added require(...) for {names}")
+
+    return issues, hypr_modified, msgs
+
+
+def cmd_diff(manifest: dict[str, Any]) -> int:
+    drift = False
+    backup_root = expand_path(manifest.get("backup_dir", "~/.config/reticle/backups"))
+    run_stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+
+    for entry in manifest.get("files", []):
+        src = (REPO_ROOT / entry["source"]).resolve()
+        dst_link = expand_target_path(entry["target"])
+        dst = expand_path(entry["target"])
+        mode = entry.get("mode", "managed")
+        eid = entry.get("id", entry["source"])
+
+        if not src.is_file():
+            print(f"ERROR [{eid}] missing repo template: {src}")
+            drift = True
+            continue
+
+        for obsolete_raw in entry.get("obsolete_targets", []):
+            obsolete_path = expand_target_path(obsolete_raw)
+            if obsolete_path.exists() or obsolete_path.is_symlink():
+                print(f"STALE [{eid}] obsolete target still present: {obsolete_path}")
+                drift = True
+
+        if mode == "symlink":
+            if dst_link.is_symlink() and dst_link.resolve() == src:
+                print(f"OK    [{eid}] (symlink) {dst_link} -> {src}")
+            elif dst_link.is_symlink():
+                print(f"DIFF  [{eid}] (symlink) {dst_link} -> {dst_link.readlink()} (expected {src})")
+                drift = True
+            elif dst_link.exists():
+                print(f"DIFF  [{eid}] (symlink) regular file at {dst_link} (expected symlink -> {src})")
+                drift = True
+            else:
+                print(f"MISS  [{eid}] (symlink) target not installed: {dst_link}")
+                drift = True
+            continue
+
+        if not dst.is_file():
+            print(f"MISS  [{eid}] ({mode}) target not installed: {dst}")
+            drift = True
+            continue
+
+        src_bytes = src.read_bytes()
+        dst_bytes = dst.read_bytes()
+        if src_bytes == dst_bytes:
+            print(f"OK    [{eid}] ({mode}) {dst}")
+            continue
+
+        drift = True
+        print(f"DIFF  [{eid}] ({mode}) {src} -> {dst}")
+        src_lines = src_bytes.decode("utf-8", errors="replace").splitlines(keepends=True)
+        dst_lines = dst_bytes.decode("utf-8", errors="replace").splitlines(keepends=True)
+        diff = difflib.unified_diff(
+            dst_lines,
+            src_lines,
+            fromfile=f"live:{dst}",
+            tofile=f"repo:{entry['source']}",
+            n=2,
+        )
+        for line in list(diff)[:40]:
+            sys.stdout.write("  " + line)
+
+    hypr_issues, _, hypr_msgs = check_or_apply_hyprland_hooks(
+        manifest, apply=False, backup_root=backup_root, run_stamp=run_stamp
+    )
+    for m in hypr_msgs:
+        print(m)
+    if hypr_issues:
+        drift = True
+    else:
+        print("OK    [hyprland-hooks] zero active legacy hooks; requires & options verified")
+
+    return 1 if drift else 0
+
+
+def cmd_sync(manifest: dict[str, Any], *, action: str, force: bool, no_reload: bool) -> int:
+    backup_root = expand_path(manifest.get("backup_dir", "~/.config/reticle/backups"))
+    state_path = expand_path(
+        manifest.get("state_file", "~/.local/state/reticle/sync-manifest-state.json")
+    )
+    state = load_state(state_path)
+    recorded_hashes: dict[str, str] = state.setdefault("files", {})
+    run_stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+
+    hypr_changed = False
+
+    # 1. Clean legacy Noctalia hooks & enforce Hyprland Lua options/requires
+    _, hooks_modified, hypr_msgs = check_or_apply_hyprland_hooks(
+        manifest, apply=True, backup_root=backup_root, run_stamp=run_stamp
+    )
+    for m in hypr_msgs:
+        print(m)
+    if hooks_modified:
+        hypr_changed = True
+
+    # 2. Sync manifest files
+    for entry in manifest.get("files", []):
+        src = (REPO_ROOT / entry["source"]).resolve()
+        dst_link = expand_target_path(entry["target"])
+        dst = expand_path(entry["target"])
+        mode = entry.get("mode", "managed")
+        eid = entry.get("id", entry["source"])
+        reload_kind = entry.get("reload", "none")
+
+        if not src.is_file():
+            print(f"ERROR [{eid}] missing repo template: {src}", file=sys.stderr)
+            return 1
+
+        for obsolete_raw in entry.get("obsolete_targets", []):
+            obsolete_path = expand_target_path(obsolete_raw)
+            if obsolete_path.is_symlink() or obsolete_path.is_file():
+                if obsolete_path.is_file() and not obsolete_path.is_symlink():
+                    backup_file(obsolete_path, backup_root, run_stamp)
+                obsolete_path.unlink()
+                print(f"CLEAN [{eid}] removed obsolete target: {obsolete_path}")
+
+        src_bytes = src.read_bytes()
+        src_hash = sha256_bytes(src_bytes)
+
+        if mode == "symlink":
+            if dst_link.is_symlink() and dst_link.resolve() == src:
+                recorded_hashes[eid] = src_hash
+                print(f"OK    [{eid}] (symlink) already linked: {dst_link} -> {src}")
+                continue
+            if dst_link.is_symlink() or dst_link.exists():
+                if dst_link.is_file() and not dst_link.is_symlink():
+                    backup_file(dst_link, backup_root, run_stamp)
+                dst_link.unlink()
+            dst_link.parent.mkdir(parents=True, exist_ok=True)
+            dst_link.symlink_to(src)
+            recorded_hashes[eid] = src_hash
+            print(f"LINK  [{eid}] (symlink) {dst_link} -> {src}")
+            if reload_kind == "hyprland":
+                hypr_changed = True
+            continue
+
+        if not dst.is_file():
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_bytes(src_bytes)
+            recorded_hashes[eid] = src_hash
+            print(f"INST  [{eid}] ({mode}) -> {dst}")
+            if reload_kind == "hyprland":
+                hypr_changed = True
+            continue
+
+        dst_bytes = dst.read_bytes()
+        dst_hash = sha256_bytes(dst_bytes)
+
+        if dst_hash == src_hash:
+            recorded_hashes[eid] = src_hash
+            print(f"OK    [{eid}] ({mode}) already in sync: {dst}")
+            continue
+
+        if mode == "preserve_if_modified" and not force:
+            prev_hash = recorded_hashes.get(eid)
+            # On upgrade, if user modified the file away from previous baseline (or no baseline exists yet), preserve it
+            if action == "upgrade" and prev_hash != dst_hash:
+                # Special invariant: keep resize_on_border = false even in user-customized reticle-theme.lua
+                if eid == "hypr-reticle-theme":
+                    text = dst_bytes.decode("utf-8", errors="replace")
+                    if "resize_on_border" not in text and "general = {" in text:
+                        patched = text.replace(
+                            "general = {\n",
+                            "general = {\n        resize_on_border = false,\n",
+                            1,
+                        )
+                        backup_file(dst, backup_root, run_stamp)
+                        dst.write_text(patched, encoding="utf-8")
+                        hypr_changed = True
+                        print(f"PATCH [{eid}] preserved custom theme + ensured resize_on_border = false")
+                        continue
+                print(f"KEEP  [{eid}] (preserve_if_modified) user-modified file preserved: {dst}")
+                continue
+
+        backup_file(dst, backup_root, run_stamp)
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_bytes(src_bytes)
+        recorded_hashes[eid] = src_hash
+        print(f"SYNC  [{eid}] ({mode}) updated {dst} (backup saved)")
+        if reload_kind == "hyprland":
+            hypr_changed = True
+
+    save_state(state_path, state)
+
+    # 3. Reload Hyprland cleanly if active and modified
+    if hypr_changed and not no_reload and shutil.which("hyprctl"):
+        if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+            proc = subprocess.run(["hyprctl", "reload"], capture_output=True, text=True)
+            if proc.returncode == 0:
+                print("RELOAD hyprctl reload -> ok")
+            else:
+                print(f"WARN  hyprctl reload failed: {proc.stderr.strip() or proc.stdout.strip()}")
+
+    return 0
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        description="Install, upgrade, or diff Reticle Shell user configs from assets/INSTALL_MANIFEST.json"
+    )
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--install", action="store_true", help="Install canonical Reticle configs (backing up existing files)")
+    group.add_argument("--upgrade", action="store_true", help="Idempotently update managed configs & re-strip legacy hooks (pacman -Syu safe)")
+    group.add_argument("--diff", action="store_true", help="Verify live configs match repo templates and zero legacy hooks remain")
+    parser.add_argument("--force", action="store_true", help="Overwrite preserve_if_modified targets as well")
+    parser.add_argument("--no-reload", action="store_true", help="Skip hyprctl reload after syncing Hyprland files")
+    parser.add_argument("--manifest", type=Path, default=MANIFEST_PATH, help="Path to INSTALL_MANIFEST.json")
+    args = parser.parse_args(argv[1:])
+
+    manifest = load_manifest(args.manifest)
+    if args.diff:
+        return cmd_diff(manifest)
+    action = "install" if args.install else "upgrade"
+    return cmd_sync(manifest, action=action, force=args.force, no_reload=args.no_reload)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv))

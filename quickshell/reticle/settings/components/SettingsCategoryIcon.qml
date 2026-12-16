@@ -24,6 +24,7 @@ Rectangle {
         case "display": return "#BF5AF2";
         case "default-apps": return "#32ADE6";
         case "app-shortcuts": return "#5856D6";
+        case "keybinds": return "#FF9F0A";
         case "language-region": return "#30D158";
         case "browser": return "#0A84FF";
         case "terminal": return "#3A3A44";
@@ -369,6 +370,73 @@ Rectangle {
             capStyle: ShapePath.RoundCap
             startX: 14.2 * badge.u; startY: 6.6 * badge.u
             PathLine { x: 20.6 * badge.u; y: 6.6 * badge.u }
+        }
+    }
+
+    // 5C. KEYBINDS: Authentic Apple Command (⌘) looped-square glyph
+    Shape {
+        visible: badge.kind === "keybinds"
+        anchors.centerIn: parent
+        width: badge.s
+        height: badge.s
+        preferredRendererType: Shape.CurveRenderer
+        antialiasing: true
+
+        // Center square rails
+        ShapePath {
+            fillColor: "transparent"
+            strokeColor: badge.glyphColor
+            strokeWidth: 2.2 * badge.u
+            joinStyle: ShapePath.RoundJoin
+            startX: 8.6 * badge.u; startY: 8.6 * badge.u
+            PathLine { x: 15.4 * badge.u; y: 8.6 * badge.u }
+            PathLine { x: 15.4 * badge.u; y: 15.4 * badge.u }
+            PathLine { x: 8.6 * badge.u; y: 15.4 * badge.u }
+            PathLine { x: 8.6 * badge.u; y: 8.6 * badge.u }
+        }
+        // Top-left loop
+        ShapePath {
+            fillColor: "transparent"
+            strokeColor: badge.glyphColor
+            strokeWidth: 2.2 * badge.u
+            startX: 8.6 * badge.u; startY: 8.6 * badge.u
+            PathLine { x: 6.2 * badge.u; y: 8.6 * badge.u }
+            PathArc { x: 6.2 * badge.u; y: 3.8 * badge.u; radiusX: 2.4 * badge.u; radiusY: 2.4 * badge.u }
+            PathArc { x: 8.6 * badge.u; y: 6.2 * badge.u; radiusX: 2.4 * badge.u; radiusY: 2.4 * badge.u }
+            PathLine { x: 8.6 * badge.u; y: 8.6 * badge.u }
+        }
+        // Top-right loop
+        ShapePath {
+            fillColor: "transparent"
+            strokeColor: badge.glyphColor
+            strokeWidth: 2.2 * badge.u
+            startX: 15.4 * badge.u; startY: 8.6 * badge.u
+            PathLine { x: 15.4 * badge.u; y: 6.2 * badge.u }
+            PathArc { x: 17.8 * badge.u; y: 3.8 * badge.u; radiusX: 2.4 * badge.u; radiusY: 2.4 * badge.u }
+            PathArc { x: 17.8 * badge.u; y: 8.6 * badge.u; radiusX: 2.4 * badge.u; radiusY: 2.4 * badge.u }
+            PathLine { x: 15.4 * badge.u; y: 8.6 * badge.u }
+        }
+        // Bottom-right loop
+        ShapePath {
+            fillColor: "transparent"
+            strokeColor: badge.glyphColor
+            strokeWidth: 2.2 * badge.u
+            startX: 15.4 * badge.u; startY: 15.4 * badge.u
+            PathLine { x: 17.8 * badge.u; y: 15.4 * badge.u }
+            PathArc { x: 17.8 * badge.u; y: 20.2 * badge.u; radiusX: 2.4 * badge.u; radiusY: 2.4 * badge.u }
+            PathArc { x: 15.4 * badge.u; y: 17.8 * badge.u; radiusX: 2.4 * badge.u; radiusY: 2.4 * badge.u }
+            PathLine { x: 15.4 * badge.u; y: 15.4 * badge.u }
+        }
+        // Bottom-left loop
+        ShapePath {
+            fillColor: "transparent"
+            strokeColor: badge.glyphColor
+            strokeWidth: 2.2 * badge.u
+            startX: 8.6 * badge.u; startY: 15.4 * badge.u
+            PathLine { x: 8.6 * badge.u; y: 17.8 * badge.u }
+            PathArc { x: 6.2 * badge.u; y: 20.2 * badge.u; radiusX: 2.4 * badge.u; radiusY: 2.4 * badge.u }
+            PathArc { x: 6.2 * badge.u; y: 15.4 * badge.u; radiusX: 2.4 * badge.u; radiusY: 2.4 * badge.u }
+            PathLine { x: 8.6 * badge.u; y: 15.4 * badge.u }
         }
     }
 

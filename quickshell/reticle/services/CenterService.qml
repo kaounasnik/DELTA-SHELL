@@ -37,7 +37,7 @@ Singleton {
     // 2. WINDOW & TAB LIFECYCLE STATE
     // =========================================================================
     property bool windowOpen: false
-    property string activeTab: "overview" // "overview" | "readme" | "hardware"
+    property string activeTab: "overview" // "overview" | "keybinds" | "readme" | "hardware"
 
     // =========================================================================
     // 3. RESOLVED REPO & BRANDING ASSET PATHS (SAFE RUNTIME FALLBACK)
@@ -159,7 +159,10 @@ Singleton {
     // =========================================================================
     function _normalizeTab(tab) {
         const t = String(tab || "").trim().toLowerCase();
-        if (t === "overview" || t === "readme" || t === "hardware") {
+        if (t === "shortcuts" || t === "hotkeys") {
+            return "keybinds";
+        }
+        if (t === "overview" || t === "keybinds" || t === "readme" || t === "hardware") {
             return t;
         }
         return "";

@@ -262,4 +262,138 @@ Scope {
             });
         }
     }
+
+    // Phase 8: Caelestia-style Clipboard Manager IPC target
+    IpcHandler {
+        target: "clipboard"
+
+        function open(): bool {
+            return ClipboardService.open();
+        }
+
+        function close(): void {
+            ClipboardService.close();
+        }
+
+        function toggle(): bool {
+            return ClipboardService.toggle();
+        }
+    }
+
+    // Phase 8: Caelestia-style Screenshot Utility IPC target
+    IpcHandler {
+        target: "screenshot"
+
+        function open(): bool {
+            return ScreenshotService.openHud();
+        }
+
+        function close(): void {
+            ScreenshotService.closeHud();
+        }
+
+        function region(): bool {
+            return ScreenshotService.captureRegion();
+        }
+
+        function window(): bool {
+            return ScreenshotService.captureWindow(false);
+        }
+
+        function activeWindow(): bool {
+            return ScreenshotService.captureWindow(true);
+        }
+
+        function full(): bool {
+            return ScreenshotService.captureFull(false);
+        }
+    }
+
+    // Phase 8 Batch 2: Ergonomic top-level IPC targets for managed Hyprland keybinds
+    IpcHandler {
+        target: "controlcenter"
+
+        function toggle(): bool {
+            return ShellState.toggleControlCenter();
+        }
+
+        function open(): bool {
+            if (ShellState.screenLocked) return false;
+            if (!ShellState.controlCenterOpen) {
+                return ShellState.toggleControlCenter();
+            }
+            return true;
+        }
+
+        function close(): void {
+            if (ShellState.controlCenterOpen) {
+                ShellState.controlCenterOpen = false;
+            }
+        }
+    }
+
+    IpcHandler {
+        target: "launcher"
+
+        function toggle(): bool {
+            return ShellState.toggleLauncher();
+        }
+
+        function open(): bool {
+            return ShellState.openLauncher("");
+        }
+
+        function close(): void {
+            ShellState.closeLauncher();
+        }
+    }
+
+    IpcHandler {
+        target: "power"
+
+        function toggle(): bool {
+            return ShellState.togglePowerOverlay();
+        }
+
+        function open(): bool {
+            return ShellState.openPowerOverlay();
+        }
+
+        function close(): void {
+            ShellState.closePowerOverlay();
+        }
+    }
+
+    IpcHandler {
+        target: "lock"
+
+        function lock(): bool {
+            SystemService.lock();
+            return ShellState.screenLocked;
+        }
+    }
+
+    IpcHandler {
+        target: "colorpicker"
+
+        function pick(): bool {
+            return ShellState.launchColorPicker();
+        }
+    }
+
+    IpcHandler {
+        target: "emoji"
+
+        function open(): bool {
+            return EmojiService.open();
+        }
+
+        function close(): void {
+            EmojiService.close();
+        }
+
+        function toggle(): bool {
+            return EmojiService.toggle();
+        }
+    }
 }

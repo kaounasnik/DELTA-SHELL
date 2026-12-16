@@ -26,6 +26,8 @@ Item {
     readonly property bool isCenterTile: islandMeta.id === "reticle-center"
     readonly property bool isQrScannerTile: islandMeta.id === "qr-scanner"
     readonly property bool isTextExtractorTile: islandMeta.id === "text-extractor"
+    readonly property bool isClipboardTile: islandMeta.id === "clipboard"
+    readonly property bool isScreenshotTile: islandMeta.id === "screenshot"
     readonly property bool isAirplaneTile: islandMeta.id === "airplane"
     readonly property bool isAutoRotateTile: islandMeta.id === "autorotate"
     readonly property bool isAutoHideBarTile: islandMeta.id === "auto-hide-bar"
@@ -1074,12 +1076,66 @@ Item {
                     }
                 }
 
+                // Clipboard Manager crisp SF-style clipboard glyph
+                ClipboardIcon {
+                    visible: tile.isClipboardTile
+                    anchors.centerIn: parent
+                    iconSize: 21
+                    iconColor: (tile.isActive || tileArea.containsMouse || tileArea.pressed)
+                        ? Theme.neutral
+                        : "#AEAEB2"
+                    secondaryColor: (tile.isActive || tileArea.containsMouse || tileArea.pressed)
+                        ? Theme.accent
+                        : "#8E8E93"
+
+                    Behavior on iconColor {
+                        ColorAnimation {
+                            duration: Theme.scaledDuration(140)
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+                    Behavior on secondaryColor {
+                        ColorAnimation {
+                            duration: Theme.scaledDuration(140)
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+                }
+
+                // Screenshot Utility crisp optical shutter viewfinder glyph
+                ScreenshotIcon {
+                    visible: tile.isScreenshotTile
+                    anchors.centerIn: parent
+                    iconSize: 21
+                    iconColor: (tile.isActive || tileArea.containsMouse || tileArea.pressed)
+                        ? Theme.neutral
+                        : "#AEAEB2"
+                    secondaryColor: (tile.isActive || tileArea.containsMouse || tileArea.pressed)
+                        ? Theme.telemetry
+                        : "#8E8E93"
+
+                    Behavior on iconColor {
+                        ColorAnimation {
+                            duration: Theme.scaledDuration(140)
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+                    Behavior on secondaryColor {
+                        ColorAnimation {
+                            duration: Theme.scaledDuration(140)
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+                }
+
                 IconGlyph {
                     visible: !tile.isPowerTile
                         && !tile.isSettingsTile
                         && !tile.isCenterTile
                         && !tile.isQrScannerTile
                         && !tile.isTextExtractorTile
+                        && !tile.isClipboardTile
+                        && !tile.isScreenshotTile
                         && !tile.isAirplaneTile
                         && !tile.isAutoRotateTile
                         && !tile.isAutoHideBarTile
@@ -1231,6 +1287,10 @@ Item {
                     CaptureToolsService.runQrScan();
                 } else if (tile.isTextExtractorTile) {
                     CaptureToolsService.runTextExtract();
+                } else if (tile.isClipboardTile) {
+                    ClipboardService.open();
+                } else if (tile.isScreenshotTile) {
+                    ScreenshotService.openHud();
                 } else {
                     ShellState.triggerActionIsland(tile.islandMeta.id);
                 }

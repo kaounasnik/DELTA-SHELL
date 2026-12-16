@@ -558,10 +558,13 @@ Singleton {
         if (c === "appearance" || c === "display" || c === "scale" || c === "display-scale" || c === "wallpaper" || c === "theme" || c === "fonts" || c === "screensaver") {
             return "appearance";
         }
+        if (c === "keybinds" || c === "hotkeys" || c === "keybindings" || c === "keymap") {
+            return "keybinds";
+        }
         if (c === "shortcuts" || c === "desktop" || c === "desktop-creator" || c === "apps") {
             return "app-shortcuts";
         }
-        if (c === "about" || c === "wifi" || c === "bluetooth" || c === "islands" || c === "appearance" || c === "default-apps" || c === "app-shortcuts" || c === "language-region") {
+        if (c === "about" || c === "wifi" || c === "bluetooth" || c === "islands" || c === "appearance" || c === "default-apps" || c === "app-shortcuts" || c === "keybinds" || c === "language-region") {
             return c;
         }
         return "";

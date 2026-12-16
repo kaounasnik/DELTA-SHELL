@@ -38,3 +38,6 @@ singleton CenterService 1.0 CenterService.qml
 singleton WallpaperService 1.0 WallpaperService.qml
 singleton ThemeEngineService 1.0 ThemeEngineService.qml
 singleton ScreensaverService 1.0 ScreensaverService.qml
+singleton ClipboardService 1.0 ClipboardService.qml
+singleton ScreenshotService 1.0 ScreenshotService.qml
+singleton EmojiService 1.0 EmojiService.qml

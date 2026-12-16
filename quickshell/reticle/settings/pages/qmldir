@@ -5,4 +5,5 @@ IslandsPage 1.0 IslandsPage.qml
 AppearancePage 1.0 AppearancePage.qml
 DefaultAppsPage 1.0 DefaultAppsPage.qml
 AppShortcutsPage 1.0 AppShortcutsPage.qml
+KeybindsPage 1.0 KeybindsPage.qml
 LanguageRegionPage 1.0 LanguageRegionPage.qml

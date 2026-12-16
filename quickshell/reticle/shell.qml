@@ -8,6 +8,7 @@ import "./controlcenter"
 import "./launcher"
 import "./settings"
 import "./center"
+import "./overlays"
 
 ShellRoot {
     id: root
@@ -33,6 +34,9 @@ ShellRoot {
     readonly property bool _wallpaperReady: WallpaperService.hydrated || !WallpaperService.hydrated
     readonly property bool _themeEngineReady: ThemeEngineService.hydrated || !ThemeEngineService.hydrated
     readonly property bool _screensaverReady: ScreensaverService.hydrated || !ScreensaverService.hydrated
+    readonly property bool _clipboardReady: ClipboardService.hydrated || !ClipboardService.hydrated
+    readonly property bool _screenshotReady: ScreenshotService.busy || !ScreenshotService.busy
+    readonly property bool _emojiReady: EmojiService.catalog.length > 0
 
     // Native multi-monitor background wallpaper renderer (WlrLayer.Background)
     WallpaperLayer {
@@ -91,6 +95,19 @@ ShellRoot {
     // Phase 6: Translucent obsidian Reticle Shell Center welcome & command hub (visible: false when closed)
     ReticleCenterWindow {
         id: reticleCenterWindow
+    }
+
+    // Phase 8: Caelestia-style Clipboard Manager & Screenshot Utility overlays (visible: false when closed)
+    ClipboardOverlay {
+        id: clipboardOverlay
+    }
+
+    ScreenshotOverlay {
+        id: screenshotOverlay
+    }
+
+    EmojiOverlay {
+        id: emojiOverlay
     }
 
     IpcRouter {

@@ -579,6 +579,8 @@ PanelWindow {
                                         || (modelData.id === "reticle-center" && CenterService.windowOpen)
                                         || (modelData.id === "qr-scanner" && CaptureToolsService.busy && CaptureToolsService.activeMode === "qr")
                                         || (modelData.id === "text-extractor" && CaptureToolsService.busy && CaptureToolsService.activeMode === "ocr")
+                                        || (modelData.id === "clipboard" && ShellState.clipboardOverlayOpen)
+                                        || (modelData.id === "screenshot" && (ShellState.screenshotHudOpen || ScreenshotService.busy))
                                     toggleActive: (modelData.id === "autorotate" && AutoRotateService.enabled)
                                         || (modelData.id === "tray" && ShellState.trayEnabled)
                                         || (modelData.id === "auto-hide-bar" && ShellState.autoHideBar)

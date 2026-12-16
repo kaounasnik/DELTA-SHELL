@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+"""Toggle Picture-in-Picture mode on the active Hyprland window.
+
+Supports both Hyprland 0.57.2+ Lua sessions (via `hyprctl eval`) and legacy
+Hyprland conf sessions (via `hyprctl --batch`).
+
+- If not in PiP: floats, pins, tags (+reticle-pip), resizes to 28% (16:9),
+  and moves to bottom-right with a 20px margin on the window's monitor.
+- If already in PiP: unpins, clears tag (-reticle-pip), and restores tiled state.
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+from typing import Any
+
+
+def hyprctl_json(cmd: str) -> Any:
+    try:
+        proc = subprocess.run(
+            ["hyprctl", cmd, "-j"],
+            capture_output=True,
+            text=True,
+            timeout=2.0,
+            check=False,
+        )
+        if proc.returncode != 0 or not proc.stdout.strip():
+            return None
+        return json.loads(proc.stdout)
+    except (OSError, subprocess.SubprocessError, json.JSONDecodeError):
+        return None
+
+
+def hyprctl_eval(lua_code: str) -> bool:
+    try:
+        proc = subprocess.run(
+            ["hyprctl", "eval", lua_code],
+            capture_output=True,
+            text=True,
+            timeout=2.5,
+            check=False,
+        )
+        return proc.returncode == 0 and "error:" not in (proc.stdout + proc.stderr).lower()
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def hyprctl_batch(commands: list[str]) -> bool:
+    if not commands:
+        return True
+    try:
+        proc = subprocess.run(
+            ["hyprctl", "--batch", " ; ".join(commands)],
+            capture_output=True,
+            text=True,
+            timeout=2.5,
+            check=False,
+        )
+        return proc.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def resolve_monitor(win: dict[str, Any], monitors: list[dict[str, Any]]) -> dict[str, Any] | None:
+    mon_id = win.get("monitor")
+    for mon in monitors:
+        if mon.get("id") == mon_id:
+            return mon
+    for mon in monitors:
+        if mon.get("focused"):
+            return mon
+    return monitors[0] if monitors else None
+
+
+def main() -> int:
+    win = hyprctl_json("activewindow")
+    if not isinstance(win, dict) or not win.get("address"):
+        return 0
+
+    addr = str(win["address"])
+    tags = win.get("tags") or []
+    is_tagged = any(str(t).rstrip("*") == "reticle-pip" for t in tags)
+    is_pinned = bool(win.get("pinned", False))
+    is_floating = bool(win.get("floating", False))
+    is_pip = is_tagged or (is_pinned and is_floating)
+
+    if is_pip:
+        lua_stmts: list[str] = []
+        if is_pinned:
+            lua_stmts.append("hl.dispatch(hl.dsp.window.pin())")
+        if is_tagged:
+            lua_stmts.append('hl.dispatch(hl.dsp.window.tag({ tag = "-reticle-pip" }))')
+        if is_floating:
+            lua_stmts.append('hl.dispatch(hl.dsp.window.float({ action = "tile" }))')
+        if lua_stmts and hyprctl_eval(" ; ".join(lua_stmts)):
+            return 0
+
+        # Legacy Hyprland fallback
+        cmds: list[str] = []
+        if is_pinned:
+            cmds.append(f"dispatch pin address:{addr}")
+        if is_tagged:
+            cmds.append(f"dispatch tagwindow -reticle-pip address:{addr}")
+        if is_floating:
+            cmds.append(f"dispatch settiled address:{addr}")
+        return 0 if hyprctl_batch(cmds) else 1
+
+    monitors = hyprctl_json("monitors")
+    if not isinstance(monitors, list) or not monitors:
+        return 1
+
+    mon = resolve_monitor(win, monitors)
+    if not mon:
+        return 1
+
+    scale = float(mon.get("scale") or 1.0)
+    if scale <= 0:
+        scale = 1.0
+
+    raw_w = float(mon.get("width") or 1920)
+    raw_h = float(mon.get("height") or 1080)
+    transform = int(mon.get("transform") or 0)
+    if transform in (1, 3, 5, 7):
+        raw_w, raw_h = raw_h, raw_w
+
+    mon_w = raw_w / scale
+    mon_h = raw_h / scale
+    mon_x = float(mon.get("x") or 0)
+    mon_y = float(mon.get("y") or 0)
+
+    # Target 28% screen span while cleanly preserving 16:9 aspect ratio
+    target_w = round(mon_w * 0.28)
+    target_h = round(target_w * 9.0 / 16.0)
+    max_h = round(mon_h * 0.28)
+    if target_h > max_h and max_h > 0:
+        target_h = max_h
+        target_w = round(target_h * 16.0 / 9.0)
+
+    target_w = max(320, target_w)
+    target_h = max(180, target_h)
+
+    margin = 20
+    pos_x = round(mon_x + mon_w - target_w - margin)
+    pos_y = round(mon_y + mon_h - target_h - margin)
+
+    lua_stmts = []
+    if not is_floating:
+        lua_stmts.append('hl.dispatch(hl.dsp.window.float({ action = "float" }))')
+    lua_stmts.append('hl.dispatch(hl.dsp.window.tag({ tag = "+reticle-pip" }))')
+    if not is_pinned:
+        lua_stmts.append("hl.dispatch(hl.dsp.window.pin())")
+    lua_stmts.append(f"hl.dispatch(hl.dsp.window.resize({{ x = {target_w}, y = {target_h} }}))")
+    lua_stmts.append(f"hl.dispatch(hl.dsp.window.move({{ x = {pos_x}, y = {pos_y} }}))")
+
+    if hyprctl_eval(" ; ".join(lua_stmts)):
+        return 0
+
+    # Legacy Hyprland fallback
+    cmds = []
+    if not is_floating:
+        cmds.append(f"dispatch setfloating address:{addr}")
+    cmds.append(f"dispatch tagwindow +reticle-pip address:{addr}")
+    if not is_pinned:
+        cmds.append(f"dispatch pin address:{addr}")
+    cmds.append(f"dispatch resizewindowpixel exact {target_w} {target_h},address:{addr}")
+    cmds.append(f"dispatch movewindowpixel exact {pos_x} {pos_y},address:{addr}")
+    return 0 if hyprctl_batch(cmds) else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

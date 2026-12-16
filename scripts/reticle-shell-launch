@@ -230,6 +230,28 @@ ensure_wallpaper_daemon() {
 
 ensure_wallpaper_daemon
 
+# Phase 8: Ensure Wayland clipboard history watchers run once per session
+# Guarded via pgrep -f "cliphist store" so reloads never spawn duplicate watchers.
+ensure_clipboard_watchers() {
+    if ! command -v cliphist >/dev/null 2>&1 || ! command -v wl-paste >/dev/null 2>&1; then
+        return 0
+    fi
+
+    if ! pgrep -f "[c]liphist store" >/dev/null 2>&1; then
+        if command -v setsid >/dev/null 2>&1; then
+            setsid -f wl-paste --type text --watch cliphist store </dev/null >/dev/null 2>&1 || true
+            setsid -f wl-paste --type image --watch cliphist store </dev/null >/dev/null 2>&1 || true
+        else
+            nohup wl-paste --type text --watch cliphist store </dev/null >/dev/null 2>&1 &
+            disown || true
+            nohup wl-paste --type image --watch cliphist store </dev/null >/dev/null 2>&1 &
+            disown || true
+        fi
+    fi
+}
+
+ensure_clipboard_watchers
+
 if [[ "$DO_RELOAD" -eq 1 ]]; then
     # Give FileView.writeAdapter() a brief beat to flush ~/.config/reticle/settings.json before SIGTERM
     if [[ "$DELAY_MS" =~ ^[0-9]+$ && "$DELAY_MS" -gt 0 ]]; then

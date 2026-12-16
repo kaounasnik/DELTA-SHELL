@@ -80,6 +80,9 @@ Singleton {
     property bool wallpaperCarouselOpen: false
     property bool powerOverlayOpen: false
     property bool brightnessOverlayOpen: false
+    property bool clipboardOverlayOpen: false
+    property bool screenshotHudOpen: false
+    property bool emojiOverlayOpen: false
     property string launcherInitialQuery: ""
 
     // Transient Wayland session lock & Polkit overlay state (never persisted to state.json)
@@ -122,6 +125,9 @@ Singleton {
             if (wallpaperCarouselOpen) wallpaperCarouselOpen = false;
             if (powerOverlayOpen) powerOverlayOpen = false;
             if (brightnessOverlayOpen) brightnessOverlayOpen = false;
+            if (clipboardOverlayOpen) clipboardOverlayOpen = false;
+            if (screenshotHudOpen) screenshotHudOpen = false;
+            if (emojiOverlayOpen) emojiOverlayOpen = false;
             clearHotIsland();
             collapseAll();
         }
@@ -133,6 +139,9 @@ Singleton {
             if (wallpaperCarouselOpen) wallpaperCarouselOpen = false;
             if (powerOverlayOpen) powerOverlayOpen = false;
             if (brightnessOverlayOpen) brightnessOverlayOpen = false;
+            if (clipboardOverlayOpen) clipboardOverlayOpen = false;
+            if (screenshotHudOpen) screenshotHudOpen = false;
+            if (emojiOverlayOpen) emojiOverlayOpen = false;
             clearHotIsland();
             collapseAll();
         }
@@ -147,6 +156,9 @@ Singleton {
             }
             if (powerOverlayOpen) powerOverlayOpen = false;
             if (brightnessOverlayOpen) brightnessOverlayOpen = false;
+            if (clipboardOverlayOpen) clipboardOverlayOpen = false;
+            if (screenshotHudOpen) screenshotHudOpen = false;
+            if (emojiOverlayOpen) emojiOverlayOpen = false;
             clearHotIsland();
             collapseAll();
         }
@@ -161,6 +173,9 @@ Singleton {
             }
             if (wallpaperCarouselOpen) wallpaperCarouselOpen = false;
             if (brightnessOverlayOpen) brightnessOverlayOpen = false;
+            if (clipboardOverlayOpen) clipboardOverlayOpen = false;
+            if (screenshotHudOpen) screenshotHudOpen = false;
+            if (emojiOverlayOpen) emojiOverlayOpen = false;
             clearHotIsland();
             collapseAll();
         }
@@ -175,6 +190,59 @@ Singleton {
             }
             if (wallpaperCarouselOpen) wallpaperCarouselOpen = false;
             if (powerOverlayOpen) powerOverlayOpen = false;
+            if (clipboardOverlayOpen) clipboardOverlayOpen = false;
+            if (screenshotHudOpen) screenshotHudOpen = false;
+            if (emojiOverlayOpen) emojiOverlayOpen = false;
+            clearHotIsland();
+            collapseAll();
+        }
+    }
+
+    onClipboardOverlayOpenChanged: {
+        if (clipboardOverlayOpen) {
+            if (controlCenterOpen) controlCenterOpen = false;
+            if (launcherOpen) {
+                launcherOpen = false;
+                launcherInitialQuery = "";
+            }
+            if (wallpaperCarouselOpen) wallpaperCarouselOpen = false;
+            if (powerOverlayOpen) powerOverlayOpen = false;
+            if (brightnessOverlayOpen) brightnessOverlayOpen = false;
+            if (screenshotHudOpen) screenshotHudOpen = false;
+            clearHotIsland();
+            collapseAll();
+        }
+    }
+
+    onScreenshotHudOpenChanged: {
+        if (screenshotHudOpen) {
+            if (controlCenterOpen) controlCenterOpen = false;
+            if (launcherOpen) {
+                launcherOpen = false;
+                launcherInitialQuery = "";
+            }
+            if (wallpaperCarouselOpen) wallpaperCarouselOpen = false;
+            if (powerOverlayOpen) powerOverlayOpen = false;
+            if (brightnessOverlayOpen) brightnessOverlayOpen = false;
+            if (clipboardOverlayOpen) clipboardOverlayOpen = false;
+            if (emojiOverlayOpen) emojiOverlayOpen = false;
+            clearHotIsland();
+            collapseAll();
+        }
+    }
+
+    onEmojiOverlayOpenChanged: {
+        if (emojiOverlayOpen) {
+            if (controlCenterOpen) controlCenterOpen = false;
+            if (launcherOpen) {
+                launcherOpen = false;
+                launcherInitialQuery = "";
+            }
+            if (wallpaperCarouselOpen) wallpaperCarouselOpen = false;
+            if (powerOverlayOpen) powerOverlayOpen = false;
+            if (brightnessOverlayOpen) brightnessOverlayOpen = false;
+            if (clipboardOverlayOpen) clipboardOverlayOpen = false;
+            if (screenshotHudOpen) screenshotHudOpen = false;
             clearHotIsland();
             collapseAll();
         }
@@ -487,6 +555,12 @@ Singleton {
             captureActionRequested("ocr");
             return true;
         }
+        if (id === "clipboard") {
+            return openClipboardOverlay();
+        }
+        if (id === "screenshot") {
+            return openScreenshotHud();
+        }
         console.warn("[Reticle] Unhandled action island:", id);
         return false;
     }
@@ -783,7 +857,7 @@ Singleton {
         if (id !== "audio" && id !== "battery" && id !== "brightness" && id !== "notifications" && id !== "btdevices" && id !== "water" && id !== "pomodoro" && id !== "idle-inhibitor") {
             return false;
         }
-        if (screenLocked || polkitOpen || powerOverlayOpen || controlCenterOpen || reorderingId !== "") {
+        if (screenLocked || polkitOpen || powerOverlayOpen || controlCenterOpen || clipboardOverlayOpen || screenshotHudOpen || emojiOverlayOpen || reorderingId !== "") {
             return false;
         }
         if (id === "brightness" && brightnessOverlayOpen) {
@@ -870,6 +944,9 @@ Singleton {
         if (wallpaperCarouselOpen) wallpaperCarouselOpen = false;
         if (powerOverlayOpen) powerOverlayOpen = false;
         if (brightnessOverlayOpen) brightnessOverlayOpen = false;
+        if (clipboardOverlayOpen) clipboardOverlayOpen = false;
+        if (screenshotHudOpen) screenshotHudOpen = false;
+        if (emojiOverlayOpen) emojiOverlayOpen = false;
         if (hotIslandId !== "") clearHotIsland();
         expandedId = "";
         islandNeedsKeyboard = false;
@@ -911,6 +988,9 @@ Singleton {
             wallpaperCarouselOpen = false;
             powerOverlayOpen = false;
             brightnessOverlayOpen = false;
+            clipboardOverlayOpen = false;
+            screenshotHudOpen = false;
+            emojiOverlayOpen = false;
         }
     }
 
@@ -930,6 +1010,9 @@ Singleton {
         if (wallpaperCarouselOpen) wallpaperCarouselOpen = false;
         if (powerOverlayOpen) powerOverlayOpen = false;
         if (brightnessOverlayOpen) brightnessOverlayOpen = false;
+        if (clipboardOverlayOpen) clipboardOverlayOpen = false;
+        if (screenshotHudOpen) screenshotHudOpen = false;
+        if (emojiOverlayOpen) emojiOverlayOpen = false;
         clearHotIsland();
         collapseAll();
     }
@@ -1078,6 +1161,100 @@ Singleton {
             return false;
         }
         return openBrightnessOverlay();
+    }
+
+    function openClipboardOverlay() {
+        if (screenLocked) {
+            return false;
+        }
+        controlCenterOpen = false;
+        launcherOpen = false;
+        launcherInitialQuery = "";
+        wallpaperCarouselOpen = false;
+        powerOverlayOpen = false;
+        brightnessOverlayOpen = false;
+        screenshotHudOpen = false;
+        collapseAll();
+        clipboardOverlayOpen = true;
+        return true;
+    }
+
+    function closeClipboardOverlay() {
+        clipboardOverlayOpen = false;
+    }
+
+    function toggleClipboardOverlay() {
+        if (screenLocked) {
+            return false;
+        }
+        if (clipboardOverlayOpen) {
+            closeClipboardOverlay();
+            return false;
+        }
+        return openClipboardOverlay();
+    }
+
+    function openScreenshotHud() {
+        if (screenLocked) {
+            return false;
+        }
+        controlCenterOpen = false;
+        launcherOpen = false;
+        launcherInitialQuery = "";
+        wallpaperCarouselOpen = false;
+        powerOverlayOpen = false;
+        brightnessOverlayOpen = false;
+        clipboardOverlayOpen = false;
+        collapseAll();
+        screenshotHudOpen = true;
+        return true;
+    }
+
+    function closeScreenshotHud() {
+        screenshotHudOpen = false;
+    }
+
+    function toggleScreenshotHud() {
+        if (screenLocked) {
+            return false;
+        }
+        if (screenshotHudOpen) {
+            closeScreenshotHud();
+            return false;
+        }
+        return openScreenshotHud();
+    }
+
+    function openEmojiOverlay() {
+        if (screenLocked) {
+            return false;
+        }
+        controlCenterOpen = false;
+        launcherOpen = false;
+        launcherInitialQuery = "";
+        wallpaperCarouselOpen = false;
+        powerOverlayOpen = false;
+        brightnessOverlayOpen = false;
+        clipboardOverlayOpen = false;
+        screenshotHudOpen = false;
+        collapseAll();
+        emojiOverlayOpen = true;
+        return true;
+    }
+
+    function closeEmojiOverlay() {
+        emojiOverlayOpen = false;
+    }
+
+    function toggleEmojiOverlay() {
+        if (screenLocked) {
+            return false;
+        }
+        if (emojiOverlayOpen) {
+            closeEmojiOverlay();
+            return false;
+        }
+        return openEmojiOverlay();
     }
 
     function persistState() {

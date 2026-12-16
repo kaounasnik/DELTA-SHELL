@@ -438,6 +438,32 @@ Singleton {
             supportedStages: []
         },
         {
+            id: "clipboard",
+            name: "Clipboard",
+            category: "Utilities",
+            islandType: "action",
+            controlCenterOnly: true,
+            hasExtended: false,
+            hasExpanded: false,
+            icon: "\uf328",
+            accentToken: "systemAccent",
+            componentUrl: "",
+            supportedStages: []
+        },
+        {
+            id: "screenshot",
+            name: "Screenshot",
+            category: "Utilities",
+            islandType: "action",
+            controlCenterOnly: true,
+            hasExtended: false,
+            hasExpanded: false,
+            icon: "\uf030",
+            accentToken: "telemetry",
+            componentUrl: "",
+            supportedStages: []
+        },
+        {
             id: "timer",
             name: "Timer",
             category: "Utilities",

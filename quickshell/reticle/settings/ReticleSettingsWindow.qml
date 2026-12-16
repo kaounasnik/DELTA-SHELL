@@ -77,6 +77,13 @@ FloatingWindow {
             external: false
         },
         {
+            id: "keybinds",
+            label: "Keybinds",
+            title: "Keybinds",
+            icon: "keybinds",
+            external: false
+        },
+        {
             id: "language-region",
             label: "Language & Region",
             title: "Language & Region",
@@ -139,6 +146,13 @@ FloatingWindow {
         // App Shortcuts (.desktop Creator & Manager)
         { categoryId: "app-shortcuts", categoryLabel: "App Shortcuts", section: "Library", title: "User .desktop Shortcuts Library", settingKey: "shortcuts-library", keywords: "desktop .desktop shortcut launcher create app custom app ico icon script exec wmclass applications" },
         { categoryId: "app-shortcuts", categoryLabel: "App Shortcuts", section: "Creator", title: "Create Custom App Shortcut", settingKey: "shortcuts-create", keywords: "desktop .desktop shortcut launcher create app custom app ico png svg icon script exec env wmclass terminal" },
+
+        // Keybinds (Hyprland Managed Shortcuts Reference)
+        { categoryId: "keybinds", categoryLabel: "Keybinds", section: "Shell & Overlays", title: "Shell, Launcher, Clipboard & Emoji Keybinds", settingKey: "kb-launcher", keywords: "keybinds shortcuts hotkeys super space clipboard emoji lock power reload shell" },
+        { categoryId: "keybinds", categoryLabel: "Keybinds", section: "Workspaces", title: "Workspace Switching & Moving Shortcuts", settingKey: "kb-ws-goto", keywords: "keybinds shortcuts hotkeys workspaces switch move scroll page_down page_up" },
+        { categoryId: "keybinds", categoryLabel: "Keybinds", section: "Window Management", title: "Splits, Drag, Center & Window Tiling", settingKey: "kb-split-left", keywords: "keybinds shortcuts hotkeys split resize drag focus move fullscreen maximise float close" },
+        { categoryId: "keybinds", categoryLabel: "Keybinds", section: "Window Management", title: "Picture-in-Picture (PiP) & 55%×70% Center", settingKey: "kb-pip", keywords: "keybinds shortcuts hotkeys pip picture in picture pin float backslash center 55 70" },
+        { categoryId: "keybinds", categoryLabel: "Keybinds", section: "Capture & Media", title: "Screenshots, Colour Picker & Media Controls", settingKey: "kb-screenshot-hud", keywords: "keybinds shortcuts hotkeys screenshot print region color colour picker hyprpicker play pause next prev mute" },
 
         // Language & Region
         { categoryId: "language-region", categoryLabel: "Language & Region", section: "Keyboard Layouts", title: "Keyboard Layouts & Input Sources", settingKey: "region-kbd-layouts", keywords: "keyboard layout language input source greek german variant xkb add remove reorder" },
@@ -970,6 +984,7 @@ FloatingWindow {
                                             case "display": return appearancePageComp;
                                             case "default-apps": return defaultAppsPageComp;
                                             case "app-shortcuts": return appShortcutsPageComp;
+                                            case "keybinds": return keybindsPageComp;
                                             case "language-region": return languageRegionPageComp;
                                             default: return aboutPageComp;
                                             }
@@ -1032,5 +1047,6 @@ FloatingWindow {
     Component { id: appearancePageComp; AppearancePage {} }
     Component { id: defaultAppsPageComp; DefaultAppsPage {} }
     Component { id: appShortcutsPageComp; AppShortcutsPage {} }
+    Component { id: keybindsPageComp; KeybindsPage {} }
     Component { id: languageRegionPageComp; LanguageRegionPage {} }
 }
