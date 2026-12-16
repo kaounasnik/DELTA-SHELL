@@ -8,6 +8,7 @@ Item {
 
     property string title: ""
     property string subtitle: ""
+    property bool wrapSubtitle: false
     property string valueText: ""
     property color valueColor: Qt.rgba(1, 1, 1, 0.86)
     property bool tabularValue: true
@@ -139,6 +140,11 @@ Item {
             Layout.fillWidth: true
             Layout.alignment: Qt.AlignVCenter
             spacing: 2
+            opacity: row.enabled ? 1.0 : 0.45
+
+            Behavior on opacity {
+                NumberAnimation { duration: Theme.scaledDuration(160); easing.type: Easing.OutCubic }
+            }
 
             Text {
                 Layout.fillWidth: true
@@ -159,7 +165,9 @@ Item {
                 font.family: Theme.fontFamily
                 font.pixelSize: 11
                 font.weight: Font.Normal
-                elide: Text.ElideRight
+                wrapMode: row.wrapSubtitle ? Text.WordWrap : Text.NoWrap
+                elide: row.wrapSubtitle ? Text.ElideNone : Text.ElideRight
+                lineHeight: row.wrapSubtitle ? 1.25 : 1.0
                 textFormat: Text.PlainText
             }
         }

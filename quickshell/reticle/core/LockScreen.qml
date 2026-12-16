@@ -7,6 +7,7 @@ import Quickshell.Wayland
 import Quickshell.Hyprland
 import Quickshell.Services.Pam
 import "."
+import "../components"
 import "../services"
 
 Scope {
@@ -17,10 +18,13 @@ Scope {
     property bool authenticating: false
     property bool shaking: false
     property bool capsLockActive: false
+    readonly property bool screensaverMode: ShellState.lockScreensaverMode
 
     // Buffered response in case user submits before PamContext emits responseRequired
     property string _pendingResponse: ""
     property bool _hasPendingResponse: false
+    property bool _abortingPam: false
+    property bool _saverInputGuard: false
 
     readonly property string lockFontFamily: {
         const installed = Qt.fontFamilies();
@@ -85,10 +89,11 @@ Scope {
     }
 
     function startPamSession() {
-        if (!ShellState.screenLocked) {
+        if (!ShellState.screenLocked || screensaverMode) {
             return;
         }
         if (!pam.active) {
+            _abortingPam = false;
             const ok = pam.start();
             if (!ok) {
                 console.warn("[Reticle:LockScreen] Failed to start PAM context.");
@@ -97,13 +102,63 @@ Scope {
     }
 
     function restartPamSession() {
-        if (!ShellState.screenLocked) {
+        if (!ShellState.screenLocked || screensaverMode) {
             return;
         }
         if (pam.active) {
+            _abortingPam = true;
             pam.abort();
         }
         pamRestartTimer.restart();
+    }
+
+    function noteLockUiActivity() {
+        if (ShellState.screenLocked && !screensaverMode && !authenticating) {
+            lockUiIdleTimer.restart();
+        }
+    }
+
+    function wakeFromScreensaver(initialChar, screenName) {
+        if (!ShellState.screenLocked || !screensaverMode) {
+            return;
+        }
+        if (typeof screenName === "string" && screenName.length > 0) {
+            activeScreenName = screenName;
+        }
+        if (typeof initialChar === "string" && initialChar.length > 0) {
+            passwordText = passwordText + initialChar;
+        }
+        saverGuardTimer.stop();
+        _saverInputGuard = false;
+        ShellState.lockScreensaverMode = false;
+    }
+
+    function returnToScreensaver(useKeyGuard) {
+        if (!ShellState.screenLocked || screensaverMode || authenticating) {
+            return;
+        }
+        lockUiIdleTimer.stop();
+        pamRestartTimer.stop();
+        shakeSafetyTimer.stop();
+        shaking = false;
+        passwordText = "";
+        _pendingResponse = "";
+        _hasPendingResponse = false;
+        if (pam.active) {
+            _abortingPam = true;
+            pam.abort();
+        }
+        if (!ScreensaverService.hydrated || !Array.isArray(ScreensaverService.screensavers) || ScreensaverService.screensavers.length === 0) {
+            ScreensaverService.scanScreensavers();
+        }
+        if (useKeyGuard === true) {
+            _saverInputGuard = true;
+            saverGuardTimer.restart();
+        } else {
+            saverGuardTimer.stop();
+            _saverInputGuard = false;
+        }
+        ShellState.lockScreensaverMode = true;
     }
 
     function clearPendingFailure() {
@@ -114,6 +169,7 @@ Scope {
         shaking = false;
         passwordText = "";
         restartPamSession();
+        noteLockUiActivity();
         focusRequested();
     }
 
@@ -123,15 +179,17 @@ Scope {
         _pendingResponse = "";
         shaking = true;
         shakeSafetyTimer.restart();
+        noteLockUiActivity();
         authFailed();
     }
 
     function submitPassword() {
-        if (!ShellState.screenLocked || authenticating || shaking || passwordText.length === 0) {
+        if (!ShellState.screenLocked || screensaverMode || authenticating || shaking || passwordText.length === 0) {
             return;
         }
 
         const candidate = passwordText;
+        lockUiIdleTimer.stop();
         authenticating = true;
         shaking = false;
 
@@ -144,6 +202,7 @@ Scope {
         _hasPendingResponse = true;
 
         if (!pam.active) {
+            _abortingPam = false;
             const started = pam.start();
             if (!started) {
                 console.warn("[Reticle:LockScreen] PamContext.start() returned false on submit.");
@@ -152,14 +211,40 @@ Scope {
         }
     }
 
+    onScreensaverModeChanged: {
+        if (!ShellState.screenLocked) {
+            lockUiIdleTimer.stop();
+            saverGuardTimer.stop();
+            _saverInputGuard = false;
+            return;
+        }
+        if (screensaverMode) {
+            lockUiIdleTimer.stop();
+            if (!ScreensaverService.hydrated || !Array.isArray(ScreensaverService.screensavers) || ScreensaverService.screensavers.length === 0) {
+                ScreensaverService.scanScreensavers();
+            }
+            focusRequested();
+        } else {
+            saverGuardTimer.stop();
+            _saverInputGuard = false;
+            refreshCapsLock();
+            startPamSession();
+            noteLockUiActivity();
+            focusRequested();
+        }
+    }
+
     Component.onDestruction: {
         pamRestartTimer.stop();
         shakeSafetyTimer.stop();
         capsSyncTimer.stop();
+        lockUiIdleTimer.stop();
+        saverGuardTimer.stop();
         if (capsProc.running) {
             capsProc.running = false;
         }
         if (pam.active) {
+            _abortingPam = true;
             pam.abort();
         }
     }
@@ -171,27 +256,42 @@ Scope {
             if (ShellState.screenLocked) {
                 pamRestartTimer.stop();
                 shakeSafetyTimer.stop();
+                lockUiIdleTimer.stop();
+                saverGuardTimer.stop();
+                lockRoot._saverInputGuard = false;
+                lockRoot._abortingPam = false;
                 lockRoot.activeScreenName = lockRoot.resolveFocusedScreenName();
                 lockRoot.passwordText = "";
                 lockRoot._pendingResponse = "";
                 lockRoot._hasPendingResponse = false;
                 lockRoot.authenticating = false;
                 lockRoot.shaking = false;
-                lockRoot.refreshCapsLock();
-                lockRoot.startPamSession();
+                if (lockRoot.screensaverMode) {
+                    if (!ScreensaverService.hydrated || !Array.isArray(ScreensaverService.screensavers) || ScreensaverService.screensavers.length === 0) {
+                        ScreensaverService.scanScreensavers();
+                    }
+                } else {
+                    lockRoot.refreshCapsLock();
+                    lockRoot.startPamSession();
+                    lockRoot.noteLockUiActivity();
+                }
             } else {
                 pamRestartTimer.stop();
                 shakeSafetyTimer.stop();
                 capsSyncTimer.stop();
+                lockUiIdleTimer.stop();
+                saverGuardTimer.stop();
                 if (capsProc.running) {
                     capsProc.running = false;
                 }
+                lockRoot._saverInputGuard = false;
                 lockRoot.passwordText = "";
                 lockRoot._pendingResponse = "";
                 lockRoot._hasPendingResponse = false;
                 lockRoot.authenticating = false;
                 lockRoot.shaking = false;
                 if (pam.active) {
+                    lockRoot._abortingPam = true;
                     pam.abort();
                 }
             }
@@ -217,22 +317,31 @@ Scope {
         onCompleted: result => {
             lockRoot._hasPendingResponse = false;
             lockRoot._pendingResponse = "";
+            if (lockRoot._abortingPam) {
+                lockRoot._abortingPam = false;
+                return;
+            }
 
             if (result === PamResult.Success) {
                 lockRoot.authenticating = false;
                 lockRoot.shaking = false;
                 lockRoot.passwordText = "";
+                ShellState.lockScreensaverMode = false;
                 ShellState.screenLocked = false;
-            } else {
+            } else if (ShellState.screenLocked && !lockRoot.screensaverMode) {
                 lockRoot.handleAuthFailure();
             }
         }
 
         onError: err => {
-            console.warn("[Reticle:LockScreen] PAM error:", PamError.toString(err));
             lockRoot._hasPendingResponse = false;
             lockRoot._pendingResponse = "";
-            if (ShellState.screenLocked) {
+            if (lockRoot._abortingPam) {
+                lockRoot._abortingPam = false;
+                return;
+            }
+            console.warn("[Reticle:LockScreen] PAM error:", PamError.toString(err));
+            if (ShellState.screenLocked && !lockRoot.screensaverMode) {
                 lockRoot.handleAuthFailure();
             }
         }
@@ -244,10 +353,30 @@ Scope {
         interval: 80
         repeat: false
         onTriggered: {
-            if (ShellState.screenLocked && !pam.active) {
+            if (ShellState.screenLocked && !lockRoot.screensaverMode && !pam.active) {
                 lockRoot.startPamSession();
             }
         }
+    }
+
+    // Return smoothly to screensaver mode after 20s of password-prompt inactivity (prevents OLED burn-in)
+    Timer {
+        id: lockUiIdleTimer
+        interval: 20000
+        repeat: false
+        onTriggered: {
+            if (ShellState.screenLocked && !lockRoot.screensaverMode && !lockRoot.authenticating) {
+                lockRoot.returnToScreensaver(false);
+            }
+        }
+    }
+
+    // Brief Esc key-repeat guard when returning to screensaverMode via Esc
+    Timer {
+        id: saverGuardTimer
+        interval: 240
+        repeat: false
+        onTriggered: lockRoot._saverInputGuard = false
     }
 
     // Safety net ensures failure state always resets even if monitor changes mid-shake
@@ -305,15 +434,31 @@ Scope {
             readonly property bool hasWallpaper: wallpaperImg.status === Image.Ready
 
             property real enterProgress: 0.0
+            property bool _hasLockUiAnchor: false
+            property real _lockUiAnchorX: 0
+            property real _lockUiAnchorY: 0
 
             function scheduleFocus() {
-                if (!ShellState.screenLocked || !isPrimaryScreen) {
+                if (!ShellState.screenLocked) {
+                    return;
+                }
+                if (lockRoot.screensaverMode) {
+                    Qt.callLater(() => {
+                        if (ShellState.screenLocked && lockRoot.screensaverMode) {
+                            saverWakeOverlay.forceActiveFocus();
+                        }
+                    });
+                    focusSafetyTimer.restart();
+                    return;
+                }
+                if (!isPrimaryScreen) {
                     return;
                 }
                 Qt.callLater(() => {
-                    if (ShellState.screenLocked && lockSurface.isPrimaryScreen) {
+                    if (ShellState.screenLocked && !lockRoot.screensaverMode && lockSurface.isPrimaryScreen) {
                         rootFocusScope.forceActiveFocus();
                         passwordInput.forceActiveFocus();
+                        passwordInput.cursorPosition = passwordInput.text.length;
                     }
                 });
                 focusSafetyTimer.restart();
@@ -327,13 +472,28 @@ Scope {
 
             onVisibleChanged: {
                 if (visible) {
-                    enterAnim.restart();
+                    _hasLockUiAnchor = false;
+                    if (lockRoot.screensaverMode) {
+                        enterAnim.stop();
+                        exitToSaverAnim.stop();
+                        enterProgress = 0.0;
+                        saverWakeOverlay.resetAnchor();
+                    } else {
+                        exitToSaverAnim.stop();
+                        enterAnim.restart();
+                    }
                     scheduleFocus();
                 }
             }
 
             Component.onCompleted: {
-                enterAnim.restart();
+                _hasLockUiAnchor = false;
+                if (lockRoot.screensaverMode) {
+                    enterProgress = 0.0;
+                    saverWakeOverlay.resetAnchor();
+                } else {
+                    enterAnim.restart();
+                }
                 scheduleFocus();
             }
 
@@ -347,13 +507,28 @@ Scope {
                 easing.type: Easing.OutExpo
             }
 
+            NumberAnimation {
+                id: exitToSaverAnim
+                target: lockSurface
+                property: "enterProgress"
+                to: 0.0
+                duration: Theme.scaledDuration(180)
+                easing.type: Easing.OutCubic
+            }
+
             Timer {
                 id: focusSafetyTimer
                 interval: 60
                 repeat: false
                 onTriggered: {
-                    if (ShellState.screenLocked && lockSurface.isPrimaryScreen) {
+                    if (!ShellState.screenLocked) {
+                        return;
+                    }
+                    if (lockRoot.screensaverMode) {
+                        saverWakeOverlay.forceActiveFocus();
+                    } else if (lockSurface.isPrimaryScreen) {
                         passwordInput.forceActiveFocus();
+                        passwordInput.cursorPosition = passwordInput.text.length;
                     }
                 }
             }
@@ -362,7 +537,7 @@ Scope {
                 target: lockRoot
 
                 function onAuthFailed() {
-                    if (lockSurface.isPrimaryScreen) {
+                    if (lockSurface.isPrimaryScreen && !lockRoot.screensaverMode) {
                         shakeAnim.restart();
                     }
                 }
@@ -374,7 +549,21 @@ Scope {
                 function onPasswordTextChanged() {
                     if (passwordInput.text !== lockRoot.passwordText) {
                         passwordInput.text = lockRoot.passwordText;
+                        passwordInput.cursorPosition = passwordInput.text.length;
                     }
+                }
+
+                function onScreensaverModeChanged() {
+                    lockSurface._hasLockUiAnchor = false;
+                    if (lockRoot.screensaverMode) {
+                        enterAnim.stop();
+                        exitToSaverAnim.restart();
+                        saverWakeOverlay.resetAnchor();
+                    } else {
+                        exitToSaverAnim.stop();
+                        enterAnim.restart();
+                    }
+                    lockSurface.scheduleFocus();
                 }
             }
 
@@ -411,7 +600,7 @@ Scope {
                     scale: 1.05
                     transformOrigin: Item.Center
                     source: wallpaperImg
-                    visible: lockSurface.hasWallpaper
+                    visible: lockSurface.hasWallpaper && !lockRoot.screensaverMode
                     autoPaddingEnabled: false
                     blurEnabled: true
                     blur: 0.58
@@ -426,6 +615,7 @@ Scope {
             Rectangle {
                 anchors.fill: parent
                 z: 2
+                visible: !lockRoot.screensaverMode
                 opacity: lockSurface.hasWallpaper ? lockSurface.enterProgress : 0.0
                 gradient: Gradient {
                     GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0.34) }
@@ -440,25 +630,51 @@ Scope {
             FocusScope {
                 id: rootFocusScope
                 anchors.fill: parent
-                focus: true
+                visible: !lockRoot.screensaverMode
+                focus: !lockRoot.screensaverMode
                 z: 10
 
-                // Clicking anywhere on a monitor moves/restores input focus cleanly
+                // Clicking or moving pointer on a monitor restores input focus and resets idle timeout
                 MouseArea {
                     anchors.fill: parent
+                    enabled: !lockRoot.screensaverMode
+                    hoverEnabled: !lockRoot.screensaverMode
                     acceptedButtons: Qt.LeftButton
                     onPressed: {
                         if (lockSurface.screen && lockSurface.screen.name) {
                             lockRoot.activeScreenName = lockSurface.screen.name;
                         }
+                        lockRoot.noteLockUiActivity();
                         lockSurface.scheduleFocus();
+                    }
+                    onWheel: {
+                        lockRoot.noteLockUiActivity();
+                    }
+                    onPositionChanged: mouse => {
+                        if (!lockSurface._hasLockUiAnchor) {
+                            lockSurface._lockUiAnchorX = mouse.x;
+                            lockSurface._lockUiAnchorY = mouse.y;
+                            lockSurface._hasLockUiAnchor = true;
+                            return;
+                        }
+                        const dx = mouse.x - lockSurface._lockUiAnchorX;
+                        const dy = mouse.y - lockSurface._lockUiAnchorY;
+                        if ((dx * dx + dy * dy) > (12 * 12)) {
+                            lockSurface._lockUiAnchorX = mouse.x;
+                            lockSurface._lockUiAnchorY = mouse.y;
+                            lockRoot.noteLockUiActivity();
+                        }
                     }
                 }
 
                 Keys.onPressed: event => {
+                    lockRoot.noteLockUiActivity();
                     if (event.key === Qt.Key_CapsLock) {
                         lockRoot.capsLockActive = !lockRoot.capsLockActive;
                         capsSyncTimer.restart();
+                    } else if (event.key === Qt.Key_Escape && lockRoot.passwordText.length === 0 && !lockRoot.authenticating && !lockRoot.shaking) {
+                        lockRoot.returnToScreensaver(true);
+                        event.accepted = true;
                     }
                 }
 
@@ -723,6 +939,7 @@ Scope {
                             }
 
                             onTextEdited: {
+                                lockRoot.noteLockUiActivity();
                                 if (lockRoot.shaking) {
                                     shakeAnim.stop();
                                     pillHost.shakeOffset = 0.0;
@@ -736,19 +953,28 @@ Scope {
                                 if (event.key === Qt.Key_CapsLock) {
                                     lockRoot.capsLockActive = !lockRoot.capsLockActive;
                                     capsSyncTimer.restart();
+                                    lockRoot.noteLockUiActivity();
                                     return;
                                 }
 
                                 if (event.key === Qt.Key_Escape) {
+                                    if (lockRoot.passwordText.length === 0 && !lockRoot.authenticating && !lockRoot.shaking) {
+                                        lockRoot.returnToScreensaver(true);
+                                        event.accepted = true;
+                                        return;
+                                    }
                                     if (shakeAnim.running) {
                                         shakeAnim.stop();
                                         pillHost.shakeOffset = 0.0;
                                     }
                                     lockRoot.shaking = false;
                                     lockRoot.passwordText = "";
+                                    lockRoot.noteLockUiActivity();
                                     event.accepted = true;
                                     return;
                                 }
+
+                                lockRoot.noteLockUiActivity();
 
                                 // If user begins typing or backspacing during failure shake, clear immediately
                                 if (lockRoot.shaking
@@ -901,6 +1127,108 @@ Scope {
                                 cursorShape: submitBtn.canSubmit ? Qt.PointingHandCursor : Qt.ArrowCursor
                                 onClicked: lockRoot.submitPassword()
                             }
+                        }
+                    }
+                }
+            }
+
+            // =================================================================
+            // 5. SILENT LOCK SCREENSAVER LAYER (locked && screensaverMode)
+            // Pure #000000 OLED canvas; zero HUD chrome; wakes strictly on input.
+            // =================================================================
+            FocusScope {
+                id: saverWakeOverlay
+                anchors.fill: parent
+                z: 20
+                visible: lockRoot.screensaverMode
+                focus: lockRoot.screensaverMode
+
+                property bool _hasAnchor: false
+                property real _anchorX: 0
+                property real _anchorY: 0
+
+                function resetAnchor() {
+                    _hasAnchor = false;
+                    _anchorX = 0;
+                    _anchorY = 0;
+                }
+
+                function _isPrintableWakeEvent(event) {
+                    if (!event || !event.text || event.text.length === 0) {
+                        return false;
+                    }
+                    if (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) {
+                        return false;
+                    }
+                    const k = event.key;
+                    if (k === Qt.Key_Escape || k === Qt.Key_Return || k === Qt.Key_Enter
+                        || k === Qt.Key_Tab || k === Qt.Key_Backtab
+                        || k === Qt.Key_Backspace || k === Qt.Key_Delete) {
+                        return false;
+                    }
+                    const code = event.text.charCodeAt(0);
+                    return code >= 32 && code !== 127;
+                }
+
+                Rectangle {
+                    anchors.fill: parent
+                    color: "#000000"
+                }
+
+                ScreensaverHost {
+                    id: lockSaverHost
+                    anchors.fill: parent
+                    screensaverItem: ScreensaverService.selectedScreensaver
+                    running: ShellState.screenLocked && lockRoot.screensaverMode
+                    isPreview: false
+                    accentColor: Theme.systemAccent
+                    reloadRevision: ScreensaverService.reloadRevision
+                }
+
+                Keys.onPressed: event => {
+                    if (lockRoot._saverInputGuard && (event.isAutoRepeat || event.key === Qt.Key_Escape)) {
+                        event.accepted = true;
+                        return;
+                    }
+                    if (event.key === Qt.Key_CapsLock) {
+                        lockRoot.capsLockActive = !lockRoot.capsLockActive;
+                        capsSyncTimer.restart();
+                    }
+                    const passChar = saverWakeOverlay._isPrintableWakeEvent(event) ? event.text : "";
+                    const screenName = (lockSurface.screen && lockSurface.screen.name) ? lockSurface.screen.name : "";
+                    event.accepted = true;
+                    lockRoot.wakeFromScreensaver(passChar, screenName);
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    enabled: saverWakeOverlay.visible
+                    hoverEnabled: true
+                    acceptedButtons: Qt.AllButtons
+                    cursorShape: Qt.BlankCursor
+
+                    onPressed: {
+                        const screenName = (lockSurface.screen && lockSurface.screen.name) ? lockSurface.screen.name : "";
+                        lockRoot.wakeFromScreensaver("", screenName);
+                    }
+
+                    onWheel: {
+                        const screenName = (lockSurface.screen && lockSurface.screen.name) ? lockSurface.screen.name : "";
+                        lockRoot.wakeFromScreensaver("", screenName);
+                    }
+
+                    onPositionChanged: mouse => {
+                        if (!saverWakeOverlay._hasAnchor) {
+                            saverWakeOverlay._anchorX = mouse.x;
+                            saverWakeOverlay._anchorY = mouse.y;
+                            saverWakeOverlay._hasAnchor = true;
+                            return;
+                        }
+                        const dx = mouse.x - saverWakeOverlay._anchorX;
+                        const dy = mouse.y - saverWakeOverlay._anchorY;
+                        if ((dx * dx + dy * dy) > (12 * 12)) {
+                            const screenName = (lockSurface.screen && lockSurface.screen.name) ? lockSurface.screen.name : "";
+                            lockRoot.wakeFromScreensaver("", screenName);
                         }
                     }
                 }

@@ -110,6 +110,11 @@ ShellRoot {
         id: emojiOverlay
     }
 
+    // Phase 9: Full-screen Screensaver Overlay with configurable pre-lock grace period (visible: false when idle)
+    ScreensaverOverlay {
+        id: screensaverOverlay
+    }
+
     IpcRouter {
         id: ipcRouter
     }

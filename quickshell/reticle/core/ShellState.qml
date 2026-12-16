@@ -87,6 +87,7 @@ Singleton {
 
     // Transient Wayland session lock & Polkit overlay state (never persisted to state.json)
     property bool screenLocked: false
+    property bool lockScreensaverMode: false
     property bool polkitOpen: false
 
     // Unified Hot Appearing Island state ("", "audio", "battery", "brightness", "notifications", "btdevices", "water", "pomodoro", or "idle-inhibitor")
@@ -252,6 +253,8 @@ Singleton {
         if (screenLocked) {
             clearHotIsland();
             closeAllOverlays();
+        } else {
+            lockScreensaverMode = false;
         }
     }
 

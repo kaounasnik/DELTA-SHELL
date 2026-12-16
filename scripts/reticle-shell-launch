@@ -252,6 +252,40 @@ ensure_clipboard_watchers() {
 
 ensure_clipboard_watchers
 
+# Phase 9: Ensure hypridle runs cleanly with ~/.config/hypr/reticle-idle.conf
+# ONLY when power management is enabled with at least one active timer (guarded against duplicates).
+ensure_hypridle_daemon() {
+    if ! command -v hypridle >/dev/null 2>&1; then
+        return 0
+    fi
+    local pm_script=""
+    local self_dir
+    self_dir="$(dirname "$(readlink -f "$0" 2>/dev/null || printf '%s' "$0")")"
+    if [[ -f "${self_dir}/../quickshell/reticle/scripts/power_manager.py" ]]; then
+        pm_script="${self_dir}/../quickshell/reticle/scripts/power_manager.py"
+    elif [[ -f "${CONFIG_BASE}/quickshell/reticle/scripts/power_manager.py" ]]; then
+        pm_script="${CONFIG_BASE}/quickshell/reticle/scripts/power_manager.py"
+    fi
+
+    if [[ -n "$pm_script" ]] && command -v python3 >/dev/null 2>&1; then
+        # generate-hypridle handles config generation, duplicate prevention, and stopping hypridle when disabled
+        python3 "$pm_script" generate-hypridle >/dev/null 2>&1 || true
+        return 0
+    fi
+
+    local idle_conf="${CONFIG_BASE}/hypr/reticle-idle.conf"
+    if [[ -r "$idle_conf" ]] && ! pgrep -x hypridle >/dev/null 2>&1; then
+        if command -v setsid >/dev/null 2>&1; then
+            setsid -f hypridle -c "$idle_conf" </dev/null >/dev/null 2>&1 || true
+        else
+            nohup hypridle -c "$idle_conf" </dev/null >/dev/null 2>&1 &
+            disown || true
+        fi
+    fi
+}
+
+ensure_hypridle_daemon
+
 if [[ "$DO_RELOAD" -eq 1 ]]; then
     # Give FileView.writeAdapter() a brief beat to flush ~/.config/reticle/settings.json before SIGTERM
     if [[ "$DELAY_MS" =~ ^[0-9]+$ && "$DELAY_MS" -gt 0 ]]; then

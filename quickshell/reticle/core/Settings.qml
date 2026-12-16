@@ -59,6 +59,90 @@ Singleton {
     property string monoFont: ""
     property string screensaverStyle: "radar"
 
+    // Phase 9: Power Management, Hypridle Timers, Screensaver Grace & Battery Charge Thresholds
+    property var power: defaultPowerConfig()
+
+    function defaultPowerConfig() {
+        return {
+            powerManagementEnabled: true,
+            ac: {
+                dimSeconds: 300,
+                screensaverSeconds: 600,
+                lockSeconds: 660,
+                suspendSeconds: 0
+            },
+            battery: {
+                dimSeconds: 180,
+                screensaverSeconds: 300,
+                lockSeconds: 360,
+                suspendSeconds: 900
+            },
+            screensaverGraceEnabled: true,
+            screensaverGraceSeconds: 20,
+            lockBeforeSuspend: true,
+            inhibitOnAC: false,
+            inhibitFullscreen: true,
+            inhibitAudio: true,
+            chargeLimitEnabled: true,
+            chargeStartThreshold: 75,
+            chargeEndThreshold: 80,
+            topUpOnceActive: false,
+            topUpSavedStart: 75,
+            topUpSavedEnd: 80
+        };
+    }
+
+    function normalizePowerConfig(raw) {
+        const def = defaultPowerConfig();
+        if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+            return def;
+        }
+        const out = defaultPowerConfig();
+
+        if (typeof raw.powerManagementEnabled === "boolean") out.powerManagementEnabled = raw.powerManagementEnabled;
+        if (typeof raw.screensaverGraceEnabled === "boolean") out.screensaverGraceEnabled = raw.screensaverGraceEnabled;
+        if (typeof raw.lockBeforeSuspend === "boolean") out.lockBeforeSuspend = raw.lockBeforeSuspend;
+        if (typeof raw.inhibitOnAC === "boolean") out.inhibitOnAC = raw.inhibitOnAC;
+        if (typeof raw.inhibitFullscreen === "boolean") out.inhibitFullscreen = raw.inhibitFullscreen;
+        if (typeof raw.inhibitAudio === "boolean") out.inhibitAudio = raw.inhibitAudio;
+        if (typeof raw.chargeLimitEnabled === "boolean") out.chargeLimitEnabled = raw.chargeLimitEnabled;
+        if (typeof raw.topUpOnceActive === "boolean") out.topUpOnceActive = raw.topUpOnceActive;
+
+        out.screensaverGraceSeconds = Math.round(clampNumber(raw.screensaverGraceSeconds, 5, 300, def.screensaverGraceSeconds));
+
+        let endVal = Math.round(clampNumber(raw.chargeEndThreshold, 50, 100, def.chargeEndThreshold));
+        let startVal = Math.round(clampNumber(raw.chargeStartThreshold, 40, 95, def.chargeStartThreshold));
+        if (startVal >= endVal) {
+            startVal = Math.max(40, endVal - 5);
+        }
+        out.chargeStartThreshold = startVal;
+        out.chargeEndThreshold = endVal;
+
+        let savedEnd = Math.round(clampNumber(raw.topUpSavedEnd, 50, 100, endVal));
+        let savedStart = Math.round(clampNumber(raw.topUpSavedStart, 0, 95, startVal));
+        if (savedStart >= savedEnd) {
+            savedStart = Math.max(0, savedEnd - 5);
+        }
+        out.topUpSavedStart = savedStart;
+        out.topUpSavedEnd = savedEnd;
+
+        const buckets = ["ac", "battery"];
+        const timerKeys = ["dimSeconds", "screensaverSeconds", "lockSeconds", "suspendSeconds"];
+        for (let b = 0; b < buckets.length; ++b) {
+            const bk = buckets[b];
+            const srcBucket = (raw[bk] && typeof raw[bk] === "object" && !Array.isArray(raw[bk])) ? raw[bk] : null;
+            if (srcBucket) {
+                for (let t = 0; t < timerKeys.length; ++t) {
+                    const tk = timerKeys[t];
+                    if (srcBucket[tk] !== undefined && srcBucket[tk] !== null) {
+                        out[bk][tk] = Math.round(clampNumber(srcBucket[tk], 0, 86400, def[bk][tk]));
+                    }
+                }
+            }
+        }
+        return out;
+    }
+
     // Resolved absolute path expanding ~ or $HOME cleanly
     readonly property string resolvedWallpaperDir: resolvePath(wallpaperDir)
 
@@ -208,6 +292,9 @@ Singleton {
         settings.monoFont = (typeof settingsAdapter.monoFont === "string") ? settingsAdapter.monoFont.trim() : "";
         const rawSaver = String(settingsAdapter.screensaverStyle || "radar").trim();
         settings.screensaverStyle = rawSaver.length > 0 ? rawSaver : "radar";
+
+        // Phase 9 schema hydration (fresh installs inherit recommended defaults)
+        settings.power = normalizePowerConfig(settingsAdapter.power);
     }
 
     function nextShadeOpacity() {
@@ -282,6 +369,7 @@ Singleton {
         settingsAdapter.uiFont = settings.uiFont;
         settingsAdapter.monoFont = settings.monoFont;
         settingsAdapter.screensaverStyle = settings.screensaverStyle;
+        settingsAdapter.power = normalizePowerConfig(settings.power);
 
         settings.ignoreFileEvents = true;
         ignoreResetTimer.restart();
@@ -377,6 +465,7 @@ Singleton {
             property string uiFont: ""
             property string monoFont: ""
             property string screensaverStyle: "radar"
+            property var power: ({})
         }
     }
 }

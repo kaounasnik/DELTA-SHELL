@@ -39,12 +39,35 @@ Singleton {
         }
     }
 
-    function lock() {
+    function lock(startInScreensaver) {
+        const silentSaver = startInScreensaver === true;
         ShellState.closeAllOverlays();
         if (PolkitService.isActive) {
             PolkitService.cancel();
         }
+        ShellState.lockScreensaverMode = silentSaver;
+        if (!ShellState.screenLocked) {
+            ShellState.screenLocked = true;
+        }
+    }
+
+    function lockSilent() {
+        // Never disturb an already-locked session (e.g., user typing password or already in silent saver)
+        if (ShellState.screenLocked) {
+            return true;
+        }
+        const wasScreensaverActive = ScreensaverService.overlayActive;
+        ShellState.lockScreensaverMode = wasScreensaverActive;
+        ShellState.closeAllOverlays();
+        if (PolkitService.isActive) {
+            PolkitService.cancel();
+        }
+        // Engage WlSessionLock before stopping ScreensaverOverlay for a zero-flash handoff
         ShellState.screenLocked = true;
+        if (wasScreensaverActive) {
+            ScreensaverService.stopScreensaver();
+        }
+        return ShellState.screenLocked;
     }
 
     Process {

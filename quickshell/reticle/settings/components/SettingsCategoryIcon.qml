@@ -21,6 +21,7 @@ Rectangle {
         case "bluetooth": return "#0A84FF";
         case "islands": return "#5E5CE6";
         case "appearance": return "#AF52DE";
+        case "power": return "#30D158";
         case "display": return "#BF5AF2";
         case "default-apps": return "#32ADE6";
         case "app-shortcuts": return "#5856D6";
@@ -707,6 +708,29 @@ Rectangle {
             capStyle: ShapePath.RoundCap
             startX: 9.0 * badge.u; startY: 15.6 * badge.u
             PathLine { x: 13.8 * badge.u; y: 15.6 * badge.u }
+        }
+    }
+
+    // 14. POWER: Crisp solid SF-style lightning bolt silhouette
+    Shape {
+        visible: badge.kind === "power"
+        anchors.centerIn: parent
+        width: badge.s
+        height: badge.s
+        preferredRendererType: Shape.CurveRenderer
+        antialiasing: true
+
+        ShapePath {
+            fillColor: badge.glyphColor
+            strokeColor: "transparent"
+            strokeWidth: 0
+            startX: 13.6 * badge.u; startY: 2.2 * badge.u
+            PathLine { x: 5.2 * badge.u; y: 13.2 * badge.u }
+            PathLine { x: 11.4 * badge.u; y: 13.2 * badge.u }
+            PathLine { x: 10.2 * badge.u; y: 21.8 * badge.u }
+            PathLine { x: 18.8 * badge.u; y: 10.8 * badge.u }
+            PathLine { x: 12.6 * badge.u; y: 10.8 * badge.u }
+            PathLine { x: 13.6 * badge.u; y: 2.2 * badge.u }
         }
     }
 }

@@ -732,6 +732,132 @@ Item {
             batteryColor: Theme.positive
         }
 
+        // 2C. ThinkPad / Sysfs Battery Charge Cap & 1-Click "Top Up to 100% Once"
+        // Auto-hidden cleanly on desktops or hardware without charge_control_*_threshold
+        ColumnLayout {
+            visible: PowerService.supportsChargeThresholds
+            Layout.fillWidth: true
+            spacing: 10
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 1
+                color: Qt.rgba(1, 1, 1, 0.08)
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                // Compact frosted cap badge (zero colored rim, tabular numerals)
+                Rectangle {
+                    id: capBadge
+                    readonly property int displayedCap: PowerService.topUpOnceActive
+                        ? 100
+                        : (PowerService.chargeLimitEnabled
+                            ? (PowerService.hwChargeEndThreshold > 0 && PowerService.hwChargeEndThreshold < 100
+                                ? PowerService.hwChargeEndThreshold
+                                : PowerService.chargeEndThreshold)
+                            : 100)
+
+                    Layout.preferredHeight: 28
+                    Layout.preferredWidth: capBadgeTxt.implicitWidth + 16
+                    radius: 14
+                    color: Qt.rgba(1, 1, 1, 0.08)
+                    antialiasing: true
+
+                    Text {
+                        id: capBadgeTxt
+                        anchors.centerIn: parent
+                        text: "Cap: " + capBadge.displayedCap + "%"
+                        color: PowerService.topUpOnceActive
+                            ? Theme.textPrimary
+                            : Theme.textMuted
+                        font.family: Theme.fontFamily
+                        font.pixelSize: 11
+                        font.weight: Font.Medium
+                        font.features: ({ "tnum": 1 })
+                        textFormat: Text.PlainText
+                    }
+                }
+
+                Item { Layout.fillWidth: true }
+
+                // 1-Click Top Up to 100% Once / Cancel pill (Apple HIG fill elevation)
+                Rectangle {
+                    id: topUpPill
+                    readonly property bool armed: PowerService.topUpOnceActive
+                    readonly property bool busy: PowerService.powerManagerBusy
+
+                    Layout.preferredHeight: 28
+                    Layout.preferredWidth: Math.min(200, topUpRow.implicitWidth + 20)
+                    radius: 14
+                    scale: topUpArea.pressed ? 0.94 : 1.0
+                    opacity: busy ? 0.60 : (topUpArea.pressed ? 0.90 : 1.0)
+                    color: {
+                        if (armed) {
+                            return topUpArea.containsMouse
+                                ? Qt.lighter(Theme.toggleActiveBlue, 1.08)
+                                : Theme.toggleActiveBlue;
+                        }
+                        return topUpArea.containsMouse
+                            ? Qt.rgba(1, 1, 1, 0.18)
+                            : Qt.rgba(1, 1, 1, 0.10);
+                    }
+                    antialiasing: true
+
+                    Behavior on color {
+                        ColorAnimation {
+                            duration: Theme.scaledDuration(150)
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+                    Behavior on scale {
+                        NumberAnimation {
+                            duration: Theme.scaledDuration(100)
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+
+                    RowLayout {
+                        id: topUpRow
+                        anchors.centerIn: parent
+                        spacing: 5
+
+                        SingleBoltIcon {
+                            boltColor: topUpPill.armed ? "#FFFFFF" : Theme.positive
+                        }
+
+                        Text {
+                            text: topUpPill.armed ? "Topping Up (100%) · Cancel" : "Top Up to 100%"
+                            color: "#FFFFFF"
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 11
+                            font.weight: topUpPill.armed ? Font.DemiBold : Font.Medium
+                            font.features: ({ "tnum": 1 })
+                            elide: Text.ElideRight
+                            textFormat: Text.PlainText
+                        }
+                    }
+
+                    MouseArea {
+                        id: topUpArea
+                        anchors.fill: parent
+                        enabled: !topUpPill.busy
+                        hoverEnabled: true
+                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        onClicked: {
+                            if (PowerService.topUpOnceActive) {
+                                PowerService.cancelTopUpOnce();
+                            } else {
+                                PowerService.startTopUpOnce();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // 3. Bottom: STRADA / SPORT / CORSA segmented toggle
         ColumnLayout {
             Layout.fillWidth: true

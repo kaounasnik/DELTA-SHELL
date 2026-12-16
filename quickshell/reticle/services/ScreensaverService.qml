@@ -44,6 +44,11 @@ Singleton {
     property string errorMessage: ""
     property bool hydrated: false
 
+    // Phase 9: Full-screen unlocked ScreensaverOverlay state (0% idle CPU when inactive).
+    // Locking is decoupled and governed exclusively by hypridle -> lock lockSilent.
+    property bool overlayActive: false
+    property bool previewMode: false
+
     property string _pendingSelectId: ""
     property string _pendingImportTargetId: ""
     property bool _rescanQueued: false
@@ -341,6 +346,48 @@ Singleton {
     }
 
     // =========================================================================
+    // PHASE 9: FULL-SCREEN UNLOCKED SCREENSAVER OVERLAY
+    // =========================================================================
+    function startScreensaver() {
+        if (ShellState.screenLocked) {
+            return false;
+        }
+        ShellState.closeAllOverlays();
+        if (!hydrated || !Array.isArray(screensavers) || screensavers.length === 0) {
+            scanScreensavers();
+        }
+        previewMode = false;
+        overlayActive = true;
+        return true;
+    }
+
+    function previewScreensaver() {
+        if (ShellState.screenLocked) {
+            return false;
+        }
+        ShellState.closeAllOverlays();
+        if (!hydrated || !Array.isArray(screensavers) || screensavers.length === 0) {
+            scanScreensavers();
+        }
+        previewMode = true;
+        overlayActive = true;
+        return true;
+    }
+
+    function stopScreensaver() {
+        previewMode = false;
+        overlayActive = false;
+    }
+
+    function toggleScreensaver() {
+        if (overlayActive) {
+            stopScreensaver();
+            return false;
+        }
+        return startScreensaver();
+    }
+
+    // =========================================================================
     // INTERNAL PARSING & SYNC
     // =========================================================================
     function _parseScanOutput(rawOutput) {
@@ -453,6 +500,16 @@ Singleton {
         if (scanProc.running) scanProc.running = false;
         if (importProc.running) importProc.running = false;
         if (templateProc.running) templateProc.running = false;
+    }
+
+    Connections {
+        target: ShellState
+
+        function onScreenLockedChanged() {
+            if (ShellState.screenLocked && svc.overlayActive) {
+                svc.stopScreensaver();
+            }
+        }
     }
 
     Connections {

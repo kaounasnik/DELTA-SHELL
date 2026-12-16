@@ -40,7 +40,7 @@ Scope {
         }
 
         function lock(): bool {
-            SystemService.lock();
+            SystemService.lock(false);
             return ShellState.screenLocked;
         }
 
@@ -234,6 +234,22 @@ Scope {
     IpcHandler {
         target: "screensaver"
 
+        function start(): bool {
+            return ScreensaverService.startScreensaver();
+        }
+
+        function stop(): void {
+            ScreensaverService.stopScreensaver();
+        }
+
+        function preview(): bool {
+            return ScreensaverService.previewScreensaver();
+        }
+
+        function toggle(): bool {
+            return ScreensaverService.toggleScreensaver();
+        }
+
         function select(id: string): bool {
             return ScreensaverService.selectScreensaver(id);
         }
@@ -252,6 +268,9 @@ Scope {
 
         function status(): string {
             return JSON.stringify({
+                overlayActive: ScreensaverService.overlayActive,
+                previewMode: ScreensaverService.previewMode,
+                lockScreensaverMode: ShellState.lockScreensaverMode,
                 selectedId: ScreensaverService.selectedId,
                 selected: ScreensaverService.selectedScreensaver,
                 count: Array.isArray(ScreensaverService.screensavers) ? ScreensaverService.screensavers.length : 0,
@@ -368,8 +387,19 @@ Scope {
         target: "lock"
 
         function lock(): bool {
-            SystemService.lock();
+            SystemService.lock(false);
             return ShellState.screenLocked;
+        }
+
+        function lockSilent(): bool {
+            return SystemService.lockSilent();
+        }
+
+        function status(): string {
+            return JSON.stringify({
+                locked: ShellState.screenLocked,
+                screensaverMode: ShellState.lockScreensaverMode
+            });
         }
     }
 

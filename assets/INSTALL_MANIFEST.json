@@ -72,6 +72,23 @@
       "mode": "managed",
       "reload": "none",
       "description": "Interactive Fish shell greeting invoking Fastfetch with narrow-pane (<70 cols) fallback."
+    },
+    {
+      "id": "hypr-reticle-idle",
+      "source": "assets/hypr/reticle-idle.conf",
+      "target": "~/.config/hypr/reticle-idle.conf",
+      "mode": "preserve_if_modified",
+      "reload": "none",
+      "description": "Canonical default Hypridle configuration managed dynamically by Reticle Power Management."
+    },
+    {
+      "id": "udev-battery-thresholds",
+      "source": "assets/udev/99-reticle-battery-thresholds.rules",
+      "target": "/etc/udev/rules.d/99-reticle-battery-thresholds.rules",
+      "mode": "managed",
+      "requires_root": true,
+      "reload": "udev",
+      "description": "Grants wheel group 0664 write permissions on ThinkPad/sysfs battery charge thresholds for passwordless limits and 1-click Top-Up."
     }
   ]
 }

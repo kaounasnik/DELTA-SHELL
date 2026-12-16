@@ -12,6 +12,7 @@ Usage:
   reticle-sync-configs --diff
   reticle-sync-configs --install [--force] [--no-reload]
   reticle-sync-configs --upgrade [--force] [--no-reload]
+  reticle-sync-configs --install-system [--no-reload]
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -340,6 +342,8 @@ def cmd_diff(manifest: dict[str, Any]) -> int:
         dst = expand_path(entry["target"])
         mode = entry.get("mode", "managed")
         eid = entry.get("id", entry["source"])
+        requires_root = bool(entry.get("requires_root", False))
+        mode_tag = f"{mode}, system" if requires_root else mode
 
         if not src.is_file():
             print(f"ERROR [{eid}] missing repo template: {src}")
@@ -367,18 +371,19 @@ def cmd_diff(manifest: dict[str, Any]) -> int:
             continue
 
         if not dst.is_file():
-            print(f"MISS  [{eid}] ({mode}) target not installed: {dst}")
+            hint = " (run with --install-system)" if requires_root else ""
+            print(f"MISS  [{eid}] ({mode_tag}) target not installed: {dst}{hint}")
             drift = True
             continue
 
         src_bytes = src.read_bytes()
         dst_bytes = dst.read_bytes()
         if src_bytes == dst_bytes:
-            print(f"OK    [{eid}] ({mode}) {dst}")
+            print(f"OK    [{eid}] ({mode_tag}) {dst}")
             continue
 
         drift = True
-        print(f"DIFF  [{eid}] ({mode}) {src} -> {dst}")
+        print(f"DIFF  [{eid}] ({mode_tag}) {src} -> {dst}")
         src_lines = src_bytes.decode("utf-8", errors="replace").splitlines(keepends=True)
         dst_lines = dst_bytes.decode("utf-8", errors="replace").splitlines(keepends=True)
         diff = difflib.unified_diff(
@@ -432,6 +437,11 @@ def cmd_sync(manifest: dict[str, Any], *, action: str, force: bool, no_reload: b
         mode = entry.get("mode", "managed")
         eid = entry.get("id", entry["source"])
         reload_kind = entry.get("reload", "none")
+        requires_root = bool(entry.get("requires_root", False))
+
+        if requires_root and os.geteuid() != 0:
+            print(f"SKIP  [{eid}] (requires_root) run with --install-system to install {dst}")
+            continue
 
         if not src.is_file():
             print(f"ERROR [{eid}] missing repo template: {src}", file=sys.stderr)
@@ -525,6 +535,70 @@ def cmd_sync(manifest: dict[str, Any], *, action: str, force: bool, no_reload: b
     return 0
 
 
+def cmd_install_system(manifest: dict[str, Any], *, no_reload: bool) -> int:
+    """Install root-owned system entries (e.g. udev rules) via direct write or pkexec."""
+    sys_entries = [e for e in manifest.get("files", []) if bool(e.get("requires_root", False))]
+    if not sys_entries:
+        print("OK    No system (requires_root) entries defined in manifest.")
+        return 0
+
+    pending: list[tuple[dict[str, Any], Path, Path]] = []
+    need_udev_reload = False
+
+    for entry in sys_entries:
+        src = (REPO_ROOT / entry["source"]).resolve()
+        dst = expand_target_path(entry["target"])
+        eid = entry.get("id", entry["source"])
+        if not src.is_file():
+            print(f"ERROR [{eid}] missing repo template: {src}", file=sys.stderr)
+            return 1
+        if dst.is_file() and dst.read_bytes() == src.read_bytes():
+            print(f"OK    [{eid}] (system) already in sync: {dst}")
+            continue
+        pending.append((entry, src, dst))
+        if entry.get("reload") == "udev":
+            need_udev_reload = True
+
+    if not pending:
+        return 0
+
+    if os.geteuid() == 0:
+        for entry, src, dst in pending:
+            eid = entry.get("id", entry["source"])
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(src, dst)
+            os.chmod(dst, 0o644)
+            print(f"INST  [{eid}] (system) -> {dst}")
+        if need_udev_reload and not no_reload and shutil.which("udevadm"):
+            subprocess.run(["udevadm", "control", "--reload-rules"], check=False)
+            subprocess.run(["udevadm", "trigger", "--subsystem-match=power_supply"], check=False)
+            print("RELOAD udev rules reloaded & power_supply triggered")
+        return 0
+
+    if not shutil.which("pkexec"):
+        print("ERROR pkexec not found; re-run with sudo scripts/reticle-sync-configs --install-system", file=sys.stderr)
+        return 1
+
+    cmds: list[str] = []
+    for _entry, src, dst in pending:
+        cmds.append(f"install -Dm644 {shlex.quote(str(src))} {shlex.quote(str(dst))}")
+    if need_udev_reload and not no_reload:
+        cmds.append("udevadm control --reload-rules && udevadm trigger --subsystem-match=power_supply")
+
+    proc = subprocess.run(["pkexec", "sh", "-c", " && ".join(cmds)], capture_output=True, text=True)
+    if proc.returncode != 0:
+        err = (proc.stderr or proc.stdout or "").strip()
+        print(f"ERROR system install failed: {err or proc.returncode}", file=sys.stderr)
+        return 1
+
+    for entry, _src, dst in pending:
+        eid = entry.get("id", entry["source"])
+        print(f"INST  [{eid}] (system) -> {dst}")
+    if need_udev_reload and not no_reload:
+        print("RELOAD udev rules reloaded & power_supply triggered")
+    return 0
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
         description="Install, upgrade, or diff Reticle Shell user configs from assets/INSTALL_MANIFEST.json"
@@ -533,14 +607,17 @@ def main(argv: list[str]) -> int:
     group.add_argument("--install", action="store_true", help="Install canonical Reticle configs (backing up existing files)")
     group.add_argument("--upgrade", action="store_true", help="Idempotently update managed configs & re-strip legacy hooks (pacman -Syu safe)")
     group.add_argument("--diff", action="store_true", help="Verify live configs match repo templates and zero legacy hooks remain")
+    group.add_argument("--install-system", action="store_true", help="Install root-owned system rules (e.g. udev battery thresholds) via pkexec/root")
     parser.add_argument("--force", action="store_true", help="Overwrite preserve_if_modified targets as well")
-    parser.add_argument("--no-reload", action="store_true", help="Skip hyprctl reload after syncing Hyprland files")
+    parser.add_argument("--no-reload", action="store_true", help="Skip hyprctl/udev reload after syncing files")
     parser.add_argument("--manifest", type=Path, default=MANIFEST_PATH, help="Path to INSTALL_MANIFEST.json")
     args = parser.parse_args(argv[1:])
 
     manifest = load_manifest(args.manifest)
     if args.diff:
         return cmd_diff(manifest)
+    if args.install_system:
+        return cmd_install_system(manifest, no_reload=args.no_reload)
     action = "install" if args.install else "upgrade"
     return cmd_sync(manifest, action=action, force=args.force, no_reload=args.no_reload)
 

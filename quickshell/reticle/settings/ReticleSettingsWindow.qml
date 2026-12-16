@@ -63,6 +63,13 @@ FloatingWindow {
             external: false
         },
         {
+            id: "power",
+            label: "Power",
+            title: "Power Management",
+            icon: "power",
+            external: false
+        },
+        {
             id: "default-apps",
             label: "Default Apps",
             title: "Default Apps",
@@ -132,6 +139,15 @@ FloatingWindow {
         { categoryId: "appearance", categoryLabel: "Appearance", section: "Display Scale, Glass & Top Bar", title: "Quick Scale Presets (100%–150%)", settingKey: "display-scale-presets", keywords: "appearance scale ui scale dpi size small zoom presets 100 115 125 135 150" },
         { categoryId: "appearance", categoryLabel: "Appearance", section: "Display Scale, Glass & Top Bar", title: "Settings Glass Opacity", settingKey: "window-opacity", keywords: "appearance opacity transparency glass blur translucency window" },
         { categoryId: "appearance", categoryLabel: "Appearance", section: "Display Scale, Glass & Top Bar", title: "Auto-Hide Main Island", settingKey: "auto-hide-bar", keywords: "appearance auto-hide autohide hide bar top bar island fullscreen hover tuck overlay" },
+
+        // Power Management (Hypridle, Profiles, Battery Charge Thresholds, Top-Up & Screensaver Grace)
+        { categoryId: "power", categoryLabel: "Power", section: "Idle & Sleep Automation", title: "Enable Idle & Sleep Automation", settingKey: "power-master", keywords: "power sleep suspend idle hypridle automation pause off defaults screensaver preview" },
+        { categoryId: "power", categoryLabel: "Power", section: "Power Profile", title: "Active Power Profile", settingKey: "power-profile", keywords: "power profile performance balanced power-saver strada sport corsa powerprofilesctl" },
+        { categoryId: "power", categoryLabel: "Power", section: "Idle & Sleep Timers", title: "Dim Display, Screensaver, Lock & Suspend Timers", settingKey: "power-dim", keywords: "power sleep suspend idle dim screensaver lock battery ac plugged hypridle timer" },
+        { categoryId: "power", categoryLabel: "Power", section: "Screensaver Grace & Inhibition", title: "Screensaver Grace Period", settingKey: "power-grace", keywords: "power screensaver grace period countdown wake lock password idle" },
+        { categoryId: "power", categoryLabel: "Power", section: "Screensaver Grace & Inhibition", title: "Inhibition Rules & Caffeine", settingKey: "power-caffeine", keywords: "power sleep inhibit fullscreen audio media ac caffeine awake idle inhibitor" },
+        { categoryId: "power", categoryLabel: "Power", section: "Battery Health", title: "Battery Charge Thresholds & Limit", settingKey: "power-charge-limit", keywords: "power battery threshold charge limit health thinkpad cap start stop 75 80" },
+        { categoryId: "power", categoryLabel: "Power", section: "Battery Health", title: "Top Up to 100% Once", settingKey: "power-top-up", keywords: "power battery top up 100 charge threshold cap once travel full" },
 
         // Default Apps
         { categoryId: "default-apps", categoryLabel: "Default Apps", section: "Core Applications", title: "Web Browser", settingKey: "app-browser", keywords: "browser web http https firefox chrome brave zen default apps" },
@@ -982,6 +998,7 @@ FloatingWindow {
                                             case "islands": return islandsPageComp;
                                             case "appearance":
                                             case "display": return appearancePageComp;
+                                            case "power": return powerPageComp;
                                             case "default-apps": return defaultAppsPageComp;
                                             case "app-shortcuts": return appShortcutsPageComp;
                                             case "keybinds": return keybindsPageComp;
@@ -1045,6 +1062,7 @@ FloatingWindow {
     Component { id: bluetoothPageComp; BluetoothPage {} }
     Component { id: islandsPageComp; IslandsPage {} }
     Component { id: appearancePageComp; AppearancePage {} }
+    Component { id: powerPageComp; PowerPage {} }
     Component { id: defaultAppsPageComp; DefaultAppsPage {} }
     Component { id: appShortcutsPageComp; AppShortcutsPage {} }
     Component { id: keybindsPageComp; KeybindsPage {} }

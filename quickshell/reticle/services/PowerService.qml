@@ -368,13 +368,20 @@ Singleton {
             wattageProbeProc.running = false;
             _clearSysfsTelemetry();
         }
+        _checkTopUpAutoRestore();
+        if (Settings.hydrated && powerManagementEnabled) {
+            applyHypridle();
+        }
     }
 
     onIsPluggedInChanged: _handlePlugStateTransition()
+    onPercentageChanged: _checkTopUpAutoRestore()
+    onIsFullChanged: _checkTopUpAutoRestore()
     onIsChargingChanged: {
         if (isCharging && hasBattery) {
             _probeSysfsTelemetry();
         }
+        _checkTopUpAutoRestore();
     }
 
     readonly property string timeEstimateText: {
@@ -424,6 +431,11 @@ Singleton {
         if (!kbdScanProc.running) {
             kbdScanProc.running = true;
         }
+        // Phase 9: one-shot power manager hardware probe (zero background polling)
+        refreshPowerManagerStatus();
+        if (topUpOnceActive && isPluggedIn) {
+            _topUpSawPluggedIn = true;
+        }
     }
 
     Connections {
@@ -453,6 +465,9 @@ Singleton {
             } else if (power.hasBattery) {
                 power._probeSysfsTelemetry();
                 plugSettleTimer.restart();
+            }
+            if (Settings.hydrated && power.powerManagementEnabled) {
+                power.applyHypridle();
             }
         }
     }
@@ -1073,9 +1088,518 @@ Singleton {
         }
     }
 
+    // =========================================================================
+    // 3. POWER MANAGEMENT, HYPRIDLE ORCHESTRATOR & CHARGE THRESHOLDS (PHASE 9)
+    // =========================================================================
+    readonly property string powerManagerScriptPath: decodeURIComponent(
+        Qt.resolvedUrl("../scripts/power_manager.py").toString().replace(/^file:\/\//, "")
+    )
+
+    // Reactive persistent settings backed by Settings.power (~/.config/reticle/settings.json)
+    readonly property var powerConfig: Settings.power || Settings.defaultPowerConfig()
+    readonly property bool powerManagementEnabled: powerConfig.powerManagementEnabled !== false
+    readonly property int acDimSeconds: (powerConfig.ac && powerConfig.ac.dimSeconds !== undefined) ? Number(powerConfig.ac.dimSeconds) : 300
+    readonly property int acScreensaverSeconds: (powerConfig.ac && powerConfig.ac.screensaverSeconds !== undefined) ? Number(powerConfig.ac.screensaverSeconds) : 600
+    readonly property int acLockSeconds: (powerConfig.ac && powerConfig.ac.lockSeconds !== undefined) ? Number(powerConfig.ac.lockSeconds) : 660
+    readonly property int acSuspendSeconds: (powerConfig.ac && powerConfig.ac.suspendSeconds !== undefined) ? Number(powerConfig.ac.suspendSeconds) : 0
+
+    readonly property int batteryDimSeconds: (powerConfig.battery && powerConfig.battery.dimSeconds !== undefined) ? Number(powerConfig.battery.dimSeconds) : 180
+    readonly property int batteryScreensaverSeconds: (powerConfig.battery && powerConfig.battery.screensaverSeconds !== undefined) ? Number(powerConfig.battery.screensaverSeconds) : 300
+    readonly property int batteryLockSeconds: (powerConfig.battery && powerConfig.battery.lockSeconds !== undefined) ? Number(powerConfig.battery.lockSeconds) : 360
+    readonly property int batterySuspendSeconds: (powerConfig.battery && powerConfig.battery.suspendSeconds !== undefined) ? Number(powerConfig.battery.suspendSeconds) : 900
+
+    readonly property bool screensaverGraceEnabled: powerConfig.screensaverGraceEnabled !== false
+    readonly property int screensaverGraceSeconds: (powerConfig.screensaverGraceSeconds !== undefined) ? Number(powerConfig.screensaverGraceSeconds) : 20
+    readonly property bool lockBeforeSuspend: powerConfig.lockBeforeSuspend !== false
+    readonly property bool inhibitOnAC: powerConfig.inhibitOnAC === true
+    readonly property bool inhibitFullscreen: powerConfig.inhibitFullscreen !== false
+    readonly property bool inhibitAudio: powerConfig.inhibitAudio !== false
+    readonly property bool chargeLimitEnabled: powerConfig.chargeLimitEnabled !== false
+    readonly property int chargeStartThreshold: (powerConfig.chargeStartThreshold !== undefined) ? Number(powerConfig.chargeStartThreshold) : 75
+    readonly property int chargeEndThreshold: (powerConfig.chargeEndThreshold !== undefined) ? Number(powerConfig.chargeEndThreshold) : 80
+    readonly property bool topUpOnceActive: powerConfig.topUpOnceActive === true
+    readonly property int topUpSavedStart: (powerConfig.topUpSavedStart !== undefined) ? Number(powerConfig.topUpSavedStart) : chargeStartThreshold
+    readonly property int topUpSavedEnd: (powerConfig.topUpSavedEnd !== undefined) ? Number(powerConfig.topUpSavedEnd) : chargeEndThreshold
+
+    // Caffeine / Idle Inhibitor integration
+    readonly property bool caffeineActive: IdleInhibitorService.active
+
+    // Live hardware/daemon status (refreshed on boot, page open, and mutations — zero background polling)
+    property bool supportsChargeThresholds: false
+    property bool chargeThresholdWritable: false
+    property bool udevRuleInstalled: false
+    property int hwChargeStartThreshold: 0
+    property int hwChargeEndThreshold: 100
+    property bool hypridleInstalled: false
+    property bool hypridleRunning: false
+    property string backendActiveProfile: ""
+    property var availableProfiles: []
+    property bool powerManagerLoading: false
+    property bool powerManagerBusy: false
+    property string powerManagerError: ""
+    property string powerManagerNotice: ""
+
+    property bool _topUpSawPluggedIn: false
+    property bool _topUpRestoring: false
+    property bool _hypridleApplyQueued: false
+
+    readonly property string activePowerProfile: {
+        if (hasPowerProfiles) {
+            if (powerMode === "STRADA") return "power-saver";
+            if (powerMode === "CORSA") return "performance";
+            return "balanced";
+        }
+        return backendActiveProfile.length > 0 ? backendActiveProfile : "balanced";
+    }
+
+    readonly property bool hasAnyActiveTimer: {
+        if (!powerManagementEnabled) {
+            return false;
+        }
+        if (isPluggedIn) {
+            const effSuspend = inhibitOnAC ? 0 : acSuspendSeconds;
+            return acDimSeconds > 0 || acScreensaverSeconds > 0 || acLockSeconds > 0 || effSuspend > 0;
+        }
+        return batteryDimSeconds > 0 || batteryScreensaverSeconds > 0 || batteryLockSeconds > 0 || batterySuspendSeconds > 0;
+    }
+
+    readonly property string idleAutomationBadge: {
+        if (!powerManagementEnabled) {
+            return "Paused · Everything Off";
+        }
+        if (caffeineActive) {
+            return "Inhibited · Caffeine Active";
+        }
+        if (!hasAnyActiveTimer) {
+            return "Idle · All Timers Never";
+        }
+        return hypridleRunning ? "Active · hypridle running" : "Active · Starting hypridle…";
+    }
+
+    function _clonePowerConfig() {
+        const cur = Settings.normalizePowerConfig(Settings.power);
+        return {
+            powerManagementEnabled: cur.powerManagementEnabled,
+            ac: {
+                dimSeconds: cur.ac.dimSeconds,
+                screensaverSeconds: cur.ac.screensaverSeconds,
+                lockSeconds: cur.ac.lockSeconds,
+                suspendSeconds: cur.ac.suspendSeconds
+            },
+            battery: {
+                dimSeconds: cur.battery.dimSeconds,
+                screensaverSeconds: cur.battery.screensaverSeconds,
+                lockSeconds: cur.battery.lockSeconds,
+                suspendSeconds: cur.battery.suspendSeconds
+            },
+            screensaverGraceEnabled: cur.screensaverGraceEnabled,
+            screensaverGraceSeconds: cur.screensaverGraceSeconds,
+            lockBeforeSuspend: cur.lockBeforeSuspend,
+            inhibitOnAC: cur.inhibitOnAC,
+            inhibitFullscreen: cur.inhibitFullscreen,
+            inhibitAudio: cur.inhibitAudio,
+            chargeLimitEnabled: cur.chargeLimitEnabled,
+            chargeStartThreshold: cur.chargeStartThreshold,
+            chargeEndThreshold: cur.chargeEndThreshold,
+            topUpOnceActive: cur.topUpOnceActive,
+            topUpSavedStart: cur.topUpSavedStart,
+            topUpSavedEnd: cur.topUpSavedEnd
+        };
+    }
+
+    function _commitPowerConfig(nextCfg, syncHypridle) {
+        Settings.power = Settings.normalizePowerConfig(nextCfg);
+        Settings.save();
+        if (syncHypridle) {
+            applyHypridle();
+        }
+    }
+
+    function refreshPowerManagerStatus() {
+        if (pmStatusProc.running) {
+            return;
+        }
+        powerManagerLoading = true;
+        pmStatusProc.command = ["python3", powerManagerScriptPath, "status"];
+        pmStatusProc.running = true;
+    }
+
+    function applyHypridle() {
+        hypridleSyncDebounce.restart();
+    }
+
+    function _runHypridleGenerate() {
+        if (pmHypridleProc.running) {
+            _hypridleApplyQueued = true;
+            return;
+        }
+        // Single source of truth: power_manager.py detects live AC/Battery sysfs state directly
+        pmHypridleProc.command = ["python3", powerManagerScriptPath, "generate-hypridle"];
+        pmHypridleProc.running = true;
+    }
+
+    function setPowerManagementEnabled(enabled) {
+        const nextVal = !!enabled;
+        const cfg = _clonePowerConfig();
+        if (cfg.powerManagementEnabled === nextVal) {
+            return;
+        }
+        cfg.powerManagementEnabled = nextVal;
+        powerManagerError = "";
+        _commitPowerConfig(cfg, true);
+    }
+
+    function setIdleTimer(sourceKey, timerKey, seconds) {
+        const src = (sourceKey === "ac" || sourceKey === "battery") ? sourceKey : "ac";
+        if (timerKey !== "dimSeconds" && timerKey !== "screensaverSeconds" && timerKey !== "lockSeconds" && timerKey !== "suspendSeconds") {
+            return;
+        }
+        const secs = Math.max(0, Math.round(Number(seconds) || 0));
+        const cfg = _clonePowerConfig();
+        if (cfg[src][timerKey] === secs) {
+            return;
+        }
+        cfg[src][timerKey] = secs;
+        powerManagerError = "";
+        _commitPowerConfig(cfg, true);
+    }
+
+    function setScreensaverGraceEnabled(enabled) {
+        const nextVal = !!enabled;
+        const cfg = _clonePowerConfig();
+        if (cfg.screensaverGraceEnabled === nextVal) {
+            return;
+        }
+        cfg.screensaverGraceEnabled = nextVal;
+        _commitPowerConfig(cfg, true);
+    }
+
+    function setScreensaverGraceSeconds(seconds) {
+        const secs = Math.max(5, Math.min(300, Math.round(Number(seconds) || 20)));
+        const cfg = _clonePowerConfig();
+        if (cfg.screensaverGraceSeconds === secs) {
+            return;
+        }
+        cfg.screensaverGraceSeconds = secs;
+        _commitPowerConfig(cfg, true);
+    }
+
+    function setInhibitOnAC(enabled) {
+        const nextVal = !!enabled;
+        const cfg = _clonePowerConfig();
+        if (cfg.inhibitOnAC === nextVal) {
+            return;
+        }
+        cfg.inhibitOnAC = nextVal;
+        _commitPowerConfig(cfg, true);
+    }
+
+    function setInhibitFullscreen(enabled) {
+        const nextVal = !!enabled;
+        const cfg = _clonePowerConfig();
+        if (cfg.inhibitFullscreen === nextVal) {
+            return;
+        }
+        cfg.inhibitFullscreen = nextVal;
+        _commitPowerConfig(cfg, false);
+    }
+
+    function setInhibitAudio(enabled) {
+        const nextVal = !!enabled;
+        const cfg = _clonePowerConfig();
+        if (cfg.inhibitAudio === nextVal) {
+            return;
+        }
+        cfg.inhibitAudio = nextVal;
+        _commitPowerConfig(cfg, false);
+    }
+
+    function toggleCaffeine() {
+        return IdleInhibitorService.toggle();
+    }
+
+    function setPowerProfile(profileId) {
+        const p = String(profileId || "").trim().toLowerCase();
+        if (p !== "power-saver" && p !== "balanced" && p !== "performance") {
+            return false;
+        }
+        powerManagerError = "";
+        // Update native UPower PowerProfiles immediately when available
+        if (hasPowerProfiles) {
+            if (p === "power-saver") setPowerMode("STRADA");
+            else if (p === "performance") setPowerMode("CORSA");
+            else setPowerMode("SPORT");
+        }
+        // Also sync via power_manager.py set-profile for powerprofilesctl parity
+        if (!pmProfileProc.running) {
+            pmProfileProc.command = ["python3", powerManagerScriptPath, "set-profile", p];
+            pmProfileProc.running = true;
+        }
+        return true;
+    }
+
+    function restoreRecommendedDefaults() {
+        const def = Settings.defaultPowerConfig();
+        // Preserve active top-up / charge limit hardware reality if unsupported
+        if (!supportsChargeThresholds) {
+            def.topUpOnceActive = false;
+        }
+        powerManagerError = "";
+        powerManagerNotice = "Recommended power defaults restored.";
+        _commitPowerConfig(def, true);
+        if (supportsChargeThresholds && def.chargeLimitEnabled) {
+            _writeHardwareThresholds(def.chargeStartThreshold, def.chargeEndThreshold, "restore");
+        }
+    }
+
+    function setChargeLimitEnabled(enabled) {
+        const nextVal = !!enabled;
+        const cfg = _clonePowerConfig();
+        cfg.chargeLimitEnabled = nextVal;
+        if (!nextVal) {
+            cfg.topUpOnceActive = false;
+            _topUpSawPluggedIn = false;
+        }
+        powerManagerError = "";
+        _commitPowerConfig(cfg, false);
+        if (!supportsChargeThresholds) {
+            return;
+        }
+        if (nextVal) {
+            _writeHardwareThresholds(cfg.chargeStartThreshold, cfg.chargeEndThreshold, "limit-on");
+        } else {
+            _writeHardwareThresholds(0, 100, "limit-off");
+        }
+    }
+
+    function setChargeThresholds(startVal, endVal) {
+        let e = Math.max(50, Math.min(100, Math.round(Number(endVal) || 80)));
+        let s = Math.max(40, Math.min(95, Math.round(Number(startVal) || 75)));
+        if (s >= e) {
+            s = Math.max(40, e - 5);
+        }
+        const cfg = _clonePowerConfig();
+        cfg.chargeStartThreshold = s;
+        cfg.chargeEndThreshold = e;
+        cfg.chargeLimitEnabled = true;
+        cfg.topUpOnceActive = false;
+        _topUpSawPluggedIn = false;
+        powerManagerError = "";
+        _commitPowerConfig(cfg, false);
+        if (supportsChargeThresholds) {
+            _writeHardwareThresholds(s, e, "set");
+        }
+    }
+
+    function startTopUpOnce() {
+        if (!supportsChargeThresholds || pmThresholdProc.running) {
+            return false;
+        }
+        const cfg = _clonePowerConfig();
+        // Remember the user's configured cap so we restore cleanly
+        const saveStart = cfg.chargeLimitEnabled ? cfg.chargeStartThreshold : hwChargeStartThreshold;
+        const saveEnd = cfg.chargeLimitEnabled ? cfg.chargeEndThreshold : hwChargeEndThreshold;
+        cfg.topUpSavedStart = Math.max(0, Math.min(95, saveStart));
+        cfg.topUpSavedEnd = Math.max(50, Math.min(100, saveEnd > cfg.topUpSavedStart ? saveEnd : 80));
+        powerManagerError = "";
+        powerManagerNotice = "";
+        _commitPowerConfig(cfg, false);
+
+        powerManagerBusy = true;
+        pmThresholdProc._actionKind = "top-up";
+        pmThresholdProc.command = ["python3", powerManagerScriptPath, "top-up-once"];
+        pmThresholdProc.running = true;
+        return true;
+    }
+
+    function cancelTopUpOnce() {
+        if (!supportsChargeThresholds || pmThresholdProc.running) {
+            return false;
+        }
+        const cfg = _clonePowerConfig();
+        const restoreStart = cfg.chargeLimitEnabled ? cfg.topUpSavedStart : 0;
+        const restoreEnd = cfg.chargeLimitEnabled ? cfg.topUpSavedEnd : 100;
+        powerManagerError = "";
+        powerManagerNotice = "";
+        _topUpRestoring = true;
+        _writeHardwareThresholds(restoreStart, restoreEnd, "cancel-top-up");
+        return true;
+    }
+
+    function _writeHardwareThresholds(startVal, endVal, actionKind) {
+        if (pmThresholdProc.running) {
+            return;
+        }
+        powerManagerBusy = true;
+        pmThresholdProc._actionKind = actionKind || "set";
+        pmThresholdProc.command = ["python3", powerManagerScriptPath, "set-thresholds", String(startVal), String(endVal)];
+        pmThresholdProc.running = true;
+    }
+
+    function _checkTopUpAutoRestore() {
+        if (!topUpOnceActive || !supportsChargeThresholds || _topUpRestoring || pmThresholdProc.running) {
+            return;
+        }
+        if (isPluggedIn) {
+            _topUpSawPluggedIn = true;
+        }
+        const reachedFull = isFull || percentage >= 99;
+        const unpluggedAfterPlug = _topUpSawPluggedIn && !isPluggedIn;
+        if (reachedFull || unpluggedAfterPlug) {
+            console.info("[Reticle:Power] Top-Up Once auto-restore triggered (pct=" + percentage + "%, plugged=" + isPluggedIn + ")");
+            cancelTopUpOnce();
+        }
+    }
+
+    function _parsePmStatusOutput(rawText) {
+        try {
+            const data = JSON.parse(String(rawText || "{}"));
+            if (!data || typeof data !== "object") {
+                return;
+            }
+            supportsChargeThresholds = data.supportsChargeThresholds === true;
+            chargeThresholdWritable = data.chargeThresholdWritable === true;
+            udevRuleInstalled = data.udevRuleInstalled === true;
+            if (typeof data.chargeStartThreshold === "number") {
+                hwChargeStartThreshold = Math.round(data.chargeStartThreshold);
+            }
+            if (typeof data.chargeEndThreshold === "number") {
+                hwChargeEndThreshold = Math.round(data.chargeEndThreshold);
+            }
+            hypridleInstalled = data.hypridleInstalled === true;
+            hypridleRunning = data.hypridleRunning === true;
+            if (typeof data.activeProfile === "string") {
+                backendActiveProfile = data.activeProfile;
+            }
+            if (Array.isArray(data.availableProfiles)) {
+                availableProfiles = data.availableProfiles;
+            }
+        } catch (e) {
+            console.warn("[Reticle:Power] Failed to parse power_manager.py status:", e);
+        }
+    }
+
+    Connections {
+        target: Settings
+        function onHydratedChanged() {
+            if (Settings.hydrated) {
+                if (power.topUpOnceActive && power.isPluggedIn) {
+                    power._topUpSawPluggedIn = true;
+                }
+                power._checkTopUpAutoRestore();
+                power.applyHypridle();
+            }
+        }
+    }
+
+    Timer {
+        id: hypridleSyncDebounce
+        interval: 150
+        repeat: false
+        onTriggered: power._runHypridleGenerate()
+    }
+
+    Process {
+        id: pmStatusProc
+        stdout: StdioCollector { id: pmStatusStdout }
+        onExited: (exitCode, exitStatus) => {
+            power.powerManagerLoading = false;
+            if (exitCode === 0) {
+                power._parsePmStatusOutput(pmStatusStdout.text);
+            }
+        }
+    }
+
+    Process {
+        id: pmHypridleProc
+        stdout: StdioCollector { id: pmHypridleStdout }
+        stderr: StdioCollector { id: pmHypridleStderr }
+        onExited: (exitCode, exitStatus) => {
+            try {
+                const data = JSON.parse(String(pmHypridleStdout.text || "{}"));
+                if (data && typeof data === "object") {
+                    power.hypridleRunning = data.hypridleRunning === true;
+                    if (!data.ok && data.error) {
+                        power.powerManagerError = String(data.error);
+                    }
+                }
+            } catch (e) {
+                if (exitCode !== 0) {
+                    const err = String(pmHypridleStderr.text || "").trim();
+                    if (err.length > 0) {
+                        power.powerManagerError = err;
+                    }
+                }
+            }
+            if (power._hypridleApplyQueued) {
+                power._hypridleApplyQueued = false;
+                power._runHypridleGenerate();
+            }
+        }
+    }
+
+    Process {
+        id: pmProfileProc
+        stdout: StdioCollector { id: pmProfileStdout }
+        onExited: (exitCode, exitStatus) => {
+            try {
+                const data = JSON.parse(String(pmProfileStdout.text || "{}"));
+                if (data && data.ok && data.activeProfile) {
+                    power.backendActiveProfile = String(data.activeProfile);
+                } else if (data && data.error) {
+                    power.powerManagerError = String(data.error);
+                }
+            } catch (e) {}
+        }
+    }
+
+    Process {
+        id: pmThresholdProc
+        property string _actionKind: "set"
+        stdout: StdioCollector { id: pmThresholdStdout }
+        stderr: StdioCollector { id: pmThresholdStderr }
+        onExited: (exitCode, exitStatus) => {
+            power.powerManagerBusy = false;
+            power._topUpRestoring = false;
+            let parsed = null;
+            try {
+                parsed = JSON.parse(String(pmThresholdStdout.text || "{}"));
+            } catch (e) {}
+
+            if (exitCode === 0 && parsed && parsed.ok) {
+                power.powerManagerError = "";
+                if (typeof parsed.start === "number") power.hwChargeStartThreshold = Math.round(parsed.start);
+                if (typeof parsed.end === "number") power.hwChargeEndThreshold = Math.round(parsed.end);
+                if (typeof parsed.chargeThresholdWritable === "boolean") power.chargeThresholdWritable = parsed.chargeThresholdWritable;
+                if (typeof parsed.udevRuleInstalled === "boolean") power.udevRuleInstalled = parsed.udevRuleInstalled;
+
+                if (_actionKind === "top-up") {
+                    const cfg = power._clonePowerConfig();
+                    cfg.topUpOnceActive = true;
+                    power._topUpSawPluggedIn = power.isPluggedIn;
+                    power._commitPowerConfig(cfg, false);
+                    power.powerManagerNotice = "Topping up to 100% — cap will auto-restore when full or unplugged.";
+                } else if (_actionKind === "cancel-top-up") {
+                    const cfg = power._clonePowerConfig();
+                    cfg.topUpOnceActive = false;
+                    power._topUpSawPluggedIn = false;
+                    power._commitPowerConfig(cfg, false);
+                    power.powerManagerNotice = "Charge cap restored (" + power.hwChargeStartThreshold + "%–" + power.hwChargeEndThreshold + "%).";
+                }
+                power._probeSysfsTelemetry();
+            } else {
+                const err = (parsed && parsed.error)
+                    ? String(parsed.error)
+                    : (String(pmThresholdStderr.text || "").trim() || "Failed to update battery charge thresholds.");
+                power.powerManagerError = err;
+            }
+        }
+    }
+
     Component.onDestruction: {
         startupGuardTimer.stop();
         plugSettleTimer.stop();
+        hypridleSyncDebounce.stop();
         wattageProbeProc.running = false;
         kbdMonitorProc.running = false;
         backlightDebounce.stop();
@@ -1087,5 +1611,9 @@ Singleton {
         backlightApplyProc.running = false;
         kbdApplyProc.running = false;
         ddcApplyProc.running = false;
+        pmStatusProc.running = false;
+        pmHypridleProc.running = false;
+        pmProfileProc.running = false;
+        pmThresholdProc.running = false;
     }
 }

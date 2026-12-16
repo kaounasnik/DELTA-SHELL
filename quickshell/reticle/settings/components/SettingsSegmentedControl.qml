@@ -33,6 +33,11 @@ Rectangle {
     border.width: 1
     border.color: Qt.rgba(1, 1, 1, 0.07)
     antialiasing: true
+    opacity: enabled ? 1.0 : 0.45
+
+    Behavior on opacity {
+        NumberAnimation { duration: Theme.scaledDuration(160); easing.type: Easing.OutCubic }
+    }
 
     // Concentric sliding thumb (outer radius 8 = inner radius 6 + pad 2)
     Rectangle {
@@ -86,8 +91,9 @@ Rectangle {
                 MouseArea {
                     id: optArea
                     anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
+                    enabled: seg.enabled
+                    hoverEnabled: seg.enabled
+                    cursorShape: seg.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                     onClicked: {
                         const val = String(optBtn.modelData.value);
                         if (val !== String(seg.currentValue)) {

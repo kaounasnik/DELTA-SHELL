@@ -564,7 +564,10 @@ Singleton {
         if (c === "shortcuts" || c === "desktop" || c === "desktop-creator" || c === "apps") {
             return "app-shortcuts";
         }
-        if (c === "about" || c === "wifi" || c === "bluetooth" || c === "islands" || c === "appearance" || c === "default-apps" || c === "app-shortcuts" || c === "keybinds" || c === "language-region") {
+        if (c === "power" || c === "battery" || c === "sleep" || c === "idle" || c === "energy" || c === "power-management") {
+            return "power";
+        }
+        if (c === "about" || c === "wifi" || c === "bluetooth" || c === "islands" || c === "appearance" || c === "power" || c === "default-apps" || c === "app-shortcuts" || c === "keybinds" || c === "language-region") {
             return c;
         }
         return "";
@@ -679,6 +682,9 @@ Singleton {
             if (availableSansFonts.length === 0 && availableMonoFonts.length === 0) {
                 refreshFonts();
             }
+        } else if (catId === "power") {
+            PowerService.refreshPowerManagerStatus();
+            ScreensaverService.scanScreensavers();
         } else if (catId === "default-apps") {
             refreshDefaultApps();
         } else if (catId === "app-shortcuts") {
