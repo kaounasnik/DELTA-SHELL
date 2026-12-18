@@ -6,6 +6,7 @@ import Quickshell.Hyprland
 import Quickshell.Widgets
 import "../core"
 import "../components"
+import "../services"
 
 PanelWindow {
     id: launcherWindow
@@ -23,7 +24,12 @@ PanelWindow {
     readonly property bool showAppResults: !hotSettingsActive
 
     // Geometry constants
-    readonly property int pillWidth: 560
+    readonly property int _screenW: (screen && screen.width > 0) ? screen.width : 1920
+    readonly property int _screenH: (screen && screen.height > 0) ? screen.height : 1080
+    readonly property int pillWidth: Math.min(560, Math.max(320, _screenW - 32))
+    readonly property int _normalTopMargin: Math.round(_screenH * 0.22)
+    readonly property int _oskTopMargin: Math.max(58, Math.round(_screenH * 0.07))
+    readonly property string launcherRectPath: TabletService.runtimeDirPath + "/reticle-launcher-rect.json"
     readonly property int headerHeight: 56
     readonly property int appRowHeight: 52
     readonly property int maxVisibleRows: 6
@@ -123,7 +129,7 @@ PanelWindow {
     color: "transparent"
 
     anchors.top: true
-    margins.top: Math.round(((screen && screen.height > 0) ? screen.height : 1080) * 0.22)
+    margins.top: TabletService.oskVisible ? _oskTopMargin : _normalTopMargin
 
     implicitWidth: pillWidth + 24
     implicitHeight: headerHeight + 1 + maxBodyHeight + 28
@@ -140,16 +146,55 @@ PanelWindow {
         item: launcherPill
     }
 
-    // Grab outside clicks strictly while open (mutually exclusive with Control Center & Carousel)
+    // Grab outside clicks strictly while open (mutually exclusive with Control Center & Carousel;
+    // keep TouchKeyboardOverlay inside the grab so tapping OSK keys never dismisses the launcher)
     HyprlandFocusGrab {
         id: launcherGrab
-        windows: [launcherWindow]
+        windows: (TabletService.oskWindowRef && TabletService.oskWindowRef.visible)
+            ? [launcherWindow, TabletService.oskWindowRef]
+            : [launcherWindow]
         active: ShellState.launcherOpen
         onCleared: {
             if (ShellState.launcherOpen) {
                 ShellState.closeLauncher();
             }
         }
+    }
+
+    function _publishLauncherRect(isOpen) {
+        const bodyH = Math.max(targetBodyHeight, launcherPill.height - headerHeight - 1);
+        const payload = JSON.stringify({
+            open: !!isOpen,
+            x: Math.round((_screenW - pillWidth) * 0.5),
+            y: Math.round(margins.top + 6),
+            width: pillWidth,
+            height: Math.round(headerHeight + 1 + bodyH),
+            screenW: _screenW,
+            screenH: _screenH
+        });
+        Quickshell.execDetached([
+            "sh", "-c",
+            "tmp=\"$2.tmp\"; printf '%s\\n' \"$1\" > \"$tmp\" && mv -f \"$tmp\" \"$2\"",
+            "_",
+            payload,
+            launcherRectPath
+        ]);
+    }
+
+    onTargetBodyHeightChanged: {
+        if (ShellState.launcherOpen) {
+            _publishLauncherRect(true);
+        }
+    }
+
+    Component.onCompleted: {
+        if (!ShellState.launcherOpen) {
+            _publishLauncherRect(false);
+        }
+    }
+
+    Component.onDestruction: {
+        _publishLauncherRect(false);
     }
 
     function resolveEntryIcon(iconName) {
@@ -228,8 +273,16 @@ PanelWindow {
                 openAnim.start();
 
                 searchInput.forceActiveFocus();
+                if (TabletService.tabletMode && SettingsService.autoOskEnabled) {
+                    TabletService.showOskAuto();
+                }
+                launcherWindow._publishLauncherRect(true);
             } else {
                 searchInput.focus = false;
+                launcherWindow._publishLauncherRect(false);
+                if (TabletService.oskVisible) {
+                    TabletService.hideOsk(false);
+                }
                 openAnim.to = 0.0;
                 openAnim.duration = Theme.scaledDuration(150);
                 openAnim.easing.type = Easing.InCubic;
@@ -243,6 +296,18 @@ PanelWindow {
                 launcherWindow.searchQuery = query;
                 searchInput.cursorPosition = searchInput.text.length;
                 searchInput.forceActiveFocus();
+                if (TabletService.tabletMode && SettingsService.autoOskEnabled) {
+                    TabletService.showOskAuto();
+                }
+            }
+        }
+    }
+
+    Connections {
+        target: TabletService
+        function onOskVisibleChanged() {
+            if (ShellState.launcherOpen) {
+                launcherWindow._publishLauncherRect(true);
             }
         }
     }
@@ -375,6 +440,17 @@ PanelWindow {
                             clip: true
 
                             onTextChanged: launcherWindow.searchQuery = text
+
+                            TapHandler {
+                                acceptedDevices: PointerDevice.AllDevices
+                                gesturePolicy: TapHandler.ReleaseWithinBounds
+                                onTapped: {
+                                    searchInput.forceActiveFocus();
+                                    if (TabletService.tabletMode && SettingsService.autoOskEnabled) {
+                                        TabletService.showOsk();
+                                    }
+                                }
+                            }
 
                             Keys.onPressed: event => {
                                 if (event.key === Qt.Key_Escape) {

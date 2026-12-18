@@ -18,10 +18,10 @@ PanelWindow {
     color: "transparent"
 
     anchors.bottom: true
-    margins.bottom: 6
+    margins.bottom: 4
 
     implicitWidth: 220
-    implicitHeight: 34
+    implicitHeight: 54
 
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.namespace: "reticle-home-pill"
@@ -67,9 +67,10 @@ PanelWindow {
 
     Item {
         id: pillHitArea
-        anchors.centerIn: parent
-        width: 176
-        height: 28
+        anchors.bottom: parent.bottom
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: 184
+        height: 42
 
         onXChanged: pillMask.changed()
         onYChanged: pillMask.changed()
@@ -79,7 +80,9 @@ PanelWindow {
         // GPU-composited inner pill only (PanelWindow geometry is never animated)
         Rectangle {
             id: visualPill
-            anchors.centerIn: parent
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 8
+            anchors.horizontalCenter: parent.horizontalCenter
             width: 132
             height: 5
             radius: height / 2
@@ -119,66 +122,67 @@ PanelWindow {
             }
         }
 
-        MouseArea {
-            id: gestureArea
-            anchors.fill: parent
-            hoverEnabled: true
-            acceptedButtons: Qt.LeftButton
-            cursorShape: Qt.PointingHandCursor
+        HoverHandler {
+            id: pillHover
+            onHoveredChanged: pillWindow.hovered = hovered
+        }
 
-            property real pressX: 0
-            property real pressY: 0
+        TapHandler {
+            id: pillTap
+            acceptedDevices: PointerDevice.AllDevices
+            acceptedButtons: Qt.LeftButton
+            onPressedChanged: {
+                if (!dragHandler.active) {
+                    pillWindow.pressing = pressed;
+                }
+            }
+            onTapped: {
+                if (!dragHandler.triggered && TabletService.canTriggerBottomSwipe()) {
+                    TabletService.markBottomSwipeTriggered();
+                    ShellState.toggleLauncher();
+                }
+            }
+        }
+
+        DragHandler {
+            id: dragHandler
+            target: null
+            acceptedDevices: PointerDevice.AllDevices
+            dragThreshold: 5
+
             property bool triggered: false
 
-            onEntered: pillWindow.hovered = true
-            onExited: pillWindow.hovered = false
-
-            onPressed: mouse => {
-                pressX = mouse.x;
-                pressY = mouse.y;
-                triggered = false;
-                pillWindow.pressing = true;
+            onActiveChanged: {
+                pillWindow.pressing = active;
+                if (!active) {
+                    visualPill.dragX = 0;
+                    visualPill.dragY = 0;
+                    triggered = false;
+                }
             }
 
-            onPositionChanged: mouse => {
-                if (!pressed) return;
-                const dx = mouse.x - pressX;
-                const dy = mouse.y - pressY;
+            onCentroidChanged: {
+                if (!active) return;
+                const dx = centroid.scenePosition.x - centroid.scenePressPosition.x;
+                const dy = centroid.scenePosition.y - centroid.scenePressPosition.y;
                 visualPill.dragX = Math.max(-14, Math.min(14, dx * 0.22));
-                visualPill.dragY = Math.max(-12, Math.min(4, dy * 0.22));
+                visualPill.dragY = Math.max(-14, Math.min(4, dy * 0.24));
 
                 if (!triggered) {
-                    if (dy < -36 && Math.abs(dy) > Math.abs(dx)) {
+                    if (dy < -24 && Math.abs(dy) > Math.abs(dx) * 1.15) {
                         triggered = true;
-                        ShellState.openLauncher("");
-                    } else if (dx < -48 && Math.abs(dx) > Math.abs(dy)) {
+                        if (TabletService.canTriggerBottomSwipe()) {
+                            TabletService.markBottomSwipeTriggered();
+                            ShellState.openLauncher("");
+                        }
+                    } else if (dx < -44 && Math.abs(dx) > Math.abs(dy) * 1.2) {
                         triggered = true;
                         Hyprland.dispatch('hl.dsp.focus({ workspace = "r+1" })');
-                    } else if (dx > 48 && Math.abs(dx) > Math.abs(dy)) {
+                    } else if (dx > 44 && Math.abs(dx) > Math.abs(dy) * 1.2) {
                         triggered = true;
                         Hyprland.dispatch('hl.dsp.focus({ workspace = "r-1" })');
                     }
                 }
-            }
-
-            onReleased: mouse => {
-                const dx = mouse.x - pressX;
-                const dy = mouse.y - pressY;
-                const dist = Math.hypot(dx, dy);
-                pillWindow.pressing = false;
-                visualPill.dragX = 0;
-                visualPill.dragY = 0;
-
-                if (!triggered && dist < 14) {
-                    ShellState.toggleLauncher();
-                }
-            }
-
-            onCanceled: {
-                pillWindow.pressing = false;
-                visualPill.dragX = 0;
-                visualPill.dragY = 0;
-                triggered = false;
             }
         }
     }

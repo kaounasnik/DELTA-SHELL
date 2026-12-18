@@ -814,6 +814,99 @@ def cmd_purge_legacy(manifest: dict[str, Any], *, no_reload: bool) -> int:
     return 0
 
 
+def _build_osk_focus_helper() -> list[str]:
+    """Idempotently compile assets/osk/reticle-osk-focus.c -> ~/.local/bin/reticle-osk-focus."""
+    msgs: list[str] = []
+    if os.geteuid() == 0:
+        return msgs
+
+    osk_dir = REPO_ROOT / "assets" / "osk"
+    c_src = osk_dir / "reticle-osk-focus.c"
+    xml_src = osk_dir / "input-method-unstable-v2.xml"
+    if not c_src.is_file() or not xml_src.is_file():
+        return msgs
+
+    out_bin = Path.home() / ".local" / "bin" / "reticle-osk-focus"
+    if out_bin.is_file():
+        out_mtime = out_bin.stat().st_mtime
+        if out_mtime >= c_src.stat().st_mtime and out_mtime >= xml_src.stat().st_mtime:
+            msgs.append(f"OK    [osk-focus-helper] up to date: {out_bin}")
+            return msgs
+
+    if not shutil.which("wayland-scanner") or not shutil.which("gcc") or not shutil.which("pkg-config"):
+        msgs.append("WARN  [osk-focus-helper] skipping build (missing wayland-scanner, gcc, or pkg-config)")
+        return msgs
+
+    pkg_chk = subprocess.run(
+        ["pkg-config", "--exists", "wayland-client"],
+        capture_output=True,
+        check=False,
+    )
+    if pkg_chk.returncode != 0:
+        msgs.append("WARN  [osk-focus-helper] wayland-client dev pkg-config not found; skipping C helper")
+        return msgs
+
+    import tempfile
+
+    cflags = subprocess.check_output(["pkg-config", "--cflags", "wayland-client"], text=True).split()
+    libs = subprocess.check_output(["pkg-config", "--libs", "wayland-client"], text=True).split()
+
+    with tempfile.TemporaryDirectory(prefix="reticle-osk-build-") as tmpdir:
+        tmp = Path(tmpdir)
+        hdr = tmp / "input-method-unstable-v2-client-protocol.h"
+        glue = tmp / "input-method-unstable-v2-protocol.c"
+        built_bin = tmp / "reticle-osk-focus"
+
+        r1 = subprocess.run(
+            ["wayland-scanner", "client-header", str(xml_src), str(hdr)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        r2 = subprocess.run(
+            ["wayland-scanner", "private-code", str(xml_src), str(glue)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if r1.returncode != 0 or r2.returncode != 0:
+            msgs.append("WARN  [osk-focus-helper] wayland-scanner failed")
+            return msgs
+
+        r3 = subprocess.run(
+            [
+                "gcc",
+                "-O2",
+                "-Wall",
+                "-Wextra",
+                "-I",
+                str(tmp),
+                str(c_src),
+                str(glue),
+                "-o",
+                str(built_bin),
+                *cflags,
+                *libs,
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if r3.returncode != 0:
+            err = (r3.stderr or r3.stdout or "").strip().splitlines()[:3]
+            msgs.append(f"WARN  [osk-focus-helper] gcc failed: {' | '.join(err)}")
+            return msgs
+
+        out_bin.parent.mkdir(parents=True, exist_ok=True)
+        tmp_dst = out_bin.with_name(".reticle-osk-focus.tmp")
+        shutil.copyfile(built_bin, tmp_dst)
+        os.chmod(tmp_dst, 0o755)
+        os.replace(tmp_dst, out_bin)
+        msgs.append(f"BUILD [osk-focus-helper] compiled {out_bin}")
+
+    return msgs
+
+
 def cmd_sync(manifest: dict[str, Any], *, action: str, force: bool, no_reload: bool) -> int:
     backup_root = expand_path(manifest.get("backup_dir", "~/.config/reticle/backups"))
     state_path = expand_path(
@@ -955,6 +1048,13 @@ def cmd_sync(manifest: dict[str, Any], *, action: str, force: bool, no_reload: b
                         )
                         updated_text = updated_text.replace("hl.config({", env_block + "hl.config({", 1)
                         patched_notes.append("QT_QPA_PLATFORMTHEME hl.env exports")
+                    if "QS_NO_RELOAD_POPUP" not in updated_text and 'hl.env("QT_QPA_PLATFORMTHEME"' in updated_text:
+                        updated_text = updated_text.replace(
+                            'hl.env("QT_QPA_PLATFORMTHEME", _qtPlatformTheme)\n',
+                            'hl.env("QT_QPA_PLATFORMTHEME", _qtPlatformTheme)\nhl.env("QS_NO_RELOAD_POPUP", "1")\n',
+                            1,
+                        )
+                        patched_notes.append("QS_NO_RELOAD_POPUP")
                     if 'reticle-theme-colors' not in updated_text:
                         updated_text = updated_text.rstrip() + '\n\npcall(require, "reticle-theme-colors")\n'
                         patched_notes.append("reticle-theme-colors require")
@@ -989,6 +1089,10 @@ def cmd_sync(manifest: dict[str, Any], *, action: str, force: bool, no_reload: b
             hypr_changed = True
 
     save_state(state_path, state)
+
+    # 3a. Compile Wayland zwp_input_method_v2 OSK focus helper if needed
+    for msg in _build_osk_focus_helper():
+        print(msg)
 
     # 3b. Ensure gsettings / portal dark defaults are active
     for msg in apply_dark_theme_runtime():

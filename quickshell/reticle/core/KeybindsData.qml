@@ -145,6 +145,14 @@ Singleton {
             combos: [["Super", "Alt", "Scroll ↑"], ["Super", "Alt", "PgUp"], ["Ctrl", "Super", "Shift", "←"]],
             keywords: "move window previous workspace scroll page_up"
         },
+        {
+            id: "kb-ws-scratchpad",
+            category: "workspaces",
+            title: "Toggle Special Scratchpad",
+            description: "Show or hide the Special Scratchpad workspace (magic), matching the 4-finger swipe up gesture.",
+            combos: [["Super", "S"]],
+            keywords: "scratchpad special workspace magic overlay toggle"
+        },
 
         // =====================================================================
         // WINDOW MANAGEMENT

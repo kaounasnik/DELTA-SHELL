@@ -539,6 +539,12 @@ def render_reticle_input_lua(
     if cfg["swipe3FingerWorkspace"] or preserve_gesture:
         lines.append("")
         lines.append('hl.gesture({ fingers = 3, direction = "horizontal", action = "workspace" })')
+    lines.append('hl.gesture({ fingers = 3, direction = "up", action = "fullscreen" })')
+    lines.append('hl.gesture({ fingers = 3, direction = "down", action = "float" })')
+    lines.append('hl.gesture({ fingers = 4, direction = "left", action = { finish = function() hl.dispatch(hl.dsp.window.move({ workspace = "r+1" })) end } })')
+    lines.append('hl.gesture({ fingers = 4, direction = "right", action = { finish = function() hl.dispatch(hl.dsp.window.move({ workspace = "r-1" })) end } })')
+    lines.append('hl.gesture({ fingers = 4, direction = "up", action = "special", workspace_name = "magic" })')
+    lines.append('hl.gesture({ fingers = 4, direction = "down", action = "close" })')
     lines.append("")
     return "\n".join(lines)
 

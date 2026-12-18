@@ -17,28 +17,41 @@ PanelWindow {
     property bool altActive: false
     property bool superActive: false
 
+    property real cardX: 0
+    property real cardY: 0
+    property bool _posInitialized: false
+
     readonly property bool wantVisible: TabletService.oskVisible
         && TabletService.wvkbdBin.length === 0
         && !ShellState.screenLocked
 
-    readonly property int screenW: (screen && screen.width > 0) ? screen.width : 1920
+    readonly property int screenW: (screen && screen.width > 0) ? screen.width : (width > 100 ? width : 1920)
+    readonly property int screenH: (screen && screen.height > 0) ? screen.height : (height > 100 ? height : 1080)
     readonly property int deckWidth: Math.min(Math.max(540, screenW - 24), 920)
-    readonly property int deckHeight: 274
+    readonly property int deckHeight: 288
+    readonly property int sideSafeMargin: 12
+    readonly property int topSafeMargin: 54
+    readonly property int bottomSafeMargin: TabletService.homePillVisible ? 36 : 12
+    readonly property int minCardX: sideSafeMargin
+    readonly property int maxCardX: Math.max(sideSafeMargin, screenW - deckWidth - sideSafeMargin)
+    readonly property int minCardY: topSafeMargin
+    readonly property int maxCardY: Math.max(topSafeMargin, screenH - deckHeight - bottomSafeMargin)
+
     readonly property bool isGreek: TabletService.oskLayout === "gr"
     readonly property bool shifted: shiftOnce || capsActive
 
     readonly property string uinputScriptPath: decodeURIComponent(
         Qt.resolvedUrl("../scripts/osk_uinput.py").toString().replace(/^file:\/\//, "")
     )
+    readonly property string oskRectPath: TabletService.runtimeDirPath + "/reticle-osk-rect.json"
 
     visible: wantVisible || slideAnim.running || openProgress > 0.001
     color: "transparent"
 
+    anchors.top: true
     anchors.bottom: true
-    margins.bottom: TabletService.homePillVisible ? 34 : 10
-
-    implicitWidth: deckWidth + 16
-    implicitHeight: deckHeight + 16
+    anchors.left: true
+    anchors.right: true
 
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.namespace: "reticle-touch-osk"
@@ -47,7 +60,56 @@ PanelWindow {
 
     mask: Region {
         id: oskMask
-        item: oskDeck
+        item: keyboardContainer
+    }
+
+    function clampX(rawX) {
+        return Math.round(Math.max(minCardX, Math.min(maxCardX, rawX)));
+    }
+
+    function clampY(rawY) {
+        return Math.round(Math.max(minCardY, Math.min(maxCardY, rawY)));
+    }
+
+    function applyStoredOrDefaultPosition() {
+        const fx = SettingsService.oskPosX;
+        const fy = SettingsService.oskPosY;
+        if (fx >= 0.0 && fx <= 1.0 && fy >= 0.0 && fy <= 1.0) {
+            cardX = clampX(minCardX + fx * Math.max(0, maxCardX - minCardX));
+            cardY = clampY(minCardY + fy * Math.max(0, maxCardY - minCardY));
+        } else {
+            cardX = clampX(Math.round((screenW - deckWidth) * 0.5));
+            cardY = clampY(maxCardY);
+        }
+        _posInitialized = true;
+        Qt.callLater(() => oskMask.changed());
+    }
+
+    function persistCurrentPosition() {
+        const spanX = Math.max(1, maxCardX - minCardX);
+        const spanY = Math.max(1, maxCardY - minCardY);
+        const fx = (maxCardX > minCardX) ? ((cardX - minCardX) / spanX) : 0.5;
+        const fy = (maxCardY > minCardY) ? ((cardY - minCardY) / spanY) : 1.0;
+        SettingsService.setOskPosition(fx, fy);
+    }
+
+    function _publishOskRect(isVis) {
+        const payload = JSON.stringify({
+            visible: !!isVis,
+            x: Math.round(keyboardContainer.x),
+            y: Math.round(keyboardContainer.y),
+            width: Math.round(keyboardContainer.width),
+            height: Math.round(keyboardContainer.height),
+            screenW: screenW,
+            screenH: screenH
+        });
+        Quickshell.execDetached([
+            "sh", "-c",
+            "tmp=\"$2.tmp\"; printf '%s\\n' \"$1\" > \"$tmp\" && mv -f \"$tmp\" \"$2\"",
+            "_",
+            payload,
+            oskRectPath
+        ]);
     }
 
     NumberAnimation {
@@ -59,11 +121,14 @@ PanelWindow {
     function _syncOpenState() {
         slideAnim.stop();
         if (wantVisible) {
+            applyStoredOrDefaultPosition();
+            _publishOskRect(true);
             slideAnim.to = 1.0;
             slideAnim.duration = Theme.scaledDuration(220);
             slideAnim.easing.type = Easing.OutExpo;
             slideAnim.start();
         } else {
+            _publishOskRect(false);
             slideAnim.to = 0.0;
             slideAnim.duration = Theme.scaledDuration(130);
             slideAnim.easing.type = Easing.InCubic;
@@ -72,15 +137,53 @@ PanelWindow {
     }
 
     onWantVisibleChanged: _syncOpenState()
+    onScreenWChanged: {
+        if (_posInitialized) {
+            applyStoredOrDefaultPosition();
+            if (wantVisible) _publishOskRect(true);
+        }
+    }
+    onScreenHChanged: {
+        if (_posInitialized) {
+            applyStoredOrDefaultPosition();
+            if (wantVisible) _publishOskRect(true);
+        }
+    }
+    onBottomSafeMarginChanged: {
+        if (_posInitialized) {
+            applyStoredOrDefaultPosition();
+            if (wantVisible) _publishOskRect(true);
+        }
+    }
+
+    Connections {
+        target: TabletService
+        function onTransformChanged() {
+            SettingsService.resetOskPosition();
+            oskWindow.applyStoredOrDefaultPosition();
+            if (oskWindow.wantVisible) {
+                oskWindow._publishOskRect(true);
+            }
+        }
+    }
 
     Component.onCompleted: {
+        TabletService.oskWindowRef = oskWindow;
+        applyStoredOrDefaultPosition();
         if (wantVisible) {
             openProgress = 1.0;
+            _publishOskRect(true);
+        } else {
+            _publishOskRect(false);
         }
     }
 
     Component.onDestruction: {
+        if (TabletService.oskWindowRef === oskWindow) {
+            TabletService.oskWindowRef = null;
+        }
         uinputProc.running = false;
+        _publishOskRect(false);
     }
 
     function activeMods() {
@@ -309,8 +412,9 @@ PanelWindow {
     }
 
     Rectangle {
-        id: oskDeck
-        anchors.centerIn: parent
+        id: keyboardContainer
+        x: oskWindow.cardX
+        y: oskWindow.cardY
         width: oskWindow.deckWidth
         height: oskWindow.deckHeight
         radius: 22
@@ -331,35 +435,49 @@ PanelWindow {
         onYChanged: oskMask.changed()
         onWidthChanged: oskMask.changed()
         onHeightChanged: oskMask.changed()
+        onVisibleChanged: oskMask.changed()
+
+        // Subtle inner top specular hairline for crisp Apple glass separation
+        Rectangle {
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.leftMargin: 22
+            anchors.rightMargin: 22
+            height: 1
+            color: Theme.isLight ? Qt.rgba(1, 1, 1, 0.55) : Qt.rgba(1, 1, 1, 0.08)
+        }
 
         ColumnLayout {
             anchors.fill: parent
             anchors.margins: 10
             spacing: 6
 
-            // Compact top bar: EN/GR switcher + optional uinput permission hint + Hide pill
+            // Compact top bar: EN/GR switcher + centered finger drag grab bar + generous Hide pill
             RowLayout {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 26
+                Layout.preferredHeight: 36
                 spacing: 8
 
-                // EN / GR segmented pill
+                // EN / GR segmented pill (left, isolated z-layer)
                 Rectangle {
-                    Layout.preferredWidth: 74
-                    Layout.preferredHeight: 24
-                    radius: 12
-                    color: Qt.rgba(1, 1, 1, Theme.isLight ? 0.08 : 0.09)
+                    z: 10
+                    Layout.preferredWidth: 80
+                    Layout.preferredHeight: 30
+                    Layout.alignment: Qt.AlignVCenter
+                    radius: 15
+                    color: Theme.isLight ? Qt.rgba(0, 0, 0, 0.07) : Qt.rgba(1, 1, 1, 0.09)
                     antialiasing: true
 
                     RowLayout {
                         anchors.fill: parent
-                        anchors.margins: 2
+                        anchors.margins: 3
                         spacing: 2
 
                         Rectangle {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            radius: 10
+                            radius: 12
                             color: !oskWindow.isGreek ? Theme.toggleActiveBlue : "transparent"
 
                             Text {
@@ -372,17 +490,21 @@ PanelWindow {
                                 textFormat: Text.PlainText
                             }
 
-                            MouseArea {
-                                anchors.fill: parent
+                            HoverHandler {
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: TabletService.setOskLayout("en")
+                            }
+
+                            TapHandler {
+                                acceptedDevices: PointerDevice.AllDevices
+                                gesturePolicy: TapHandler.ReleaseWithinBounds
+                                onTapped: TabletService.setOskLayout("en")
                             }
                         }
 
                         Rectangle {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            radius: 10
+                            radius: 12
                             color: oskWindow.isGreek ? Theme.toggleActiveBlue : "transparent"
 
                             Text {
@@ -395,41 +517,135 @@ PanelWindow {
                                 textFormat: Text.PlainText
                             }
 
-                            MouseArea {
-                                anchors.fill: parent
+                            HoverHandler {
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: TabletService.setOskLayout("gr")
+                            }
+
+                            TapHandler {
+                                acceptedDevices: PointerDevice.AllDevices
+                                gesturePolicy: TapHandler.ReleaseWithinBounds
+                                onTapped: TabletService.setOskLayout("gr")
                             }
                         }
                     }
                 }
 
-                Text {
-                    visible: !TabletService.uinputWritable
-                    Layout.fillWidth: true
-                    text: "Key injection needs /dev/uinput access (run --install-system & reboot)"
-                    color: Theme.amber
-                    font.family: Theme.fontFamily
-                    font.pixelSize: 10
-                    font.weight: Font.Medium
-                    elide: Text.ElideRight
-                    textFormat: Text.PlainText
-                }
-
+                // Centered finger drag-to-reposition grab bar (strictly between EN/GR and Hide)
                 Item {
-                    visible: TabletService.uinputWritable
+                    id: grabBarArea
+                    z: 5
                     Layout.fillWidth: true
+                    Layout.preferredHeight: 36
+
+                    Rectangle {
+                        id: grabPill
+                        anchors.centerIn: parent
+                        width: oskDrag.active ? 56 : 44
+                        height: 5
+                        radius: 2.5
+                        color: oskDrag.active
+                            ? Theme.toggleActiveBlue
+                            : (grabHover.hovered
+                                ? (Theme.isLight ? Qt.rgba(0, 0, 0, 0.36) : Qt.rgba(1, 1, 1, 0.42))
+                                : (Theme.isLight ? Qt.rgba(0, 0, 0, 0.22) : Qt.rgba(1, 1, 1, 0.24)))
+                        antialiasing: true
+
+                        Behavior on width {
+                            NumberAnimation { duration: Theme.scaledDuration(130); easing.type: Easing.OutCubic }
+                        }
+                        Behavior on color {
+                            ColorAnimation { duration: Theme.scaledDuration(130); easing.type: Easing.OutCubic }
+                        }
+                    }
+
+                    Text {
+                        visible: !TabletService.uinputWritable
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: 1
+                        width: Math.min(parent.width, implicitWidth)
+                        horizontalAlignment: Text.AlignHCenter
+                        text: "Needs /dev/uinput access (--install-system & reboot)"
+                        color: Theme.amber
+                        font.family: Theme.fontFamily
+                        font.pixelSize: 9
+                        font.weight: Font.Medium
+                        elide: Text.ElideRight
+                        textFormat: Text.PlainText
+                    }
+
+                    HoverHandler {
+                        id: grabHover
+                        cursorShape: oskDrag.active ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                    }
+
+                    TapHandler {
+                        acceptedDevices: PointerDevice.AllDevices
+                        onDoubleTapped: {
+                            SettingsService.resetOskPosition();
+                            oskWindow.applyStoredOrDefaultPosition();
+                            if (oskWindow.wantVisible) {
+                                oskWindow._publishOskRect(true);
+                            }
+                        }
+                    }
+
+                    DragHandler {
+                        id: oskDrag
+                        target: null
+                        acceptedDevices: PointerDevice.AllDevices
+                        dragThreshold: 4
+
+                        property real startCardX: 0
+                        property real startCardY: 0
+
+                        onActiveChanged: {
+                            if (active) {
+                                startCardX = oskWindow.cardX;
+                                startCardY = oskWindow.cardY;
+                            } else {
+                                oskWindow.persistCurrentPosition();
+                                if (oskWindow.wantVisible) {
+                                    oskWindow._publishOskRect(true);
+                                }
+                            }
+                        }
+
+                        onCentroidChanged: {
+                            if (!active) {
+                                return;
+                            }
+                            const dx = centroid.scenePosition.x - centroid.scenePressPosition.x;
+                            const dy = centroid.scenePosition.y - centroid.scenePressPosition.y;
+                            oskWindow.cardX = oskWindow.clampX(startCardX + dx);
+                            oskWindow.cardY = oskWindow.clampY(startCardY + dy);
+                            oskMask.changed();
+                        }
+                    }
                 }
 
-                // Dismiss keyboard capsule
+                // Dismiss keyboard capsule (top-level z-order, >=58x36 touch hit target)
                 Rectangle {
-                    Layout.preferredWidth: hideLabel.implicitWidth + 18
-                    Layout.preferredHeight: 24
-                    radius: 12
-                    color: hideArea.pressed
-                        ? Qt.rgba(1, 1, 1, 0.22)
-                        : (hideArea.containsMouse ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(1, 1, 1, 0.10))
+                    id: hideBtn
+                    z: 20
+                    Layout.preferredWidth: Math.max(58, hideLabel.implicitWidth + 24)
+                    Layout.preferredHeight: 36
+                    Layout.alignment: Qt.AlignVCenter
+                    radius: 18
+                    scale: hideTap.pressed ? 0.94 : 1.0
+                    color: hideTap.pressed
+                        ? (Theme.isLight ? Qt.rgba(0, 0, 0, 0.18) : Qt.rgba(1, 1, 1, 0.24))
+                        : (hideHover.hovered
+                            ? (Theme.isLight ? Qt.rgba(0, 0, 0, 0.13) : Qt.rgba(1, 1, 1, 0.18))
+                            : (Theme.isLight ? Qt.rgba(0, 0, 0, 0.08) : Qt.rgba(1, 1, 1, 0.12)))
                     antialiasing: true
+
+                    Behavior on color {
+                        ColorAnimation { duration: Theme.scaledDuration(110); easing.type: Easing.OutCubic }
+                    }
+                    Behavior on scale {
+                        NumberAnimation { duration: Theme.scaledDuration(70); easing.type: Easing.OutCubic }
+                    }
 
                     Text {
                         id: hideLabel
@@ -437,17 +653,22 @@ PanelWindow {
                         text: "Hide"
                         color: Theme.textPrimary
                         font.family: Theme.fontFamily
-                        font.pixelSize: 10
-                        font.weight: Font.Medium
+                        font.pixelSize: 11
+                        font.weight: Font.DemiBold
                         textFormat: Text.PlainText
                     }
 
-                    MouseArea {
-                        id: hideArea
-                        anchors.fill: parent
-                        hoverEnabled: true
+                    HoverHandler {
+                        id: hideHover
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: TabletService.hideOsk()
+                    }
+
+                    TapHandler {
+                        id: hideTap
+                        acceptedButtons: Qt.LeftButton
+                        acceptedDevices: PointerDevice.AllDevices
+                        gesturePolicy: TapHandler.ReleaseWithinBounds
+                        onTapped: TabletService.hideOsk(true)
                     }
                 }
             }

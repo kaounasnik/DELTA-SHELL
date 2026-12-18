@@ -42,6 +42,12 @@
           "pattern": "resize_on_border\\s*=\\s*true",
           "replacement": "resize_on_border = false"
         }
+      ],
+      "config/inputs.lua": [
+        {
+          "pattern": "(?m)^hl\\.gesture\\(",
+          "replacement": "-- [managed by reticle-input.lua] hl.gesture("
+        }
       ]
     }
   },

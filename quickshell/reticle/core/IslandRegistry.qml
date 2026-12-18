@@ -139,6 +139,18 @@ Singleton {
             supportedStages: []
         },
         {
+            id: "pen",
+            name: "Pen",
+            category: "System",
+            islandType: "standard",
+            hasExpanded: true,
+            icon: "\uf303",
+            accentToken: "connectivity",
+            dockedMinimalWidth: 56,
+            componentUrl: Qt.resolvedUrl("../islands/pen/PenIsland.qml").toString(),
+            supportedStages: ["minimal", "extended", "expanded"]
+        },
+        {
             id: "tray",
             name: "System Services",
             category: "System",

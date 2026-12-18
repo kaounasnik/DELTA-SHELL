@@ -195,7 +195,7 @@ Scope {
                 Math.max(420, Math.ceil(targetCapsuleWidth) + 120)
             )
 
-            // Decoupled Floating Stage resolution (strictly suppressed during drag-to-reorder or open tray menu)
+            // Decoupled Floating Stage resolution (strictly suppressed during drag-to-reorder, touch gestures, or open tray menu)
             readonly property string desiredStageId: {
                 if (ShellState.reorderingId !== "" || hostScope.activeTrayItem !== null) {
                     return "";
@@ -211,7 +211,11 @@ Scope {
                 if (ShellState.hotIslandId !== "") {
                     return ShellState.hotIslandId;
                 }
-                if (ShellState.hoveredId !== ""
+                if (!TabletService.gestureActive
+                    && !hostWindow.verticalSwipeSuppressed
+                    && !pullDownHandler.active
+                    && !topGapPullHandler.active
+                    && ShellState.hoveredId !== ""
                     && ShellState.isDocked(ShellState.hoveredId)
                     && IslandRegistry.supportsStage(ShellState.hoveredId, "extended")) {
                     return ShellState.hoveredId;
@@ -290,6 +294,7 @@ Scope {
                 || bridgeHover.hovered
                 || floatingCardHover.hovered
                 || pullDownHandler.active
+                || topGapPullHandler.active
                 || stageChildDragging
                 || trayMenuOpenHere
                 || showScaleConfirmPill
@@ -305,12 +310,66 @@ Scope {
             property real autoHideProgress: 1.0
             readonly property bool barInteractive: !autoHideEnabled || barRevealed
 
-            // Fullscreen / host slide animation state
+            // Fullscreen / host slide animation state & touch-drag suppression
             property real revealProgress: 1.0
             property bool initialized: false
             property bool fullscreenHotOverlay: false
+            property bool verticalSwipeSuppressed: false
             readonly property bool hidingAnimRunning: !shouldShowHost
                 && (revealAnim.running || revealProgress > 0.001)
+
+            function suppressVerticalSwipe() {
+                verticalSwipeSuppressed = true;
+                collapseTimer.stop();
+                if (ShellState.hoveredId !== "") {
+                    ShellState.setHovered("");
+                }
+                swipeSuppressResetTimer.restart();
+            }
+
+            function handleTopPullCentroid(handler) {
+                if (!handler.active
+                    || handler.triggeredThisDrag
+                    || ShellState.reorderingId !== ""
+                    || ShellState.controlCenterOpen
+                    || hostWindow.isFullscreen) {
+                    return;
+                }
+                const dx = handler.centroid.scenePosition.x - handler.centroid.scenePressPosition.x;
+                const dy = handler.centroid.scenePosition.y - handler.centroid.scenePressPosition.y;
+                if (dy > 10 && Math.abs(dy) > Math.abs(dx)) {
+                    hostWindow.suppressVerticalSwipe();
+                    swipeSuppressResetTimer.stop();
+                }
+                if (dy > 40 && Math.abs(dy) > 1.35 * Math.abs(dx)) {
+                    const isTouch = handler.centroid.device
+                        && handler.centroid.device.type === PointerDevice.TouchScreen;
+                    handler.triggeredThisDrag = true;
+                    // Touch top-edge swipes are handled exclusively by reticle_touch_daemon.py
+                    if (!isTouch) {
+                        ShellState.toggleControlCenter();
+                    }
+                }
+            }
+
+            Connections {
+                target: TabletService
+                function onGestureActiveChanged() {
+                    if (TabletService.gestureActive) {
+                        collapseTimer.stop();
+                        if (ShellState.hoveredId !== "") {
+                            ShellState.setHovered("");
+                        }
+                    }
+                }
+            }
+
+            Timer {
+                id: swipeSuppressResetTimer
+                interval: 240
+                repeat: false
+                onTriggered: hostWindow.verticalSwipeSuppressed = false
+            }
 
             // Unmap completely once hidden so zero pointer events are stolen in fullscreen
             visible: shouldShowHost || hidingAnimRunning
@@ -524,7 +583,12 @@ Scope {
             }
 
             function notifySlotHoverEnter(id) {
-                if (ShellState.reorderingId !== "" || ShellState.expandedId !== "" || ShellState.stagedExtendedId !== "" || hostScope.activeTrayItem !== null) {
+                if (TabletService.gestureActive
+                    || hostWindow.verticalSwipeSuppressed
+                    || ShellState.reorderingId !== ""
+                    || ShellState.expandedId !== ""
+                    || ShellState.stagedExtendedId !== ""
+                    || hostScope.activeTrayItem !== null) {
                     return;
                 }
                 if (!IslandRegistry.supportsStage(id, "extended")) {
@@ -621,6 +685,9 @@ Scope {
                 }
                 if (id === "idle-inhibitor") {
                     return { w: 316, h: 136 };
+                }
+                if (id === "pen") {
+                    return mode === "expanded" ? { w: 320, h: 256 } : { w: 260, h: 88 };
                 }
                 if (id === "battery") {
                     return mode === "expanded"
@@ -944,6 +1011,8 @@ Scope {
 
                     HoverHandler {
                         id: topEdgeSensorHover
+                        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad | PointerDevice.Stylus
+                        acceptedPointerTypes: PointerDevice.Generic | PointerDevice.Pen
                     }
                 }
 
@@ -983,40 +1052,29 @@ Scope {
 
                     HoverHandler {
                         id: topGapHover
+                        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad | PointerDevice.Stylus
+                        acceptedPointerTypes: PointerDevice.Generic | PointerDevice.Pen
                     }
 
-                    // Touch & pointer downward swipe (> 32px) opens Control Center (disabled while reordering)
                     DragHandler {
-                        id: pullDownHandler
+                        id: topGapPullHandler
                         target: null
                         enabled: ShellState.reorderingId === ""
                         acceptedDevices: PointerDevice.AllDevices
                         xAxis.enabled: false
                         yAxis.enabled: true
-                        dragThreshold: 6
+                        dragThreshold: 10
 
                         property bool triggeredThisDrag: false
 
                         onActiveChanged: {
                             if (!active) {
                                 triggeredThisDrag = false;
+                                swipeSuppressResetTimer.restart();
                             }
                         }
 
-                        onCentroidChanged: {
-                            if (!active
-                                || triggeredThisDrag
-                                || ShellState.reorderingId !== ""
-                                || ShellState.controlCenterOpen
-                                || hostWindow.isFullscreen) {
-                                return;
-                            }
-                            const dy = centroid.scenePosition.y - centroid.scenePressPosition.y;
-                            if (dy > 32) {
-                                triggeredThisDrag = true;
-                                ShellState.toggleControlCenter();
-                            }
-                        }
+                        onCentroidChanged: hostWindow.handleTopPullCentroid(topGapPullHandler)
                     }
                 }
 
@@ -1047,6 +1105,30 @@ Scope {
 
                     HoverHandler {
                         id: topCapsuleHover
+                        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad | PointerDevice.Stylus
+                        acceptedPointerTypes: PointerDevice.Generic | PointerDevice.Pen
+                    }
+
+                    // Downward pull (> 40px pointer only; touch suppresses island flashes while touch daemon owns edge actions)
+                    DragHandler {
+                        id: pullDownHandler
+                        target: null
+                        enabled: ShellState.reorderingId === ""
+                        acceptedDevices: PointerDevice.AllDevices
+                        xAxis.enabled: false
+                        yAxis.enabled: true
+                        dragThreshold: 10
+
+                        property bool triggeredThisDrag: false
+
+                        onActiveChanged: {
+                            if (!active) {
+                                triggeredThisDrag = false;
+                                swipeSuppressResetTimer.restart();
+                            }
+                        }
+
+                        onCentroidChanged: hostWindow.handleTopPullCentroid(pullDownHandler)
                     }
 
                     Behavior on width {
@@ -1059,13 +1141,24 @@ Scope {
                     onXChanged: hostMask.changed()
                     onWidthChanged: hostMask.changed()
 
-                    // Clicking empty capsule background opens/closes Control Center
-                    MouseArea {
-                        anchors.fill: parent
+                    // Stationary tap/click on empty capsule background opens/closes Control Center
+                    TapHandler {
+                        id: capsuleBgTap
                         acceptedButtons: Qt.LeftButton
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            if (!hostWindow.isFullscreen && ShellState.reorderingId === "") {
+                        acceptedDevices: PointerDevice.AllDevices
+                        gesturePolicy: TapHandler.ReleaseWithinBounds
+                        onTapped: eventPoint => {
+                            const dist = Math.hypot(
+                                eventPoint.position.x - eventPoint.pressPosition.x,
+                                eventPoint.position.y - eventPoint.pressPosition.y
+                            );
+                            if (dist <= 10
+                                && !hostWindow.isFullscreen
+                                && ShellState.reorderingId === ""
+                                && !TabletService.gestureActive
+                                && !hostWindow.verticalSwipeSuppressed
+                                && !pullDownHandler.active
+                                && !topGapPullHandler.active) {
                                 ShellState.toggleControlCenter();
                             }
                         }
@@ -1101,9 +1194,11 @@ Scope {
                         anchors.bottom: parent.bottom
                         width: hostWindow.visibleStripWidth
 
-                        // Zone 1 HoverHandler: reliably tracks pointer across all docked minimal icons without MouseArea theft
+                        // Zone 1 HoverHandler: tracks non-touch pointer across docked minimal icons without MouseArea theft
                         HoverHandler {
                             id: minimalStripHover
+                            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad | PointerDevice.Stylus
+                            acceptedPointerTypes: PointerDevice.Generic | PointerDevice.Pen
                         }
 
                         // Smooth horizontal scrolling via Shift+Wheel (always) or standard wheel over non-wheel icons
@@ -1266,6 +1361,8 @@ Scope {
                     // Zone 2 HoverHandler: bridges top minimal strip and floating card seamlessly
                     HoverHandler {
                         id: bridgeHover
+                        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad | PointerDevice.Stylus
+                        acceptedPointerTypes: PointerDevice.Generic | PointerDevice.Pen
                     }
                 }
 
@@ -1446,6 +1543,8 @@ Scope {
                     // Zone 3 HoverHandler: reliably resets on Wayland when pointer leaves PanelWindow.mask
                     HoverHandler {
                         id: floatingCardHover
+                        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad | PointerDevice.Stylus
+                        acceptedPointerTypes: PointerDevice.Generic | PointerDevice.Pen
                     }
 
                     // Background click surface behind controls: expands extended 3-stage cards, absorbs other clicks
@@ -1498,6 +1597,8 @@ Scope {
 
                             HoverHandler {
                                 id: stageChromeHover
+                                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad | PointerDevice.Stylus
+                                acceptedPointerTypes: PointerDevice.Generic | PointerDevice.Pen
                             }
                         }
 

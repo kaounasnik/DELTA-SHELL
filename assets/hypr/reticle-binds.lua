@@ -65,6 +65,7 @@ local colliding = {
     "SUPER + CONTROL + SHIFT + Left",
     "CONTROL + SUPER + SHIFT + Right",
     "CONTROL + SUPER + SHIFT + Left",
+    "SUPER + S",
     -- Window focus, movement, splits & modes
     "ALT + Tab",
     "SHIFT + ALT + Tab",
@@ -178,6 +179,9 @@ hl.bind("SUPER + Page_Down",             hl.dsp.focus({ workspace = "r+1" }))
 hl.bind("SUPER + mouse_up",              hl.dsp.focus({ workspace = "r-1" }))
 hl.bind("CONTROL + SUPER + Left",        hl.dsp.focus({ workspace = "r-1" }))
 hl.bind("SUPER + Page_Up",               hl.dsp.focus({ workspace = "r-1" }))
+
+-- Special scratchpad workspace ("magic", matching 4-finger swipe up gesture)
+hl.bind("SUPER + S",                     hl.dsp.workspace.toggle_special("magic"))
 
 -- =============================================================================
 -- 4. WINDOW FOCUS, MOVEMENT, SPLITS & MODES

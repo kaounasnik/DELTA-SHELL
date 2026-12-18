@@ -78,16 +78,30 @@ Singleton {
     property string tabletWindowMode: "keep"
     property string homePillMode: "tablet_only"
     property string oskLayout: "en"
+    property real oskPosX: -1.0
+    property real oskPosY: -1.0
 
-    // Phase 10 Batch 2: iPad Touch Gestures & ThinkPad Stylus persistent schema
+    // Phase 10 Batch 2 & Patch Pass: iPad Touch Gestures, Auto-OSK & ThinkPad Stylus persistent schema
+    property bool autoOskEnabled: true
     property bool touchGesturesEnabled: true
     property string touchGestureSensitivity: "balanced"
     property string touchTopRightAction: "controlcenter"
     property string touchTopLeftAction: "notifications"
+    property string touchTopCenterAction: "none"
     property string touchBottomAction: "launcher"
+    property string touchSideEdgeAction: "none"
     property string touchThreeFingerSwipe: "workspace"
-    property string touchThreeFingerVertical: "maximize_dismiss"
-    property string touchFourFingerTap: "osk"
+    property string touchThreeFingerVertical: "fullscreen_float"
+    property string touchThreeFingerHoldDrag: "move_tile"
+    property string touchFourFingerSwipe: "move_workspace"
+    property string touchFourFingerUp: "scratchpad"
+    property string touchFourFingerDown: "close_window"
+    property string touchTwoFingerPinch: "none"
+    property string stylusHardwareProfile: "thinkpad_aes_rubber"
+    property bool stylusHasTailEraser: false
+    property int stylusLowerKeyCode: 0
+    property int stylusUpperKeyCode: 0
+    property bool penIslandAutoShow: false
     property string stylusLowerShort: "right_click"
     property string stylusLowerLong: "passthrough"
     property string stylusUpperShort: "radial_menu"
@@ -460,25 +474,53 @@ Singleton {
             : "tablet_only";
         const rawOskLang = String(settingsAdapter.oskLayout || "en").trim().toLowerCase();
         settings.oskLayout = (rawOskLang === "gr") ? "gr" : "en";
+        const rawOskX = Number(settingsAdapter.oskPosX);
+        settings.oskPosX = (!isNaN(rawOskX) && isFinite(rawOskX) && rawOskX >= 0.0 && rawOskX <= 1.0)
+            ? rawOskX
+            : -1.0;
+        const rawOskY = Number(settingsAdapter.oskPosY);
+        settings.oskPosY = (!isNaN(rawOskY) && isFinite(rawOskY) && rawOskY >= 0.0 && rawOskY <= 1.0)
+            ? rawOskY
+            : -1.0;
 
-        // Phase 10 Batch 2 hydration
+        // Phase 10 Batch 2 & Patch Pass hydration
+        settings.autoOskEnabled = settingsAdapter.autoOskEnabled !== false;
         settings.touchGesturesEnabled = settingsAdapter.touchGesturesEnabled !== false;
         const rawSens = String(settingsAdapter.touchGestureSensitivity || "balanced").trim().toLowerCase();
         settings.touchGestureSensitivity = (rawSens === "low" || rawSens === "balanced" || rawSens === "high")
             ? rawSens
             : "balanced";
 
-        const validTouchActions = ["controlcenter", "notifications", "launcher", "osk", "clipboard", "screenshot_region", "radial_menu", "workspace", "maximize_dismiss", "none"];
+        const validTouchActions = [
+            "controlcenter", "notifications", "launcher", "osk", "clipboard",
+            "screenshot_region", "radial_menu", "workspace", "maximize_dismiss",
+            "fullscreen_float", "fullscreen", "float_toggle", "move_tile",
+            "move_workspace", "scratchpad", "close_window", "dismiss_overlay",
+            "toggle_split", "back", "none"
+        ];
         function normTouchAction(rawVal, defVal) {
             const v = String(rawVal || defVal).trim().toLowerCase();
             return (validTouchActions.indexOf(v) !== -1) ? v : defVal;
         }
         settings.touchTopRightAction = normTouchAction(settingsAdapter.touchTopRightAction, "controlcenter");
         settings.touchTopLeftAction = normTouchAction(settingsAdapter.touchTopLeftAction, "notifications");
+        settings.touchTopCenterAction = normTouchAction(settingsAdapter.touchTopCenterAction, "none");
         settings.touchBottomAction = normTouchAction(settingsAdapter.touchBottomAction, "launcher");
+        settings.touchSideEdgeAction = normTouchAction(settingsAdapter.touchSideEdgeAction, "none");
         settings.touchThreeFingerSwipe = normTouchAction(settingsAdapter.touchThreeFingerSwipe, "workspace");
-        settings.touchThreeFingerVertical = normTouchAction(settingsAdapter.touchThreeFingerVertical, "maximize_dismiss");
-        settings.touchFourFingerTap = normTouchAction(settingsAdapter.touchFourFingerTap, "osk");
+        settings.touchThreeFingerVertical = normTouchAction(settingsAdapter.touchThreeFingerVertical, "fullscreen_float");
+        settings.touchThreeFingerHoldDrag = normTouchAction(settingsAdapter.touchThreeFingerHoldDrag, "move_tile");
+        settings.touchFourFingerSwipe = normTouchAction(settingsAdapter.touchFourFingerSwipe, "move_workspace");
+        settings.touchFourFingerUp = normTouchAction(settingsAdapter.touchFourFingerUp, "scratchpad");
+        settings.touchFourFingerDown = normTouchAction(settingsAdapter.touchFourFingerDown, "close_window");
+        settings.touchTwoFingerPinch = normTouchAction(settingsAdapter.touchTwoFingerPinch, "none");
+
+        const rawHwProfile = String(settingsAdapter.stylusHardwareProfile || "thinkpad_aes_rubber").trim().toLowerCase();
+        settings.stylusHardwareProfile = (rawHwProfile === "standard") ? "standard" : "thinkpad_aes_rubber";
+        settings.stylusHasTailEraser = settingsAdapter.stylusHasTailEraser === true;
+        settings.stylusLowerKeyCode = Math.round(clampNumber(settingsAdapter.stylusLowerKeyCode, 0, 767, 0));
+        settings.stylusUpperKeyCode = Math.round(clampNumber(settingsAdapter.stylusUpperKeyCode, 0, 767, 0));
+        settings.penIslandAutoShow = settingsAdapter.penIslandAutoShow === true;
 
         const validStylusActions = ["radial_menu", "right_click", "middle_click", "undo", "redo", "screenshot_region", "toggle_osk", "open_launcher", "open_controlcenter", "passthrough"];
         function normStylusAction(rawVal, defVal) {
@@ -606,14 +648,28 @@ Singleton {
         settingsAdapter.tabletWindowMode = settings.tabletWindowMode;
         settingsAdapter.homePillMode = settings.homePillMode;
         settingsAdapter.oskLayout = settings.oskLayout;
+        settingsAdapter.oskPosX = settings.oskPosX;
+        settingsAdapter.oskPosY = settings.oskPosY;
+        settingsAdapter.autoOskEnabled = settings.autoOskEnabled;
         settingsAdapter.touchGesturesEnabled = settings.touchGesturesEnabled;
         settingsAdapter.touchGestureSensitivity = settings.touchGestureSensitivity;
         settingsAdapter.touchTopRightAction = settings.touchTopRightAction;
         settingsAdapter.touchTopLeftAction = settings.touchTopLeftAction;
+        settingsAdapter.touchTopCenterAction = settings.touchTopCenterAction;
         settingsAdapter.touchBottomAction = settings.touchBottomAction;
+        settingsAdapter.touchSideEdgeAction = settings.touchSideEdgeAction;
         settingsAdapter.touchThreeFingerSwipe = settings.touchThreeFingerSwipe;
         settingsAdapter.touchThreeFingerVertical = settings.touchThreeFingerVertical;
-        settingsAdapter.touchFourFingerTap = settings.touchFourFingerTap;
+        settingsAdapter.touchThreeFingerHoldDrag = settings.touchThreeFingerHoldDrag;
+        settingsAdapter.touchFourFingerSwipe = settings.touchFourFingerSwipe;
+        settingsAdapter.touchFourFingerUp = settings.touchFourFingerUp;
+        settingsAdapter.touchFourFingerDown = settings.touchFourFingerDown;
+        settingsAdapter.touchTwoFingerPinch = settings.touchTwoFingerPinch;
+        settingsAdapter.stylusHardwareProfile = settings.stylusHardwareProfile;
+        settingsAdapter.stylusHasTailEraser = settings.stylusHasTailEraser;
+        settingsAdapter.stylusLowerKeyCode = settings.stylusLowerKeyCode;
+        settingsAdapter.stylusUpperKeyCode = settings.stylusUpperKeyCode;
+        settingsAdapter.penIslandAutoShow = settings.penIslandAutoShow;
         settingsAdapter.stylusLowerShort = settings.stylusLowerShort;
         settingsAdapter.stylusLowerLong = settings.stylusLowerLong;
         settingsAdapter.stylusUpperShort = settings.stylusUpperShort;
@@ -738,14 +794,28 @@ Singleton {
             property string tabletWindowMode: "keep"
             property string homePillMode: "tablet_only"
             property string oskLayout: "en"
+            property real oskPosX: -1.0
+            property real oskPosY: -1.0
+            property bool autoOskEnabled: true
             property bool touchGesturesEnabled: true
             property string touchGestureSensitivity: "balanced"
             property string touchTopRightAction: "controlcenter"
             property string touchTopLeftAction: "notifications"
+            property string touchTopCenterAction: "none"
             property string touchBottomAction: "launcher"
+            property string touchSideEdgeAction: "none"
             property string touchThreeFingerSwipe: "workspace"
-            property string touchThreeFingerVertical: "maximize_dismiss"
-            property string touchFourFingerTap: "osk"
+            property string touchThreeFingerVertical: "fullscreen_float"
+            property string touchThreeFingerHoldDrag: "move_tile"
+            property string touchFourFingerSwipe: "move_workspace"
+            property string touchFourFingerUp: "scratchpad"
+            property string touchFourFingerDown: "close_window"
+            property string touchTwoFingerPinch: "none"
+            property string stylusHardwareProfile: "thinkpad_aes_rubber"
+            property bool stylusHasTailEraser: false
+            property int stylusLowerKeyCode: 0
+            property int stylusUpperKeyCode: 0
+            property bool penIslandAutoShow: false
             property string stylusLowerShort: "right_click"
             property string stylusLowerLong: "passthrough"
             property string stylusUpperShort: "radial_menu"

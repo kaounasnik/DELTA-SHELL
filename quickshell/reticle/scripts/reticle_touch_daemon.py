@@ -21,6 +21,7 @@ import signal
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 from typing import Any
@@ -53,6 +54,11 @@ LOCK_PATH = RUNTIME_DIR / "reticle-touch-daemon.lock"
 SOCK_PATH = RUNTIME_DIR / "reticle-touch-daemon.sock"
 TABLET_STATE_PATH = RUNTIME_DIR / "reticle-tablet-state.json"
 STYLUS_STATE_PATH = RUNTIME_DIR / "reticle-stylus-state.json"
+GESTURE_LOCK_PATH = RUNTIME_DIR / "reticle-gesture-active"
+BOTTOM_SWIPE_TS_PATH = RUNTIME_DIR / "reticle-bottom-swipe.ts"
+OSK_RECT_PATH = RUNTIME_DIR / "reticle-osk-rect.json"
+LAUNCHER_RECT_PATH = RUNTIME_DIR / "reticle-launcher-rect.json"
+OSK_FOCUS_SOCK_PATH = RUNTIME_DIR / "reticle-osk-focus.sock"
 SETTINGS_PATH = _config_dir() / "reticle" / "settings.json"
 
 SENSITIVITY_PRESETS: dict[str, dict[str, float]] = {
@@ -89,6 +95,16 @@ VALID_TOUCH_ACTIONS = {
     "radial_menu",
     "workspace",
     "maximize_dismiss",
+    "fullscreen_float",
+    "fullscreen",
+    "float_toggle",
+    "move_tile",
+    "move_workspace",
+    "scratchpad",
+    "close_window",
+    "dismiss_overlay",
+    "toggle_split",
+    "back",
     "none",
 }
 
@@ -97,11 +113,33 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "touchGestureSensitivity": "balanced",
     "touchTopRightAction": "controlcenter",
     "touchTopLeftAction": "notifications",
+    "touchTopCenterAction": "none",
     "touchBottomAction": "launcher",
+    "touchSideEdgeAction": "none",
     "touchThreeFingerSwipe": "workspace",
-    "touchThreeFingerVertical": "maximize_dismiss",
-    "touchFourFingerTap": "osk",
+    "touchThreeFingerVertical": "fullscreen_float",
+    "touchThreeFingerHoldDrag": "move_tile",
+    "touchFourFingerSwipe": "move_workspace",
+    "touchFourFingerUp": "scratchpad",
+    "touchFourFingerDown": "close_window",
+    "touchTwoFingerPinch": "none",
 }
+
+
+def _atomic_write(target: Path, content: str) -> None:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{target.name}.", dir=str(target.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(content)
+            fh.flush()
+        os.replace(tmp_name, target)
+    except Exception:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
 
 
 def _resolve_hyprland_env() -> dict[str, str]:
@@ -206,10 +244,16 @@ def _load_touch_settings() -> dict[str, Any]:
         for key in (
             "touchTopRightAction",
             "touchTopLeftAction",
+            "touchTopCenterAction",
             "touchBottomAction",
+            "touchSideEdgeAction",
             "touchThreeFingerSwipe",
             "touchThreeFingerVertical",
-            "touchFourFingerTap",
+            "touchThreeFingerHoldDrag",
+            "touchFourFingerSwipe",
+            "touchFourFingerUp",
+            "touchFourFingerDown",
+            "touchTwoFingerPinch",
         ):
             val = str(raw.get(key) or DEFAULT_SETTINGS[key]).strip().lower()
             cfg[key] = val if val in VALID_TOUCH_ACTIONS else DEFAULT_SETTINGS[key]
@@ -230,7 +274,8 @@ def _rotate_coords(nx: float, ny: float, transform: int) -> tuple[float, float]:
 
 
 class TouchDaemon:
-    def __init__(self) -> None:
+    def __init__(self, *, debug: bool = False) -> None:
+        self.debug = debug
         self.selector = selectors.DefaultSelector()
         self.running = True
         self.settings = _load_touch_settings()
@@ -265,11 +310,22 @@ class TouchDaemon:
         self._gesture_max_move: float = 0.0
         self._gesture_fired: bool = False
         self._gesture_suppressed: bool = False
+        self._top_edge_zone: str = ""
         self._last_dispatch_at: float = 0.0
+        self._gesture_lock_state: bool = False
+        self._hold_move_active: bool = False
+        self._hold_anchor: tuple[float, float] = (0.0, 0.0)
+        self._pinch_start_span: float = 0.0
 
         self._sock_server: socket.socket | None = None
+        self._set_gesture_lock(False)
         self._setup_control_socket()
         self._discover_touchscreen()
+
+    def _dbg(self, msg: str) -> None:
+        if self.debug:
+            sys.stderr.write(f"[reticle_touch_daemon] {time.monotonic():.3f} {msg}\n")
+            sys.stderr.flush()
 
     def _read_settings_mtime(self) -> float:
         try:
@@ -430,6 +486,30 @@ class TouchDaemon:
             self._last_error = "No direct multi-touch touchscreen found"
             self._next_scan_at = time.monotonic() + 10.0
 
+    def _set_gesture_lock(self, active: bool) -> None:
+        if active == self._gesture_lock_state and GESTURE_LOCK_PATH.exists():
+            return
+        self._gesture_lock_state = bool(active)
+        try:
+            _atomic_write(GESTURE_LOCK_PATH, "1\n" if self._gesture_lock_state else "0\n")
+        except OSError:
+            pass
+
+    def _can_fire_bottom_swipe(self) -> bool:
+        now = time.time()
+        try:
+            if BOTTOM_SWIPE_TS_PATH.is_file():
+                prev = float(BOTTOM_SWIPE_TS_PATH.read_text(encoding="utf-8", errors="ignore").strip() or "0")
+                if (now - prev) < 0.40:
+                    return False
+        except (OSError, ValueError):
+            pass
+        try:
+            _atomic_write(BOTTOM_SWIPE_TS_PATH, f"{now:.3f}\n")
+        except OSError:
+            pass
+        return True
+
     def _reset_gesture(self) -> None:
         self._slots.clear()
         self._gesture_active = False
@@ -437,6 +517,66 @@ class TouchDaemon:
         self._gesture_max_move = 0.0
         self._gesture_fired = False
         self._gesture_suppressed = False
+        self._top_edge_zone = ""
+        self._hold_move_active = False
+        self._pinch_start_span = 0.0
+        self._set_gesture_lock(False)
+
+    def _maybe_notify_osk_outside_tap(self, nx: float, ny: float) -> None:
+        if not OSK_RECT_PATH.is_file() or not OSK_FOCUS_SOCK_PATH.exists():
+            return
+        try:
+            rect = json.loads(OSK_RECT_PATH.read_text(encoding="utf-8", errors="replace"))
+        except (OSError, json.JSONDecodeError):
+            return
+        if not isinstance(rect, dict) or rect.get("visible") is not True:
+            return
+        sw = float(rect.get("screenW") or 0)
+        sh = float(rect.get("screenH") or 0)
+        rx = float(rect.get("x") or 0)
+        ry = float(rect.get("y") or 0)
+        rw = float(rect.get("width") or 0)
+        rh = float(rect.get("height") or 0)
+        if sw <= 0 or sh <= 0 or rw <= 0 or rh <= 0:
+            return
+        px = nx * sw
+        py = ny * sh
+        pad = 8.0
+        inside = (rx - pad <= px <= rx + rw + pad) and (ry - pad <= py <= ry + rh + pad)
+        if inside:
+            return
+        if LAUNCHER_RECT_PATH.is_file():
+            try:
+                lrect = json.loads(LAUNCHER_RECT_PATH.read_text(encoding="utf-8", errors="replace"))
+            except (OSError, json.JSONDecodeError):
+                lrect = None
+            if isinstance(lrect, dict) and lrect.get("open") is True:
+                lsw = float(lrect.get("screenW") or sw)
+                lsh = float(lrect.get("screenH") or sh)
+                lx = float(lrect.get("x") or 0)
+                ly = float(lrect.get("y") or 0)
+                lw = float(lrect.get("width") or 0)
+                lh = float(lrect.get("height") or 0)
+                if lsw > 0 and lsh > 0 and lw > 0 and lh > 0:
+                    lpx = nx * lsw
+                    lpy = ny * lsh
+                    lpad = 12.0
+                    if (lx - lpad <= lpx <= lx + lw + lpad) and (ly - lpad <= lpy <= ly + lh + lpad):
+                        self._dbg("tap inside open launcher rect -> skipping osk outside_tap")
+                        return
+        self._dbg(f"osk outside tap at ({px:.0f},{py:.0f}) outside ({rx:.0f},{ry:.0f},{rw:.0f}x{rh:.0f})")
+        cli = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            cli.settimeout(0.15)
+            cli.connect(str(OSK_FOCUS_SOCK_PATH))
+            cli.sendall(b'{"cmd":"outside_tap"}\n')
+        except OSError:
+            pass
+        finally:
+            try:
+                cli.close()
+            except OSError:
+                pass
 
     def _norm_slot_xy(self, slot: dict[str, float], transform: int) -> tuple[float, float]:
         nx = (slot["raw_x"] - self.min_x) / float(self.max_x - self.min_x)
@@ -445,9 +585,24 @@ class TouchDaemon:
         ny = max(0.0, min(1.0, ny))
         return _rotate_coords(nx, ny, transform)
 
+    def _active_window_info(self) -> dict[str, Any]:
+        rc, out, _ = _run_cmd(["hyprctl", "activewindow", "-j"], timeout=1.0)
+        if rc == 0 and out and out != "{}":
+            try:
+                parsed = json.loads(out)
+                if isinstance(parsed, dict):
+                    return parsed
+            except json.JSONDecodeError:
+                pass
+        return {}
+
+    def _dismiss_reticle_overlays(self) -> None:
+        for tgt in ("controlcenter", "launcher", "stylusmenu", "clipboard", "emoji"):
+            _run_detached(["qs", "-c", "reticle", "ipc", "call", tgt, "close"])
+
     def _dispatch_action(self, action: str, *, direction: str = "") -> None:
         now = time.monotonic()
-        if (now - self._last_dispatch_at) < 0.18:
+        if (now - self._last_dispatch_at) < 0.16:
             return
         act = str(action or "none").strip().lower()
         if act == "none":
@@ -459,7 +614,12 @@ class TouchDaemon:
         elif act == "notifications":
             _run_detached(["qs", "-c", "reticle", "ipc", "call", "island", "expand", "notifications"])
         elif act == "launcher":
-            _run_detached(["qs", "-c", "reticle", "ipc", "call", "launcher", "toggle"])
+            if direction == "bottom_up":
+                if not self._can_fire_bottom_swipe():
+                    return
+                _run_detached(["qs", "-c", "reticle", "ipc", "call", "launcher", "open"])
+            else:
+                _run_detached(["qs", "-c", "reticle", "ipc", "call", "launcher", "toggle"])
         elif act == "osk":
             _run_detached(["qs", "-c", "reticle", "ipc", "call", "osk", "toggle"])
         elif act == "clipboard":
@@ -471,21 +631,49 @@ class TouchDaemon:
         elif act == "workspace":
             target = "r+1" if direction == "left" else "r-1"
             _run_detached(["hyprctl", "eval", f'hl.dispatch(hl.dsp.focus({{ workspace = "{target}" }}))'])
+        elif act == "move_workspace":
+            target = "r+1" if direction == "left" else "r-1"
+            _run_detached(["hyprctl", "eval", f'hl.dispatch(hl.dsp.window.move({{ workspace = "{target}" }}))'])
+        elif act == "move_tile":
+            dir_map = {"left": "l", "right": "r", "up": "u", "down": "d"}
+            d = dir_map.get(direction, "")
+            if d:
+                _run_detached(["hyprctl", "eval", f'hl.dispatch(hl.dsp.window.move({{ direction = "{d}" }}))'])
+        elif act == "fullscreen":
+            _run_detached(["hyprctl", "eval", "hl.dispatch(hl.dsp.window.fullscreen({ mode = 1 }))"])
+        elif act == "float_toggle":
+            _run_detached(["hyprctl", "eval", 'hl.dispatch(hl.dsp.window.float({ action = "toggle" }))'])
+        elif act == "fullscreen_float":
+            if direction == "up":
+                _run_detached(["hyprctl", "eval", "hl.dispatch(hl.dsp.window.fullscreen({ mode = 1 }))"])
+            else:
+                win = self._active_window_info()
+                if int(win.get("fullscreen", 0) or 0) != 0:
+                    _run_detached(["hyprctl", "eval", "hl.dispatch(hl.dsp.window.fullscreen({ mode = 1 }))"])
+                else:
+                    self._dismiss_reticle_overlays()
+                    _run_detached(["hyprctl", "eval", 'hl.dispatch(hl.dsp.window.float({ action = "toggle" }))'])
         elif act == "maximize_dismiss":
             if direction == "up":
                 _run_detached(["hyprctl", "eval", "hl.dispatch(hl.dsp.window.fullscreen({ mode = 1 }))"])
             else:
-                _run_detached(["qs", "-c", "reticle", "ipc", "call", "controlcenter", "close"])
-                _run_detached(["qs", "-c", "reticle", "ipc", "call", "launcher", "close"])
-                _run_detached(["qs", "-c", "reticle", "ipc", "call", "stylusmenu", "close"])
+                self._dismiss_reticle_overlays()
+        elif act == "scratchpad":
+            _run_detached(["hyprctl", "eval", 'hl.dispatch(hl.dsp.workspace.toggle_special("magic"))'])
+        elif act == "close_window":
+            win = self._active_window_info()
+            if win.get("address"):
+                _run_detached(["hyprctl", "eval", "hl.dispatch(hl.dsp.window.close())"])
+        elif act == "dismiss_overlay":
+            self._dismiss_reticle_overlays()
+        elif act == "toggle_split":
+            _run_detached(["hyprctl", "eval", 'hl.dispatch(hl.dsp.layout("togglesplit"))'])
+        elif act == "back":
+            _run_detached(["hyprctl", "eval", 'hl.dispatch(hl.dsp.send_shortcut({ mods = "ALT", key = "Left" }))'])
 
     def _on_syn_report(self) -> None:
         self._refresh_settings_if_changed()
-        if not self.settings.get("touchGesturesEnabled", True):
-            if not self._slots:
-                self._reset_gesture()
-            return
-
+        preset = SENSITIVITY_PRESETS.get(self.settings["touchGestureSensitivity"], SENSITIVITY_PRESETS["balanced"])
         if self._is_pen_in_proximity():
             self._gesture_suppressed = True
 
@@ -495,50 +683,143 @@ class TouchDaemon:
             coords = [self._norm_slot_xy(s, transform) for s in self._slots.values()]
             cx = sum(p[0] for p in coords) / len(coords)
             cy = sum(p[1] for p in coords) / len(coords)
+            now = time.monotonic()
 
             if not self._gesture_active:
                 self._gesture_active = True
-                self._gesture_start_time = time.monotonic()
+                self._gesture_start_time = now
                 self._gesture_peak_fingers = active_count
                 self._gesture_start_centroid = (cx, cy)
                 self._gesture_last_centroid = (cx, cy)
                 self._gesture_max_move = 0.0
                 self._gesture_fired = False
+                self._hold_move_active = False
+                self._pinch_start_span = 0.0
+                if cy <= preset["edge"] + 0.04:
+                    if cx < 0.28:
+                        self._top_edge_zone = "left"
+                    elif cx > 0.72:
+                        self._top_edge_zone = "right"
+                    else:
+                        self._top_edge_zone = "center"
+                else:
+                    self._top_edge_zone = ""
             else:
                 if active_count > self._gesture_peak_fingers:
                     self._gesture_peak_fingers = active_count
-                    # Re-anchor centroid when additional fingers settle quickly (within 140ms)
-                    if (time.monotonic() - self._gesture_start_time) < 0.14:
+                    if (now - self._gesture_start_time) < 0.14:
                         self._gesture_start_centroid = (cx, cy)
                 self._gesture_last_centroid = (cx, cy)
                 dist = ((cx - self._gesture_start_centroid[0]) ** 2 + (cy - self._gesture_start_centroid[1]) ** 2) ** 0.5
                 if dist > self._gesture_max_move:
                     self._gesture_max_move = dist
 
-            if self._gesture_suppressed or self._gesture_fired:
+            if not self.settings.get("touchGesturesEnabled", True):
                 return
 
-            preset = SENSITIVITY_PRESETS.get(self.settings["touchGestureSensitivity"], SENSITIVITY_PRESETS["balanced"])
+            if self._gesture_suppressed:
+                self._set_gesture_lock(False)
+                return
+
             sx, sy = self._gesture_start_centroid
             dx = cx - sx
             dy = cy - sy
 
-            # 1-finger edge swipes (never hijack normal middle-of-screen scrolling/taps)
-            if self._gesture_peak_fingers == 1:
-                if sy <= preset["edge"] and dy >= preset["edge_swipe"] and abs(dy) > 1.3 * abs(dx):
-                    self._gesture_fired = True
-                    if sx >= 0.65:
-                        self._dispatch_action(self.settings["touchTopRightAction"], direction="down")
-                    else:
-                        self._dispatch_action(self.settings["touchTopLeftAction"], direction="down")
-                    return
-                if sy >= (1.0 - preset["edge"]) and dy <= -preset["edge_swipe"] and abs(dy) > 1.3 * abs(dx):
-                    self._gesture_fired = True
-                    self._dispatch_action(self.settings["touchBottomAction"], direction="up")
-                    return
+            # Assert gesture lock immediately during top-edge vertical drags or multi-finger gestures
+            if active_count >= 2 or (sy <= (preset["edge"] + 0.04) and dy > 0.012 and abs(dy) > abs(dx)):
+                self._set_gesture_lock(True)
 
-            # 3-finger horizontal / vertical swipes
+            # 3-finger hold + drag (repeated move_tile steps while holding)
+            if self._hold_move_active:
+                if active_count == 3 and self.settings["touchThreeFingerHoldDrag"] != "none":
+                    hdx = cx - self._hold_anchor[0]
+                    hdy = cy - self._hold_anchor[1]
+                    step_thresh = 0.08
+                    if abs(hdx) >= step_thresh and abs(hdx) > abs(hdy):
+                        self._hold_anchor = (cx, cy)
+                        self._dispatch_action(
+                            self.settings["touchThreeFingerHoldDrag"],
+                            direction="left" if hdx < 0 else "right",
+                        )
+                    elif abs(hdy) >= step_thresh and abs(hdy) > abs(hdx):
+                        self._hold_anchor = (cx, cy)
+                        self._dispatch_action(
+                            self.settings["touchThreeFingerHoldDrag"],
+                            direction="up" if hdy < 0 else "down",
+                        )
+                return
+
+            if self._gesture_fired:
+                return
+
+            # 1-finger edge swipes (crisp hysteresis-latched zones: left 0..0.28, center 0.28..0.72, right 0.72..1.0)
+            if self._gesture_peak_fingers == 1:
+                if sy <= preset["edge"] and dy >= preset["edge_swipe"] and abs(dy) > 1.35 * abs(dx):
+                    self._gesture_fired = True
+                    zone = self._top_edge_zone or ("left" if sx < 0.28 else ("right" if sx > 0.72 else "center"))
+                    if zone == "right":
+                        act = self.settings["touchTopRightAction"]
+                        self._dbg(f"top-right swipe sx={sx:.3f} sy={sy:.3f} dy={dy:.3f} action={act}")
+                        self._dispatch_action(act, direction="down")
+                    elif zone == "left":
+                        act = self.settings["touchTopLeftAction"]
+                        self._dbg(f"top-left swipe sx={sx:.3f} sy={sy:.3f} dy={dy:.3f} action={act}")
+                        self._dispatch_action(act, direction="down")
+                    else:
+                        act = self.settings["touchTopCenterAction"]
+                        if act == "none":
+                            self._dbg(f"top-center swipe suppressed (action=none, sx={sx:.3f}, dy={dy:.3f})")
+                        else:
+                            self._dbg(f"top-center swipe sx={sx:.3f} sy={sy:.3f} dy={dy:.3f} action={act}")
+                            self._dispatch_action(act, direction="down")
+                    return
+                if sy >= (1.0 - preset["edge"]) and dy <= -preset["edge_swipe"] and abs(dy) > 1.35 * abs(dx):
+                    self._gesture_fired = True
+                    self._dispatch_action(self.settings["touchBottomAction"], direction="bottom_up")
+                    return
+                if self.settings["touchSideEdgeAction"] != "none":
+                    if sx <= preset["edge"] and dx >= preset["edge_swipe"] and abs(dx) > 1.4 * abs(dy):
+                        self._gesture_fired = True
+                        self._dispatch_action(self.settings["touchSideEdgeAction"], direction="right")
+                        return
+                    if sx >= (1.0 - preset["edge"]) and dx <= -preset["edge_swipe"] and abs(dx) > 1.4 * abs(dy):
+                        self._gesture_fired = True
+                        self._dispatch_action(self.settings["touchSideEdgeAction"], direction="left")
+                        return
+
+            # 2-finger pinch in / out (only if configured)
+            if (
+                self._gesture_peak_fingers == 2
+                and active_count == 2
+                and self.settings["touchTwoFingerPinch"] != "none"
+            ):
+                p0, p1 = coords[0], coords[1]
+                span = ((p0[0] - p1[0]) ** 2 + (p0[1] - p1[1]) ** 2) ** 0.5
+                if self._pinch_start_span <= 0.0:
+                    if span >= 0.08:
+                        self._pinch_start_span = span
+                elif self._gesture_max_move < 0.06:
+                    ratio = span / self._pinch_start_span
+                    if ratio >= 1.32 or ratio <= 0.72:
+                        self._gesture_fired = True
+                        self._dispatch_action(
+                            self.settings["touchTwoFingerPinch"],
+                            direction="out" if ratio >= 1.32 else "in",
+                        )
+                        return
+
+            # 3-finger hold + drag activation vs quick 3-finger swipes
             if self._gesture_peak_fingers == 3 and active_count == 3:
+                elapsed = now - self._gesture_start_time
+                if (
+                    self.settings["touchThreeFingerHoldDrag"] != "none"
+                    and elapsed >= 0.28
+                    and self._gesture_max_move <= preset["tap_slop"]
+                ):
+                    self._hold_move_active = True
+                    self._hold_anchor = (cx, cy)
+                    self._gesture_fired = True
+                    return
                 if abs(dx) >= preset["multi_swipe"] and abs(dx) > 1.35 * abs(dy):
                     self._gesture_fired = True
                     self._dispatch_action(
@@ -553,19 +834,31 @@ class TouchDaemon:
                         direction="up" if dy < 0 else "down",
                     )
                     return
+
+            # 4-finger horizontal & vertical swipes
+            if self._gesture_peak_fingers == 4 and active_count == 4:
+                if abs(dx) >= preset["multi_swipe"] and abs(dx) > 1.35 * abs(dy):
+                    self._gesture_fired = True
+                    self._dispatch_action(
+                        self.settings["touchFourFingerSwipe"],
+                        direction="left" if dx < 0 else "right",
+                    )
+                    return
+                if dy <= -preset["multi_swipe"] and abs(dy) > 1.35 * abs(dx):
+                    self._gesture_fired = True
+                    self._dispatch_action(self.settings["touchFourFingerUp"], direction="up")
+                    return
+                if dy >= preset["multi_swipe"] and abs(dy) > 1.35 * abs(dx):
+                    self._gesture_fired = True
+                    self._dispatch_action(self.settings["touchFourFingerDown"], direction="down")
+                    return
             return
 
         # All fingers lifted (SYN_REPORT with 0 active slots)
-        if self._gesture_active and not self._gesture_suppressed and not self._gesture_fired:
-            preset = SENSITIVITY_PRESETS.get(self.settings["touchGestureSensitivity"], SENSITIVITY_PRESETS["balanced"])
+        if self._gesture_active and self._gesture_peak_fingers == 1 and not self._gesture_fired and not self._gesture_suppressed:
             elapsed_ms = (time.monotonic() - self._gesture_start_time) * 1000.0
-            if (
-                self._gesture_peak_fingers == 4
-                and self._gesture_max_move <= preset["tap_slop"]
-                and elapsed_ms <= preset["tap_max_ms"]
-            ):
-                self._dispatch_action(self.settings["touchFourFingerTap"])
-
+            if self._gesture_max_move <= preset["tap_slop"] and elapsed_ms <= preset["tap_max_ms"]:
+                self._maybe_notify_osk_outside_tap(self._gesture_last_centroid[0], self._gesture_last_centroid[1])
         self._reset_gesture()
 
     def _on_evdev_readable(self) -> None:
@@ -681,6 +974,7 @@ class TouchDaemon:
         return 0
 
     def shutdown(self) -> None:
+        self._set_gesture_lock(False)
         self._close_device()
         if self._sock_server is not None:
             try:
@@ -737,6 +1031,7 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description="Reticle Shell Touchscreen Gesture Daemon")
     parser.add_argument("--daemon", action="store_true", help="Run event-driven daemon")
     parser.add_argument("--replace", action="store_true", help="Replace running daemon instance")
+    parser.add_argument("--debug", action="store_true", help="Log gesture zone and suppression events to stderr")
     parser.add_argument("--status", action="store_true", help="Print JSON status")
     parser.add_argument("--reload-config", action="store_true", help="Reload settings.json in running daemon")
     args = parser.parse_args(argv[1:])
@@ -745,7 +1040,12 @@ def main(argv: list[str]) -> int:
         lock_fd = _acquire_lock(replace=args.replace)
         if lock_fd < 0:
             return 0
-        daemon = TouchDaemon()
+        daemon = TouchDaemon(debug=args.debug)
+        wake_r, wake_w = os.pipe()
+        os.set_blocking(wake_r, False)
+        os.set_blocking(wake_w, False)
+        daemon.selector.register(wake_r, selectors.EVENT_READ, data="wake")
+        signal.set_wakeup_fd(wake_w, warn_on_full_buffer=False)
 
         def _stop(_sig: int, _frame: Any) -> None:
             daemon.running = False
@@ -755,6 +1055,16 @@ def main(argv: list[str]) -> int:
         try:
             return daemon.run()
         finally:
+            signal.set_wakeup_fd(-1)
+            for fd in (wake_r, wake_w):
+                try:
+                    daemon.selector.unregister(fd)
+                except Exception:
+                    pass
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
             try:
                 os.close(lock_fd)
             except OSError:

@@ -20,6 +20,7 @@ hl.env("XDG_CURRENT_DESKTOP", "Hyprland")
 hl.env("XDG_SESSION_TYPE", "wayland")
 hl.env("QT_QPA_PLATFORM", "wayland;xcb")
 hl.env("QT_QPA_PLATFORMTHEME", _qtPlatformTheme)
+hl.env("QS_NO_RELOAD_POPUP", "1")
 hl.env("ELECTRON_OZONE_PLATFORM_HINT", "auto")
 
 hl.config({

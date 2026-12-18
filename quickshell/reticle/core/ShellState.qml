@@ -50,6 +50,7 @@ Singleton {
     property string expandedId: ""
     property string stagedExtendedId: ""
     property string reorderingId: ""
+    property bool penAutoDocked: false
 
     onExpandedIdChanged: {
         if (hoveredId !== "") {
@@ -91,7 +92,7 @@ Singleton {
     property bool lockScreensaverMode: false
     property bool polkitOpen: false
 
-    // Unified Hot Appearing Island state ("", "audio", "battery", "brightness", "notifications", "btdevices", "water", "pomodoro", or "idle-inhibitor")
+    // Unified Hot Appearing Island state ("", "audio", "battery", "brightness", "notifications", "btdevices", "water", "pomodoro", "idle-inhibitor", or "pen")
     property string hotIslandId: ""
     property bool hotIslandPaused: false
     property var _hotPauseSources: ({})
@@ -595,6 +596,41 @@ Singleton {
         }
     }
 
+    function showPenAutoMinimal() {
+        if (screenLocked || polkitOpen || powerOverlayOpen) {
+            return false;
+        }
+        if (isDocked("pen") || isDetached("pen")) {
+            return false;
+        }
+        penAutoDocked = true;
+        const next = dockedIds.slice();
+        next.push("pen");
+        dockedIds = next;
+        return true;
+    }
+
+    function hidePenAutoMinimal() {
+        if (!penAutoDocked) {
+            return false;
+        }
+        if (expandedId === "pen" || stagedExtendedId === "pen") {
+            return false;
+        }
+        penAutoDocked = false;
+        if (hoveredId === "pen") {
+            hoveredId = "";
+            hoveredScreen = "";
+        }
+        const idx = dockedIds.indexOf("pen");
+        if (idx !== -1) {
+            const next = dockedIds.slice();
+            next.splice(idx, 1);
+            dockedIds = next;
+        }
+        return true;
+    }
+
     function activateIsland(id) {
         if (!IslandRegistry.exists(id)) {
             console.warn("[Reticle] Unknown island id:", id);
@@ -613,6 +649,14 @@ Singleton {
             return redockIsland(id);
         }
 
+        if (id === "pen" && penAutoDocked) {
+            penAutoDocked = false;
+            if (!isTransientOnly(id)) {
+                persistState();
+            }
+            return true;
+        }
+
         if (!isDocked(id)) {
             const next = dockedIds.slice();
             next.push(id);
@@ -626,6 +670,10 @@ Singleton {
 
     function closeIsland(id) {
         let changed = false;
+
+        if (id === "pen" && penAutoDocked) {
+            penAutoDocked = false;
+        }
 
         if (hoveredId === id) {
             hoveredId = "";
@@ -643,6 +691,9 @@ Singleton {
         }
         if (hotIslandId === id) {
             clearHotIsland();
+        }
+        if (id === "pen" && penAutoDocked) {
+            penAutoDocked = false;
         }
 
         const dockedIdx = dockedIds.indexOf(id);
@@ -764,6 +815,9 @@ Singleton {
         }
         if (hotIslandId === id) {
             clearHotIsland();
+        }
+        if (id === "pen" && penAutoDocked) {
+            penAutoDocked = false;
         }
 
         const dockedIdx = dockedIds.indexOf(id);
@@ -929,7 +983,7 @@ Singleton {
     }
 
     function triggerHotIsland(id, durationMs) {
-        if (id !== "audio" && id !== "battery" && id !== "brightness" && id !== "notifications" && id !== "btdevices" && id !== "water" && id !== "pomodoro" && id !== "idle-inhibitor") {
+        if (id !== "audio" && id !== "battery" && id !== "brightness" && id !== "notifications" && id !== "btdevices" && id !== "water" && id !== "pomodoro" && id !== "idle-inhibitor" && id !== "pen") {
             return false;
         }
         if (screenLocked || polkitOpen || powerOverlayOpen || controlCenterOpen || clipboardOverlayOpen || screenshotHudOpen || emojiOverlayOpen || reorderingId !== "") {
@@ -947,7 +1001,7 @@ Singleton {
             hoveredScreen = "";
         }
 
-        const defaultMs = (id === "water" || id === "pomodoro")
+        const defaultMs = (id === "water" || id === "pomodoro" || id === "pen")
             ? 4500
             : ((id === "btdevices" || id === "battery")
                 ? 4000
@@ -1338,9 +1392,14 @@ Singleton {
         }
         const persistedDocked = [];
         for (let i = 0; i < dockedIds.length; ++i) {
-            if (!isTransientOnly(dockedIds[i])) {
-                persistedDocked.push(dockedIds[i]);
+            const id = dockedIds[i];
+            if (isTransientOnly(id)) {
+                continue;
             }
+            if (id === "pen" && penAutoDocked) {
+                continue;
+            }
+            persistedDocked.push(id);
         }
         stateAdapter.dockedIds = persistedDocked;
         stateAdapter.homeIds = homeIds.slice();

@@ -58,14 +58,28 @@ Singleton {
     readonly property string tabletWindowMode: Settings.tabletWindowMode
     readonly property string homePillMode: Settings.homePillMode
     readonly property string oskLayout: Settings.oskLayout
+    readonly property real oskPosX: Settings.oskPosX
+    readonly property real oskPosY: Settings.oskPosY
+    readonly property bool autoOskEnabled: Settings.autoOskEnabled
     readonly property bool touchGesturesEnabled: Settings.touchGesturesEnabled
     readonly property string touchGestureSensitivity: Settings.touchGestureSensitivity
     readonly property string touchTopRightAction: Settings.touchTopRightAction
     readonly property string touchTopLeftAction: Settings.touchTopLeftAction
+    readonly property string touchTopCenterAction: Settings.touchTopCenterAction
     readonly property string touchBottomAction: Settings.touchBottomAction
+    readonly property string touchSideEdgeAction: Settings.touchSideEdgeAction
     readonly property string touchThreeFingerSwipe: Settings.touchThreeFingerSwipe
     readonly property string touchThreeFingerVertical: Settings.touchThreeFingerVertical
-    readonly property string touchFourFingerTap: Settings.touchFourFingerTap
+    readonly property string touchThreeFingerHoldDrag: Settings.touchThreeFingerHoldDrag
+    readonly property string touchFourFingerSwipe: Settings.touchFourFingerSwipe
+    readonly property string touchFourFingerUp: Settings.touchFourFingerUp
+    readonly property string touchFourFingerDown: Settings.touchFourFingerDown
+    readonly property string touchTwoFingerPinch: Settings.touchTwoFingerPinch
+    readonly property string stylusHardwareProfile: Settings.stylusHardwareProfile
+    readonly property bool stylusHasTailEraser: Settings.stylusHasTailEraser
+    readonly property int stylusLowerKeyCode: Settings.stylusLowerKeyCode
+    readonly property int stylusUpperKeyCode: Settings.stylusUpperKeyCode
+    readonly property bool penIslandAutoShow: Settings.penIslandAutoShow
     readonly property string stylusLowerShort: Settings.stylusLowerShort
     readonly property string stylusLowerLong: Settings.stylusLowerLong
     readonly property string stylusUpperShort: Settings.stylusUpperShort
@@ -452,6 +466,29 @@ Singleton {
         return next;
     }
 
+    function setOskPosition(fx, fy) {
+        const nx = Math.max(0.0, Math.min(1.0, Math.round(Number(fx) * 1000) / 1000));
+        const ny = Math.max(0.0, Math.min(1.0, Math.round(Number(fy) * 1000) / 1000));
+        if (isNaN(nx) || isNaN(ny)) {
+            return;
+        }
+        if (Math.abs(Settings.oskPosX - nx) < 0.001 && Math.abs(Settings.oskPosY - ny) < 0.001) {
+            return;
+        }
+        Settings.oskPosX = nx;
+        Settings.oskPosY = ny;
+        Settings.save();
+    }
+
+    function resetOskPosition() {
+        if (Settings.oskPosX < 0 && Settings.oskPosY < 0) {
+            return;
+        }
+        Settings.oskPosX = -1.0;
+        Settings.oskPosY = -1.0;
+        Settings.save();
+    }
+
     function setTouchGesturesEnabled(val) {
         const next = !!val;
         if (Settings.touchGesturesEnabled === next) {
@@ -473,8 +510,24 @@ Singleton {
         return next;
     }
 
+    function setAutoOskEnabled(val) {
+        const next = !!val;
+        if (Settings.autoOskEnabled === next) {
+            return next;
+        }
+        Settings.autoOskEnabled = next;
+        Settings.save();
+        return next;
+    }
+
     function _setTouchAction(propName, val, fallback) {
-        const valid = ["controlcenter", "notifications", "launcher", "osk", "clipboard", "screenshot_region", "radial_menu", "workspace", "maximize_dismiss", "none"];
+        const valid = [
+            "controlcenter", "notifications", "launcher", "osk", "clipboard",
+            "screenshot_region", "radial_menu", "workspace", "maximize_dismiss",
+            "fullscreen_float", "fullscreen", "float_toggle", "move_tile",
+            "move_workspace", "scratchpad", "close_window", "dismiss_overlay",
+            "toggle_split", "back", "none"
+        ];
         const v = String(val || fallback).trim().toLowerCase();
         const next = (valid.indexOf(v) !== -1) ? v : fallback;
         if (Settings[propName] === next) {
@@ -493,8 +546,16 @@ Singleton {
         return _setTouchAction("touchTopLeftAction", val, "notifications");
     }
 
+    function setTouchTopCenterAction(val) {
+        return _setTouchAction("touchTopCenterAction", val, "none");
+    }
+
     function setTouchBottomAction(val) {
         return _setTouchAction("touchBottomAction", val, "launcher");
+    }
+
+    function setTouchSideEdgeAction(val) {
+        return _setTouchAction("touchSideEdgeAction", val, "none");
     }
 
     function setTouchThreeFingerSwipe(val) {
@@ -502,11 +563,78 @@ Singleton {
     }
 
     function setTouchThreeFingerVertical(val) {
-        return _setTouchAction("touchThreeFingerVertical", val, "maximize_dismiss");
+        return _setTouchAction("touchThreeFingerVertical", val, "fullscreen_float");
     }
 
-    function setTouchFourFingerTap(val) {
-        return _setTouchAction("touchFourFingerTap", val, "osk");
+    function setTouchThreeFingerHoldDrag(val) {
+        return _setTouchAction("touchThreeFingerHoldDrag", val, "move_tile");
+    }
+
+    function setTouchFourFingerSwipe(val) {
+        return _setTouchAction("touchFourFingerSwipe", val, "move_workspace");
+    }
+
+    function setTouchFourFingerUp(val) {
+        return _setTouchAction("touchFourFingerUp", val, "scratchpad");
+    }
+
+    function setTouchFourFingerDown(val) {
+        return _setTouchAction("touchFourFingerDown", val, "close_window");
+    }
+
+    function setTouchTwoFingerPinch(val) {
+        return _setTouchAction("touchTwoFingerPinch", val, "none");
+    }
+
+    function setStylusHardwareProfile(val) {
+        const p = String(val || "thinkpad_aes_rubber").trim().toLowerCase();
+        const next = (p === "standard") ? "standard" : "thinkpad_aes_rubber";
+        if (Settings.stylusHardwareProfile === next) {
+            return next;
+        }
+        Settings.stylusHardwareProfile = next;
+        Settings.save();
+        return next;
+    }
+
+    function setStylusHasTailEraser(val) {
+        const next = !!val;
+        if (Settings.stylusHasTailEraser === next) {
+            return next;
+        }
+        Settings.stylusHasTailEraser = next;
+        Settings.save();
+        return next;
+    }
+
+    function setStylusLowerKeyCode(val) {
+        const next = Math.max(0, Math.min(767, Math.round(Number(val) || 0)));
+        if (Settings.stylusLowerKeyCode === next) {
+            return next;
+        }
+        Settings.stylusLowerKeyCode = next;
+        Settings.save();
+        return next;
+    }
+
+    function setStylusUpperKeyCode(val) {
+        const next = Math.max(0, Math.min(767, Math.round(Number(val) || 0)));
+        if (Settings.stylusUpperKeyCode === next) {
+            return next;
+        }
+        Settings.stylusUpperKeyCode = next;
+        Settings.save();
+        return next;
+    }
+
+    function setPenIslandAutoShow(val) {
+        const next = !!val;
+        if (Settings.penIslandAutoShow === next) {
+            return next;
+        }
+        Settings.penIslandAutoShow = next;
+        Settings.save();
+        return next;
     }
 
     function _setStylusAction(propName, val, fallback) {

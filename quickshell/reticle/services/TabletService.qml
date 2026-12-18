@@ -35,17 +35,28 @@ Singleton {
     property string evdevWarning: ""
 
     property bool oskVisible: false
+    property var oskWindowRef: null
     property bool uinputWritable: true
     property string uinputError: ""
     property string wvkbdBin: ""
 
-    // Phase 10 Batch 2: Stylus radial menu, pass-through & diagnostics
+    // Phase 10 Batch 2 & Patch Pass: Stylus radial menu, proximity, battery, gesture lock & OSK focus backend
     property bool stylusMenuOpen: false
     property real stylusMenuX: -1
     property real stylusMenuY: -1
     property bool stylusPassthroughOverride: false
     readonly property bool stylusDiagnosticActive: Settings.stylusDiagnosticActive
     property string stylusDeviceName: "wacom-hid-5308-pen"
+    property bool stylusInProximity: false
+    property bool stylusBatteryAvailable: false
+    property int stylusBatteryPct: -1
+    property int stylusBatteryStage: 0
+    property bool stylusBatteryCharging: false
+    property string stylusBatteryStatus: "Unavailable"
+    property bool gestureActive: false
+    property string oskFocusBackend: ""
+    property double _lastBottomSwipeMs: 0
+    property double _oskSuppressAutoUntilMs: 0
     property bool _stylusMenuOpenAtCursorPending: false
 
     // Finger-friendly ergonomic metrics when in tablet mode
@@ -64,9 +75,16 @@ Singleton {
     readonly property string stylusDaemonScriptPath: decodeURIComponent(
         Qt.resolvedUrl("../scripts/reticle_stylus_daemon.py").toString().replace(/^file:\/\//, "")
     )
+    readonly property string oskFocusDaemonScriptPath: decodeURIComponent(
+        Qt.resolvedUrl("../scripts/reticle_osk_focus_daemon.py").toString().replace(/^file:\/\//, "")
+    )
     readonly property string inputManagerScriptPath: decodeURIComponent(
         Qt.resolvedUrl("../scripts/input_manager.py").toString().replace(/^file:\/\//, "")
     )
+    readonly property string runtimeDirPath: {
+        const rd = Quickshell.env("XDG_RUNTIME_DIR");
+        return (rd && rd.length > 0) ? rd : "/run/user/1000";
+    }
 
     // =========================================================================
     // PUBLIC ACTIONS (CALLED BY CONTROL CENTER, IPC, SETTINGS & OVERLAYS)
@@ -144,7 +162,23 @@ Singleton {
         return true;
     }
 
-    function hideOsk() {
+    function showOskAuto() {
+        if (ShellState.screenLocked) {
+            return false;
+        }
+        if (!tabletMode || !Settings.autoOskEnabled) {
+            return false;
+        }
+        if (Date.now() < _oskSuppressAutoUntilMs) {
+            return false;
+        }
+        return showOsk();
+    }
+
+    function hideOsk(suppressAuto) {
+        if (suppressAuto !== false) {
+            _oskSuppressAutoUntilMs = Date.now() + 650;
+        }
         if (wvkbdBin.length > 0 && wvkbdProc.running) {
             Quickshell.execDetached(["pkill", "-USR1", "-x", _wvkbdName()]);
         }
@@ -153,7 +187,7 @@ Singleton {
 
     function toggleOsk() {
         if (oskVisible) {
-            hideOsk();
+            hideOsk(true);
             return false;
         }
         return showOsk();
@@ -232,6 +266,11 @@ Singleton {
         return next;
     }
 
+    function setStylusCalibrating(active) {
+        Quickshell.execDetached(["python3", stylusDaemonScriptPath, "--set-calibrating", active ? "true" : "false"]);
+        return !!active;
+    }
+
     function reloadTouchDaemon() {
         Quickshell.execDetached(["python3", touchDaemonScriptPath, "--reload-config"]);
         return true;
@@ -240,6 +279,22 @@ Singleton {
     function reloadStylusDaemon() {
         Quickshell.execDetached(["python3", stylusDaemonScriptPath, "--reload-config"]);
         return true;
+    }
+
+    function reloadOskFocusDaemon() {
+        Quickshell.execDetached(["python3", oskFocusDaemonScriptPath, "--reload-config"]);
+        return true;
+    }
+
+    function canTriggerBottomSwipe() {
+        return (Date.now() - _lastBottomSwipeMs) >= 400;
+    }
+
+    function markBottomSwipeTriggered() {
+        _lastBottomSwipeMs = Date.now();
+        const tsSec = (_lastBottomSwipeMs / 1000.0).toFixed(3);
+        const path = runtimeDirPath + "/reticle-bottom-swipe.ts";
+        Quickshell.execDetached(["sh", "-c", "printf '%s\\n' \"$1\" > \"$2\"", "_", tsSec, path]);
     }
 
     function applyStylusHyprlandSettings() {
@@ -367,6 +422,7 @@ Singleton {
         if (tabletMode && tabletWindowMode === "maximize") {
             _ensureActiveWindowMaximized();
         }
+        reloadOskFocusDaemon();
     }
 
     Connections {
@@ -382,7 +438,43 @@ Singleton {
         target: ShellState
         function onScreenLockedChanged() {
             if (ShellState.screenLocked && svc.oskVisible) {
-                svc.hideOsk();
+                svc.hideOsk(false);
+            }
+            if (ShellState.screenLocked && ShellState.penAutoDocked) {
+                penAutoHideTimer.stop();
+                ShellState.hidePenAutoMinimal();
+            }
+        }
+        function onExpandedIdChanged() {
+            if (ShellState.expandedId === "pen") {
+                penAutoHideTimer.stop();
+                Quickshell.execDetached(["python3", svc.stylusDaemonScriptPath, "--refresh-battery"]);
+            } else if (ShellState.penAutoDocked && !svc.stylusInProximity) {
+                penAutoHideTimer.restart();
+            }
+        }
+    }
+
+    Connections {
+        target: Settings
+        function onPenIslandAutoShowChanged() {
+            if (!Settings.penIslandAutoShow && ShellState.penAutoDocked) {
+                penAutoHideTimer.stop();
+                ShellState.hidePenAutoMinimal();
+            }
+        }
+    }
+
+    Timer {
+        id: penAutoHideTimer
+        interval: 2500
+        repeat: false
+        onTriggered: {
+            if (!svc.stylusInProximity
+                && ShellState.penAutoDocked
+                && ShellState.expandedId !== "pen"
+                && ShellState.stagedExtendedId !== "pen") {
+                ShellState.hidePenAutoMinimal();
             }
         }
     }
@@ -506,6 +598,86 @@ Singleton {
         }
     }
 
+    function _ingestStylusState(rawText) {
+        const txt = String(rawText || "").trim();
+        if (txt.length === 0) return;
+        try {
+            const st = JSON.parse(txt);
+            if (!st || typeof st !== "object") return;
+            const prevProx = stylusInProximity;
+            const nextProx = st.inProximity === true;
+            stylusInProximity = nextProx;
+            if (typeof st.deviceName === "string" && st.deviceName.length > 0) {
+                stylusDeviceName = st.deviceName;
+            }
+            if (st.passthroughActive !== undefined) {
+                stylusPassthroughOverride = st.passthroughActive === true;
+            }
+            if (st.batteryAvailable !== undefined) {
+                stylusBatteryAvailable = st.batteryAvailable === true;
+            }
+            if (typeof st.batteryPct === "number") {
+                stylusBatteryPct = Math.round(st.batteryPct);
+            }
+            if (typeof st.batteryStage === "number") {
+                stylusBatteryStage = Math.max(0, Math.min(5, Math.round(st.batteryStage)));
+            }
+            if (st.batteryCharging !== undefined) {
+                stylusBatteryCharging = st.batteryCharging === true;
+            }
+            if (typeof st.batteryStatus === "string" && st.batteryStatus.length > 0) {
+                stylusBatteryStatus = st.batteryStatus;
+            }
+            if (nextProx) {
+                penAutoHideTimer.stop();
+                if (Settings.penIslandAutoShow && !ShellState.isDocked("pen") && !ShellState.isDetached("pen")) {
+                    ShellState.showPenAutoMinimal();
+                }
+            } else if (prevProx && ShellState.penAutoDocked) {
+                penAutoHideTimer.restart();
+            }
+        } catch (e) {}
+    }
+
+    function _ingestOskFocusState(rawText) {
+        const txt = String(rawText || "").trim();
+        if (txt.length === 0) return;
+        try {
+            const st = JSON.parse(txt);
+            if (st && typeof st.backend === "string") {
+                oskFocusBackend = st.backend;
+            }
+        } catch (e) {}
+    }
+
+    FileView {
+        id: stylusStateFile
+        path: svc.runtimeDirPath + "/reticle-stylus-state.json"
+        blockLoading: false
+        watchChanges: true
+        onFileChanged: stylusStateFile.reload()
+        onLoaded: svc._ingestStylusState(stylusStateFile.text())
+    }
+
+    FileView {
+        id: gestureActiveFile
+        path: svc.runtimeDirPath + "/reticle-gesture-active"
+        blockLoading: false
+        watchChanges: true
+        onFileChanged: gestureActiveFile.reload()
+        onLoaded: svc.gestureActive = (String(gestureActiveFile.text() || "").trim() === "1")
+        onLoadFailed: svc.gestureActive = false
+    }
+
+    FileView {
+        id: oskFocusStateFile
+        path: svc.runtimeDirPath + "/reticle-osk-focus-state.json"
+        blockLoading: false
+        watchChanges: true
+        onFileChanged: oskFocusStateFile.reload()
+        onLoaded: svc._ingestOskFocusState(oskFocusStateFile.text())
+    }
+
     Component.onCompleted: {
         wvkbdProbeProc.running = true;
         daemonProc.running = true;
@@ -515,6 +687,7 @@ Singleton {
         _shuttingDown = true;
         daemonRestartTimer.stop();
         maximizeDelayTimer.stop();
+        penAutoHideTimer.stop();
         wvkbdProbeProc.running = false;
         activeWinProc.running = false;
         cursorPosProc.running = false;

@@ -540,8 +540,16 @@ Scope {
             return TabletService.showOsk();
         }
 
+        function open(): bool {
+            return TabletService.showOsk();
+        }
+
+        function showAuto(): bool {
+            return TabletService.showOskAuto();
+        }
+
         function hide(): void {
-            TabletService.hideOsk();
+            TabletService.hideOsk(false);
         }
 
         function toggle(): bool {
@@ -552,6 +560,8 @@ Scope {
             return JSON.stringify({
                 visible: TabletService.oskVisible,
                 layout: TabletService.oskLayout,
+                autoOskEnabled: SettingsService.autoOskEnabled,
+                focusBackend: TabletService.oskFocusBackend,
                 uinputWritable: TabletService.uinputWritable,
                 wvkbdBin: TabletService.wvkbdBin
             });
@@ -626,6 +636,16 @@ Scope {
                 menuOpen: TabletService.stylusMenuOpen,
                 passthroughOverride: TabletService.stylusPassthroughOverride,
                 diagnosticActive: TabletService.stylusDiagnosticActive,
+                hardwareProfile: SettingsService.stylusHardwareProfile,
+                hasTailEraser: SettingsService.stylusHasTailEraser,
+                lowerKeyCode: SettingsService.stylusLowerKeyCode,
+                upperKeyCode: SettingsService.stylusUpperKeyCode,
+                penIslandAutoShow: SettingsService.penIslandAutoShow,
+                inProximity: TabletService.stylusInProximity,
+                batteryAvailable: TabletService.stylusBatteryAvailable,
+                batteryPct: TabletService.stylusBatteryPct,
+                batteryStage: TabletService.stylusBatteryStage,
+                batteryCharging: TabletService.stylusBatteryCharging,
                 lowerShort: SettingsService.stylusLowerShort,
                 lowerLong: SettingsService.stylusLowerLong,
                 upperShort: SettingsService.stylusUpperShort,
@@ -660,10 +680,17 @@ Scope {
                 sensitivity: SettingsService.touchGestureSensitivity,
                 topRightAction: SettingsService.touchTopRightAction,
                 topLeftAction: SettingsService.touchTopLeftAction,
+                topCenterAction: SettingsService.touchTopCenterAction,
                 bottomAction: SettingsService.touchBottomAction,
+                sideEdgeAction: SettingsService.touchSideEdgeAction,
                 threeFingerSwipe: SettingsService.touchThreeFingerSwipe,
                 threeFingerVertical: SettingsService.touchThreeFingerVertical,
-                fourFingerTap: SettingsService.touchFourFingerTap,
+                threeFingerHoldDrag: SettingsService.touchThreeFingerHoldDrag,
+                fourFingerSwipe: SettingsService.touchFourFingerSwipe,
+                fourFingerUp: SettingsService.touchFourFingerUp,
+                fourFingerDown: SettingsService.touchFourFingerDown,
+                twoFingerPinch: SettingsService.touchTwoFingerPinch,
+                gestureActive: TabletService.gestureActive,
                 orientation: TabletService.orientation,
                 transform: TabletService.transform
             });

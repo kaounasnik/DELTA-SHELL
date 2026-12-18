@@ -58,7 +58,7 @@ Item {
 
     x: draggingSelf ? dragVisualX : targetSlotX
     z: draggingSelf ? 50 : (stageHighlighted ? 10 : 1)
-    scale: draggingSelf ? 1.12 : (dragClickArea.pointerPressed ? 0.94 : 1.0)
+    scale: draggingSelf ? 1.12 : ((slotTap.pressed && !TabletService.gestureActive && !(hostWindowRef && hostWindowRef.verticalSwipeSuppressed)) ? 0.94 : 1.0)
 
     Behavior on width {
         NumberAnimation {
@@ -140,10 +140,16 @@ Item {
     }
 
     // Observe pointer hover without stealing clicks, middle-click, or wheel events
+    // Exclude TouchScreen so touching an island never flashes hover-extended stage during edge drags
     HoverHandler {
         id: slotHover
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad | PointerDevice.Stylus
+        acceptedPointerTypes: PointerDevice.Generic | PointerDevice.Pen
         onHoveredChanged: {
-            if (hovered && slot.hostWindowRef) {
+            if (hovered
+                && slot.hostWindowRef
+                && !TabletService.gestureActive
+                && !slot.hostWindowRef.verticalSwipeSuppressed) {
                 slot.hostWindowRef.notifySlotHoverEnter(slot.islandId);
             }
         }
@@ -212,70 +218,113 @@ Item {
         }
     }
 
-    // Unified left-click & 10px drag-to-reorder surface.
+    // Movement-checked TapHandler + horizontal-only DragHandler (10px threshold).
     // Strictly accepts Qt.LeftButton only so MiddleButton (Audio mute) & Wheel (Audio volume) pass through unobstructed.
-    MouseArea {
-        id: dragClickArea
+    Item {
+        id: slotGestureSurface
         anchors.fill: parent
         z: 10
-        acceptedButtons: Qt.LeftButton
-        preventStealing: slot.draggingSelf
-        cursorShape: slot.draggingSelf ? Qt.ClosedHandCursor : Qt.PointingHandCursor
 
-        property bool pointerPressed: false
-        property real pressStripX: 0
-        property real pressOffsetInSlot: 0
+        TapHandler {
+            id: slotTap
+            acceptedButtons: Qt.LeftButton
+            acceptedDevices: PointerDevice.AllDevices
+            gesturePolicy: TapHandler.ReleaseWithinBounds
 
-        onPressed: mouse => {
-            pointerPressed = true;
-            if (!slot.stripContentRef) {
-                return;
+            onTapped: eventPoint => {
+                const dist = Math.hypot(
+                    eventPoint.position.x - eventPoint.pressPosition.x,
+                    eventPoint.position.y - eventPoint.pressPosition.y
+                );
+                if (!slot.draggingSelf
+                    && !reorderDrag.verticalAborted
+                    && !TabletService.gestureActive
+                    && !(slot.hostWindowRef && slot.hostWindowRef.verticalSwipeSuppressed)
+                    && dist <= 10) {
+                    slot.triggerPrimaryClick();
+                }
             }
-            const pt = dragClickArea.mapToItem(slot.stripContentRef, mouse.x, mouse.y);
-            pressStripX = pt.x;
-            pressOffsetInSlot = pt.x - slot.x;
         }
 
-        onPositionChanged: mouse => {
-            if (!pointerPressed || !slot.stripContentRef || !slot.hostWindowRef) {
-                return;
-            }
-            const pt = dragClickArea.mapToItem(slot.stripContentRef, mouse.x, mouse.y);
-            if (!slot.draggingSelf) {
-                if (Math.abs(pt.x - pressStripX) >= 10) {
+        DragHandler {
+            id: reorderDrag
+            target: null
+            acceptedButtons: Qt.LeftButton
+            acceptedDevices: PointerDevice.AllDevices
+            xAxis.enabled: true
+            yAxis.enabled: false
+            dragThreshold: 10
+
+            property real pressOffsetInSlot: 0
+            property bool verticalAborted: false
+
+            onActiveChanged: {
+                if (active) {
+                    if (TabletService.gestureActive
+                        || (slot.hostWindowRef && slot.hostWindowRef.verticalSwipeSuppressed)) {
+                        verticalAborted = true;
+                        return;
+                    }
+                    const dx = centroid.scenePosition.x - centroid.scenePressPosition.x;
+                    const dy = centroid.scenePosition.y - centroid.scenePressPosition.y;
+                    if (dy > 10 && Math.abs(dy) > Math.abs(dx)) {
+                        verticalAborted = true;
+                        if (slot.hostWindowRef) {
+                            slot.hostWindowRef.suppressVerticalSwipe();
+                        }
+                        return;
+                    }
+                    verticalAborted = false;
+                    if (!slot.stripContentRef || !slot.hostWindowRef) {
+                        return;
+                    }
+                    const pressPt = slotGestureSurface.mapToItem(
+                        slot.stripContentRef,
+                        centroid.pressPosition.x,
+                        centroid.pressPosition.y
+                    );
+                    const curPt = slotGestureSurface.mapToItem(
+                        slot.stripContentRef,
+                        centroid.position.x,
+                        centroid.position.y
+                    );
+                    pressOffsetInSlot = pressPt.x - slot.x;
                     slot.draggingSelf = true;
-                    slot.dragVisualX = slot.hostWindowRef.clampDragX(pt.x - pressOffsetInSlot, slot.width);
+                    slot.dragVisualX = slot.hostWindowRef.clampDragX(curPt.x - pressOffsetInSlot, slot.width);
                     slot.hostWindowRef.beginSlotReorder(slot.islandId);
                     slot.hostWindowRef.updateSlotReorder(slot.islandId, slot.dragVisualX, slot.width);
+                } else {
+                    verticalAborted = false;
+                    if (slot.draggingSelf) {
+                        slot.draggingSelf = false;
+                        if (slot.hostWindowRef) {
+                            slot.hostWindowRef.endSlotReorder(slot.islandId);
+                        }
+                    }
                 }
-            } else {
-                slot.dragVisualX = slot.hostWindowRef.clampDragX(pt.x - pressOffsetInSlot, slot.width);
+            }
+
+            onCentroidChanged: {
+                if (!active || verticalAborted || !slot.stripContentRef || !slot.hostWindowRef) {
+                    return;
+                }
+                const dx = centroid.scenePosition.x - centroid.scenePressPosition.x;
+                const dy = centroid.scenePosition.y - centroid.scenePressPosition.y;
+                if (!slot.draggingSelf) {
+                    if (dy > 10 && Math.abs(dy) > Math.abs(dx)) {
+                        verticalAborted = true;
+                        slot.hostWindowRef.suppressVerticalSwipe();
+                        return;
+                    }
+                    return;
+                }
+                const curPt = slotGestureSurface.mapToItem(
+                    slot.stripContentRef,
+                    centroid.position.x,
+                    centroid.position.y
+                );
+                slot.dragVisualX = slot.hostWindowRef.clampDragX(curPt.x - pressOffsetInSlot, slot.width);
                 slot.hostWindowRef.updateSlotReorder(slot.islandId, slot.dragVisualX, slot.width);
-            }
-        }
-
-        onReleased: mouse => {
-            const wasDragging = slot.draggingSelf;
-            pointerPressed = false;
-            if (wasDragging) {
-                slot.draggingSelf = false;
-                if (slot.hostWindowRef) {
-                    slot.hostWindowRef.endSlotReorder(slot.islandId);
-                }
-                return;
-            }
-            if (mouse.x >= -6 && mouse.x <= slot.width + 6 && mouse.y >= -6 && mouse.y <= slot.height + 6) {
-                slot.triggerPrimaryClick();
-            }
-        }
-
-        onCanceled: {
-            pointerPressed = false;
-            if (slot.draggingSelf) {
-                slot.draggingSelf = false;
-                if (slot.hostWindowRef) {
-                    slot.hostWindowRef.endSlotReorder(slot.islandId);
-                }
             }
         }
     }

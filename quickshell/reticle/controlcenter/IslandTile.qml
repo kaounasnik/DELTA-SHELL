@@ -32,6 +32,7 @@ Item {
     readonly property bool isAutoRotateTile: islandMeta.id === "autorotate"
     readonly property bool isTabletModeTile: islandMeta.id === "tablet-mode"
     readonly property bool isTouchKeyboardTile: islandMeta.id === "touch-keyboard"
+    readonly property bool isPenTile: islandMeta.id === "pen"
     readonly property bool isAutoHideBarTile: islandMeta.id === "auto-hide-bar"
     readonly property bool isColorPickerTile: islandMeta.id === "colorpicker"
     readonly property bool isGaugeTile: islandMeta.id === "timer" || islandMeta.id === "countdown"
@@ -332,6 +333,48 @@ Item {
                         capStyle: ShapePath.RoundCap
                         startX: 8.5; startY: 16.0
                         PathLine { x: 13.5; y: 16.0 }
+                    }
+                }
+
+                // SF-style Pen / Stylus nib silhouette
+                Shape {
+                    id: penTileShape
+                    visible: tile.isPenTile
+                    anchors.centerIn: parent
+                    width: 22
+                    height: 22
+                    preferredRendererType: Shape.CurveRenderer
+                    antialiasing: true
+
+                    property color glyphColor: tile.isActive ? tile.accentColor : Theme.tileOffIcon
+
+                    Behavior on glyphColor {
+                        ColorAnimation { duration: Theme.scaledDuration(140); easing.type: Easing.OutCubic }
+                    }
+
+                    ShapePath {
+                        fillColor: "transparent"
+                        strokeColor: penTileShape.glyphColor
+                        strokeWidth: 2.0
+                        capStyle: ShapePath.RoundCap
+                        joinStyle: ShapePath.RoundJoin
+
+                        startX: 16.2; startY: 3.6
+                        PathLine { x: 18.4; y: 5.8 }
+                        PathLine { x: 7.4; y: 16.8 }
+                        PathLine { x: 3.5; y: 18.5 }
+                        PathLine { x: 5.2; y: 14.6 }
+                        PathLine { x: 16.2; y: 3.6 }
+                    }
+
+                    ShapePath {
+                        fillColor: "transparent"
+                        strokeColor: penTileShape.glyphColor
+                        strokeWidth: 1.8
+                        capStyle: ShapePath.RoundCap
+
+                        startX: 13.4; startY: 6.4
+                        PathLine { x: 15.6; y: 8.6 }
                     }
                 }
 
@@ -1248,6 +1291,7 @@ Item {
                         && !tile.isAutoRotateTile
                         && !tile.isTabletModeTile
                         && !tile.isTouchKeyboardTile
+                        && !tile.isPenTile
                         && !tile.isAutoHideBarTile
                         && !tile.isColorPickerTile
                         && !tile.isGaugeTile

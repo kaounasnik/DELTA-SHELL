@@ -15,6 +15,7 @@ REOPEN_CATEGORY="appearance"
 WRITE_SCALE=""
 WRITE_ONLY=0
 DELAY_MS=180
+SEND_NOTIFY=1
 
 ORIGINAL_ARGS=("$@")
 
@@ -29,6 +30,7 @@ Options:
   --write-scale <val>    Atomically persist QT_SCALE_FACTOR=<val> (0.85..1.60) to scale.env.
   --write-only           Write scale.env and exit without launching or reloading qs.
   --delay-ms <ms>        Delay before stopping existing qs during --reload (default: 180).
+  --no-notify            Skip sending the post-reload desktop notification toast.
   -h, --help             Show this help message.
 EOF
 }
@@ -70,6 +72,10 @@ while [[ $# -gt 0 ]]; do
             fi
             DELAY_MS="$2"
             shift 2
+            ;;
+        --no-notify)
+            SEND_NOTIFY=0
+            shift
             ;;
         -h|--help)
             usage
@@ -211,6 +217,7 @@ fi
 export QT_ENABLE_HIGHDPI_SCALING=1
 export QT_SCALE_FACTOR_ROUNDING_POLICY=PassThrough
 export QT_SCALE_FACTOR="$SCALE_VAL"
+export QS_NO_RELOAD_POPUP=1
 
 # Phase 7: Ensure wallpaper daemon (swww-daemon or awww-daemon) is running detached once
 # Checks pgrep first (instant kernel lookup) instead of blocking on slow IPC queries.
@@ -317,13 +324,56 @@ restore_user_preferences() {
     fi
 }
 
-# Phase 10: Manage tablet, touch, and stylus daemons cleanly (at most 1 instance each; stopped cleanly on --reload)
+# Phase 10: Manage tablet, touch, stylus, and OSK focus daemons cleanly (at most 1 instance each; stopped cleanly on --reload)
 stop_phase10_daemons() {
+    local runtime_dir="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
     local pids=""
-    pids="$(pgrep -f "[r]eticle_(tablet|touch|stylus)_daemon\.py" || true)"
+    local lock_file pid
+    for lock_file in \
+        "${runtime_dir}/reticle-tablet-daemon.lock" \
+        "${runtime_dir}/reticle-touch-daemon.lock" \
+        "${runtime_dir}/reticle-stylus-daemon.lock" \
+        "${runtime_dir}/reticle-osk-focus.lock"; do
+        if [[ -r "$lock_file" ]]; then
+            pid="$(tr -dc '0-9' < "$lock_file" 2>/dev/null || true)"
+            if [[ -n "$pid" && "$pid" -gt 1 && "$pid" != "$$" ]]; then
+                pids="${pids} ${pid}"
+            fi
+        fi
+    done
+    local pg_pids=""
+    pg_pids="$(pgrep -f "/scripts/reticle_(tablet|touch|stylus|osk_focus)_daemon\.py" || true)"
+    pids="${pids} ${pg_pids}"
+    pids="$(printf '%s\n' $pids | awk 'NF && !seen[$0]++')"
+
     if [[ -n "$pids" ]]; then
         kill -TERM $pids 2>/dev/null || true
-        sleep 0.15
+        for _ in $(seq 1 12); do
+            local alive=0
+            for pid in $pids; do
+                if kill -0 "$pid" 2>/dev/null; then
+                    alive=1
+                    break
+                fi
+            done
+            [[ "$alive" -eq 0 ]] && break
+            sleep 0.05
+        done
+        for pid in $pids; do
+            if kill -0 "$pid" 2>/dev/null; then
+                kill -KILL "$pid" 2>/dev/null || true
+            fi
+        done
+    fi
+    local osk_bin_pids=""
+    osk_bin_pids="$(pgrep -x "reticle-osk-foc" || true)"
+    if [[ -n "$osk_bin_pids" ]]; then
+        kill -TERM $osk_bin_pids 2>/dev/null || true
+        sleep 0.08
+        osk_bin_pids="$(pgrep -x "reticle-osk-foc" || true)"
+        if [[ -n "$osk_bin_pids" ]]; then
+            kill -KILL $osk_bin_pids 2>/dev/null || true
+        fi
     fi
 }
 
@@ -368,10 +418,27 @@ spawn_session_daemons_async() {
         restore_user_preferences
         ensure_phase10_daemon "reticle_touch_daemon.py"
         ensure_phase10_daemon "reticle_stylus_daemon.py"
+        ensure_phase10_daemon "reticle_osk_focus_daemon.py"
         sleep 0.6
         ensure_phase10_daemon "reticle_tablet_daemon.py"
     ) </dev/null >/dev/null 2>&1 &
     disown || true
+}
+
+send_reload_notification() {
+    [[ "$SEND_NOTIFY" -eq 1 ]] || return 0
+    command -v notify-send >/dev/null 2>&1 || return 0
+    command -v busctl >/dev/null 2>&1 || return 0
+    for _ in $(seq 1 60); do
+        if qs -c reticle ipc call island status >/dev/null 2>&1 \
+            && busctl --user list --no-pager 2>/dev/null | grep -Eq '^org\.freedesktop\.Notifications[[:space:]]+[0-9]+[[:space:]]+qs\b'; then
+            sleep 0.25
+            notify-send -a "Reticle Shell" -i preferences-system -t 3000 "Reticle Shell" "Shell reloaded" >/dev/null 2>&1 || true
+            return 0
+        fi
+        sleep 0.15
+    done
+    return 0
 }
 
 if [[ "$DO_RELOAD" -eq 1 ]]; then
@@ -415,12 +482,17 @@ if [[ "$DO_RELOAD" -eq 1 ]]; then
     spawn_session_daemons_async
 
     if [[ "$REOPEN_SETTINGS" -eq 1 ]]; then
+        send_reload_notification &
         for _ in $(seq 1 60); do
             sleep 0.12
             if qs -c reticle ipc call settings openCategory "$REOPEN_CATEGORY" >/dev/null 2>&1; then
+                wait 2>/dev/null || true
                 exit 0
             fi
         done
+        wait 2>/dev/null || true
+    else
+        send_reload_notification
     fi
     exit 0
 fi

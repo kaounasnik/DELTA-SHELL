@@ -74,6 +74,10 @@ VALID_STYLUS_ACTIONS = {
 }
 
 DEFAULT_SETTINGS: dict[str, Any] = {
+    "stylusHardwareProfile": "thinkpad_aes_rubber",
+    "stylusHasTailEraser": False,
+    "stylusLowerKeyCode": 0,
+    "stylusUpperKeyCode": 0,
     "stylusLowerShort": "right_click",
     "stylusLowerLong": "passthrough",
     "stylusUpperShort": "radial_menu",
@@ -90,6 +94,43 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     ],
     "stylusDiagnosticActive": False,
 }
+
+KEY_NAME_MAP: dict[int, str] = {
+    320: "BTN_TOOL_PEN",
+    321: "BTN_TOOL_RUBBER",
+    330: "BTN_TOUCH",
+    331: "BTN_STYLUS",
+    332: "BTN_STYLUS2",
+    333: "BTN_STYLUS3",
+}
+
+
+def _code_name(code: int) -> str:
+    if code <= 0:
+        return ""
+    if code in KEY_NAME_MAP:
+        return KEY_NAME_MAP[code]
+    if HAS_EVDEV and ecodes is not None:
+        raw = ecodes.BTN.get(code) or ecodes.KEY.get(code)
+        if isinstance(raw, (list, tuple)) and raw:
+            return str(raw[0])
+        if raw:
+            return str(raw)
+    return f"KEY_{code}"
+
+
+def _battery_stage_from_pct(pct: int) -> int:
+    if pct < 0:
+        return 0
+    if pct <= 15:
+        return 1
+    if pct <= 35:
+        return 2
+    if pct <= 60:
+        return 3
+    if pct <= 85:
+        return 4
+    return 5
 
 
 def _atomic_write(target: Path, content: str) -> None:
@@ -213,6 +254,15 @@ def _load_stylus_settings() -> dict[str, Any]:
         raw = json.loads(SETTINGS_PATH.read_text(encoding="utf-8", errors="replace"))
         if not isinstance(raw, dict):
             return cfg
+        prof = str(raw.get("stylusHardwareProfile") or "thinkpad_aes_rubber").strip().lower()
+        cfg["stylusHardwareProfile"] = prof if prof in ("thinkpad_aes_rubber", "standard") else "thinkpad_aes_rubber"
+        cfg["stylusHasTailEraser"] = bool(raw.get("stylusHasTailEraser", False))
+        for code_key in ("stylusLowerKeyCode", "stylusUpperKeyCode"):
+            try:
+                val_int = int(raw.get(code_key, 0) or 0)
+            except (TypeError, ValueError):
+                val_int = 0
+            cfg[code_key] = val_int if 0 <= val_int <= 767 else 0
         for key in ("stylusLowerShort", "stylusLowerLong", "stylusUpperShort", "stylusUpperLong"):
             val = str(raw.get(key) or DEFAULT_SETTINGS[key]).strip().lower()
             cfg[key] = val if val in VALID_STYLUS_ACTIONS else DEFAULT_SETTINGS[key]
@@ -263,13 +313,26 @@ class StylusDaemon:
 
         # Live pen telemetry
         self.in_proximity: bool = False
+        self._tool_pen_raw: bool = False
+        self._tool_rubber_raw: bool = False
         self.tip_down: bool = False
         self.eraser_mode: bool = False
-        self.btn_stylus: bool = False
-        self.btn_stylus2: bool = False
+        self.btn_lower: bool = False
+        self.btn_upper: bool = False
+        self.last_key_code: int = 0
+        self.last_key_name: str = ""
+        self.calibrating: bool = False
         self.pressure_raw: int = 0
         self.pressure_pct: int = 0
         self.session_passthrough: bool = False
+
+        # Pen battery telemetry (real sysfs / UPower only; never fabricated)
+        self.battery_available: bool = False
+        self.battery_pct: int = -1
+        self.battery_stage: int = 0
+        self.battery_charging: bool = False
+        self.battery_status: str = "Unavailable"
+        self._last_battery_check: float = 0.0
 
         # Barrel button short/long press tracking
         self._btn_state: dict[str, dict[str, Any]] = {
@@ -293,6 +356,7 @@ class StylusDaemon:
         self._setup_diag_socket()
         self._init_uinput()
         self._discover_pen()
+        self._read_pen_battery(force=True)
         self._write_proximity_state(left=False)
 
     def _read_settings_mtime(self) -> float:
@@ -310,12 +374,121 @@ class StylusDaemon:
             if prev_disable and not self.settings.get("stylusDisableTouchNearPen", True):
                 self._restore_touch_devices()
 
+    def _resolve_button_codes(self) -> tuple[int, int]:
+        profile = str(self.settings.get("stylusHardwareProfile") or "thinkpad_aes_rubber").strip().lower()
+        if profile == "standard":
+            default_lower = int(ecodes.BTN_STYLUS) if HAS_EVDEV else 331
+            default_upper = int(ecodes.BTN_STYLUS2) if HAS_EVDEV else 332
+        else:
+            # ThinkPad X1 Yoga Gen 7 Wacom AES: lower barrel switches tool to BTN_TOOL_RUBBER, upper emits BTN_STYLUS
+            default_lower = int(ecodes.BTN_TOOL_RUBBER) if HAS_EVDEV else 321
+            default_upper = int(ecodes.BTN_STYLUS) if HAS_EVDEV else 331
+        custom_lower = int(self.settings.get("stylusLowerKeyCode") or 0)
+        custom_upper = int(self.settings.get("stylusUpperKeyCode") or 0)
+        return (
+            custom_lower if custom_lower > 0 else default_lower,
+            custom_upper if custom_upper > 0 else default_upper,
+        )
+
+    def _read_pen_battery(self, *, force: bool = False) -> None:
+        now = time.monotonic()
+        if not force and (now - self._last_battery_check) < 20.0:
+            return
+        self._last_battery_check = now
+
+        ps_root = Path("/sys/class/power_supply")
+        if ps_root.is_dir():
+            for entry in sorted(ps_root.iterdir()):
+                name_low = entry.name.lower()
+                scope = ""
+                model = ""
+                try:
+                    scope = (entry / "scope").read_text(encoding="utf-8", errors="ignore").strip().lower()
+                except OSError:
+                    pass
+                try:
+                    model = (entry / "model_name").read_text(encoding="utf-8", errors="ignore").strip().lower()
+                except OSError:
+                    pass
+                is_pen = any(k in name_low for k in ("wacom", "stylus", "pen")) or (
+                    scope == "device" and any(k in model for k in ("wacom", "stylus", "pen"))
+                )
+                if not is_pen:
+                    continue
+                cap_path = entry / "capacity"
+                if not cap_path.is_file():
+                    continue
+                try:
+                    present = (entry / "present").read_text(encoding="utf-8", errors="ignore").strip()
+                    if present == "0":
+                        continue
+                except OSError:
+                    pass
+                try:
+                    pct = max(0, min(100, int(cap_path.read_text(encoding="utf-8", errors="ignore").strip())))
+                except (OSError, ValueError):
+                    continue
+                status = "Unknown"
+                try:
+                    status = (entry / "status").read_text(encoding="utf-8", errors="ignore").strip() or "Unknown"
+                except OSError:
+                    pass
+                self.battery_available = True
+                self.battery_pct = pct
+                self.battery_stage = _battery_stage_from_pct(pct)
+                self.battery_charging = status.lower() == "charging"
+                self.battery_status = status
+                return
+
+        # Fallback: one-shot upower -d scan for Wacom/stylus battery node
+        rc, out, _ = _run_cmd(["upower", "-d"], timeout=1.5)
+        if rc == 0 and out:
+            blocks = out.split("\nDevice: ")
+            for blk in blocks:
+                low = blk.lower()
+                if not any(k in low for k in ("wacom", "stylus", "pen")):
+                    continue
+                pct_val = -1
+                state_val = "Unknown"
+                for ln in blk.splitlines():
+                    s = ln.strip()
+                    if s.startswith("percentage:"):
+                        num = s.split(":", 1)[1].strip().rstrip("%").strip()
+                        try:
+                            pct_val = max(0, min(100, int(round(float(num)))))
+                        except ValueError:
+                            pass
+                    elif s.startswith("state:"):
+                        state_val = s.split(":", 1)[1].strip()
+                if pct_val >= 0:
+                    self.battery_available = True
+                    self.battery_pct = pct_val
+                    self.battery_stage = _battery_stage_from_pct(pct_val)
+                    self.battery_charging = state_val.lower() == "charging"
+                    self.battery_status = state_val
+                    return
+
+        self.battery_available = False
+        self.battery_pct = -1
+        self.battery_stage = 0
+        self.battery_charging = False
+        self.battery_status = "Unavailable"
+
     def _write_proximity_state(self, *, left: bool) -> None:
+        lower_code, upper_code = self._resolve_button_codes()
         payload: dict[str, Any] = {
             "inProximity": self.in_proximity,
             "tip": self.tip_down,
             "eraser": self.eraser_mode,
             "deviceName": self.device_name,
+            "passthroughActive": self.session_passthrough,
+            "batteryAvailable": self.battery_available,
+            "batteryPct": self.battery_pct,
+            "batteryStage": self.battery_stage,
+            "batteryCharging": self.battery_charging,
+            "batteryStatus": self.battery_status,
+            "lowerRawCode": _code_name(lower_code),
+            "upperRawCode": _code_name(upper_code),
             "ts": time.time(),
         }
         if left:
@@ -590,7 +763,7 @@ class StylusDaemon:
             st["pressed"] = True
             st["pressed_at"] = time.monotonic()
             st["long_fired"] = False
-            st["passthrough"] = self._is_active_window_passthrough()
+            st["passthrough"] = self.calibrating or self._is_active_window_passthrough()
         else:
             was_pressed = bool(st["pressed"])
             was_long = bool(st["long_fired"])
@@ -598,27 +771,47 @@ class StylusDaemon:
             st["pressed"] = False
             st["long_fired"] = False
             st["passthrough"] = False
-            if was_pressed and not was_long and not was_pt:
+            if was_pressed and not was_long and not was_pt and not self.calibrating:
                 key = "stylusLowerShort" if which == "lower" else "stylusUpperShort"
                 self.execute_action(self.settings.get(key, "passthrough"))
+
+    def _clear_pressed_buttons(self) -> None:
+        self.btn_lower = False
+        self.btn_upper = False
+        for st in self._btn_state.values():
+            st["pressed"] = False
+            st["long_fired"] = False
+            st["passthrough"] = False
 
     def _check_long_press_timers(self) -> None:
         now = time.monotonic()
         for which, st in self._btn_state.items():
-            if st["pressed"] and not st["long_fired"] and not st["passthrough"]:
+            if st["pressed"] and not st["long_fired"] and not st["passthrough"] and not self.calibrating:
                 if (now - st["pressed_at"]) >= LONG_PRESS_SEC:
                     st["long_fired"] = True
                     key = "stylusLowerLong" if which == "lower" else "stylusUpperLong"
                     self.execute_action(self.settings.get(key, "passthrough"))
 
     def _diagnostic_payload(self) -> dict[str, Any]:
+        lower_code, upper_code = self._resolve_button_codes()
         return {
             "event": "diagnostic",
             "proximity": self.in_proximity,
             "tip": self.tip_down,
             "eraser": self.eraser_mode,
-            "btnStylus": self.btn_stylus,
-            "btnStylus2": self.btn_stylus2,
+            "btnStylus": self.btn_lower,
+            "btnStylus2": self.btn_upper,
+            "lowerPressed": self.btn_lower,
+            "upperPressed": self.btn_upper,
+            "lowerRawCode": _code_name(lower_code),
+            "upperRawCode": _code_name(upper_code),
+            "lastKeyCode": self.last_key_code,
+            "lastKeyName": self.last_key_name,
+            "calibrating": self.calibrating,
+            "batteryAvailable": self.battery_available,
+            "batteryPct": self.battery_pct,
+            "batteryStage": self.battery_stage,
+            "batteryCharging": self.battery_charging,
             "pressure": self.pressure_pct,
             "deviceName": self.device_name,
             "evdevAvailable": self.evdev_available,
@@ -665,6 +858,13 @@ class StylusDaemon:
     def _on_evdev_readable(self) -> None:
         if self.device is None:
             return
+        self._refresh_settings_if_changed()
+        lower_code, upper_code = self._resolve_button_codes()
+        has_tail_eraser = bool(self.settings.get("stylusHasTailEraser", False))
+        rubber_code = int(ecodes.BTN_TOOL_RUBBER)
+        pen_code = int(ecodes.BTN_TOOL_PEN)
+        touch_code = int(ecodes.BTN_TOUCH)
+
         prox_changed = False
         left_prox = False
         edge_changed = False
@@ -673,56 +873,43 @@ class StylusDaemon:
         try:
             for ev in self.device.read():
                 if ev.type == ecodes.EV_KEY:
-                    if ev.code == ecodes.BTN_TOOL_PEN:
-                        nxt = bool(ev.value)
-                        if nxt != self.in_proximity:
-                            self.in_proximity = nxt
-                            prox_changed = True
+                    code = int(ev.code)
+                    val = bool(ev.value)
+                    if code == pen_code:
+                        self._tool_pen_raw = val
+                    elif code == rubber_code:
+                        self._tool_rubber_raw = val
+                    elif code == touch_code:
+                        if val != self.tip_down:
+                            self.tip_down = val
                             edge_changed = True
-                            if nxt:
-                                self.eraser_mode = False
-                                self._disable_touch_devices()
-                            else:
-                                left_prox = True
-                                self.tip_down = False
+                            if not val:
                                 self.pressure_raw = 0
                                 self.pressure_pct = 0
-                                self._restore_touch_devices()
-                    elif ev.code == ecodes.BTN_TOOL_RUBBER:
-                        nxt = bool(ev.value)
-                        if nxt != self.in_proximity or nxt != self.eraser_mode:
-                            self.in_proximity = nxt
-                            self.eraser_mode = nxt
-                            prox_changed = True
+
+                    if code not in (pen_code, touch_code) and ev.value in (0, 1):
+                        if ev.value == 1:
+                            self.last_key_code = code
+                            self.last_key_name = _code_name(code)
                             edge_changed = True
-                            if nxt:
-                                self._disable_touch_devices()
-                            else:
-                                left_prox = True
-                                self.tip_down = False
-                                self.pressure_raw = 0
-                                self.pressure_pct = 0
-                                self._restore_touch_devices()
-                    elif ev.code == ecodes.BTN_TOUCH:
-                        nxt = bool(ev.value)
-                        if nxt != self.tip_down:
-                            self.tip_down = nxt
+
+                    if code == lower_code:
+                        if val != self.btn_lower:
+                            self.btn_lower = val
                             edge_changed = True
-                            if not nxt:
-                                self.pressure_raw = 0
-                                self.pressure_pct = 0
-                    elif ev.code == ecodes.BTN_STYLUS:
-                        nxt = bool(ev.value)
-                        if nxt != self.btn_stylus:
-                            self.btn_stylus = nxt
+                            self._handle_barrel_button("lower", val)
+                    elif code == upper_code:
+                        if val != self.btn_upper:
+                            self.btn_upper = val
                             edge_changed = True
-                            self._handle_barrel_button("lower", nxt)
-                    elif ev.code == ecodes.BTN_STYLUS2:
-                        nxt = bool(ev.value)
-                        if nxt != self.btn_stylus2:
-                            self.btn_stylus2 = nxt
+                            self._handle_barrel_button("upper", val)
+
+                    if code == rubber_code:
+                        tail_eraser = has_tail_eraser and (lower_code != rubber_code) and (upper_code != rubber_code)
+                        next_eraser = val if tail_eraser else False
+                        if next_eraser != self.eraser_mode:
+                            self.eraser_mode = next_eraser
                             edge_changed = True
-                            self._handle_barrel_button("upper", nxt)
                 elif ev.type == ecodes.EV_ABS and ev.code == ecodes.ABS_PRESSURE:
                     span = max(1, self.pressure_max - self.pressure_min)
                     pct = int(round(((ev.value - self.pressure_min) / float(span)) * 100.0))
@@ -731,14 +918,33 @@ class StylusDaemon:
                         self.pressure_raw = int(ev.value)
                         self.pressure_pct = pct
                         pressure_changed = True
+                elif ev.type == ecodes.EV_SYN and ev.code == ecodes.SYN_REPORT:
+                    new_prox = self._tool_pen_raw or self._tool_rubber_raw
+                    if new_prox != self.in_proximity:
+                        self.in_proximity = new_prox
+                        prox_changed = True
+                        edge_changed = True
+                        if new_prox:
+                            self._read_pen_battery(force=True)
+                            self._disable_touch_devices()
+                        else:
+                            left_prox = True
+                            self.tip_down = False
+                            self.eraser_mode = False
+                            self.pressure_raw = 0
+                            self.pressure_pct = 0
+                            self._clear_pressed_buttons()
+                            self._restore_touch_devices()
+                            self._read_pen_battery(force=False)
         except BlockingIOError:
             pass
         except OSError:
             self.in_proximity = False
+            self._tool_pen_raw = False
+            self._tool_rubber_raw = False
             self.tip_down = False
             self.eraser_mode = False
-            self.btn_stylus = False
-            self.btn_stylus2 = False
+            self._clear_pressed_buttons()
             self.pressure_pct = 0
             self._restore_touch_devices()
             self._write_proximity_state(left=True)
@@ -757,6 +963,7 @@ class StylusDaemon:
                 self._broadcast_diagnostic(force=False)
 
     def snapshot(self) -> dict[str, Any]:
+        lower_code, upper_code = self._resolve_button_codes()
         return {
             "daemonRunning": True,
             "evdevAvailable": self.evdev_available,
@@ -766,8 +973,20 @@ class StylusDaemon:
             "inProximity": self.in_proximity,
             "tip": self.tip_down,
             "eraser": self.eraser_mode,
-            "btnStylus": self.btn_stylus,
-            "btnStylus2": self.btn_stylus2,
+            "btnStylus": self.btn_lower,
+            "btnStylus2": self.btn_upper,
+            "lowerPressed": self.btn_lower,
+            "upperPressed": self.btn_upper,
+            "lowerRawCode": _code_name(lower_code),
+            "upperRawCode": _code_name(upper_code),
+            "lastKeyCode": self.last_key_code,
+            "lastKeyName": self.last_key_name,
+            "calibrating": self.calibrating,
+            "batteryAvailable": self.battery_available,
+            "batteryPct": self.battery_pct,
+            "batteryStage": self.battery_stage,
+            "batteryCharging": self.battery_charging,
+            "batteryStatus": self.battery_status,
             "pressure": self.pressure_pct,
             "passthroughActive": self.session_passthrough,
             "diagnosticActive": self._diagnostic_enabled(),
@@ -822,11 +1041,23 @@ class StylusDaemon:
                 self.settings = _load_stylus_settings()
                 if prev_disable and not self.settings.get("stylusDisableTouchNearPen", True):
                     self._restore_touch_devices()
+                self._write_proximity_state(left=False)
             elif op == "toggle_passthrough":
                 self.session_passthrough = not self.session_passthrough
+                self._write_proximity_state(left=False)
                 self._broadcast_diagnostic(force=True)
             elif op == "set_diagnostic":
                 self.settings["stylusDiagnosticActive"] = bool(cmd.get("value", False))
+                self._broadcast_diagnostic(force=True)
+            elif op == "set_calibrating":
+                self.calibrating = bool(cmd.get("value", False))
+                if self.calibrating:
+                    self.last_key_code = 0
+                    self.last_key_name = ""
+                self._broadcast_diagnostic(force=True)
+            elif op == "refresh_battery":
+                self._read_pen_battery(force=True)
+                self._write_proximity_state(left=False)
                 self._broadcast_diagnostic(force=True)
             elif op == "inject":
                 act = str(cmd.get("action") or "")
@@ -1056,6 +1287,8 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--reload-config", action="store_true", help="Reload settings.json")
     parser.add_argument("--toggle-passthrough", action="store_true", help="Toggle session pass-through")
     parser.add_argument("--set-diagnostic", metavar="BOOL", help="Toggle diagnostic flag (true|false)")
+    parser.add_argument("--set-calibrating", metavar="BOOL", help="Toggle calibration capture mode (true|false)")
+    parser.add_argument("--refresh-battery", action="store_true", help="Refresh pen battery telemetry")
     parser.add_argument("--inject", metavar="ACTION", help="Inject stylus action immediately")
     parser.add_argument("--diagnostic", action="store_true", help="Stream live diagnostic JSON lines")
     args = parser.parse_args(argv[1:])
@@ -1068,6 +1301,11 @@ def main(argv: list[str]) -> int:
         if lock_fd < 0:
             return 0
         daemon = StylusDaemon()
+        wake_r, wake_w = os.pipe()
+        os.set_blocking(wake_r, False)
+        os.set_blocking(wake_w, False)
+        daemon.selector.register(wake_r, selectors.EVENT_READ, data="wake")
+        signal.set_wakeup_fd(wake_w, warn_on_full_buffer=False)
 
         def _stop(_sig: int, _frame: Any) -> None:
             daemon.running = False
@@ -1077,6 +1315,16 @@ def main(argv: list[str]) -> int:
         try:
             return daemon.run()
         finally:
+            signal.set_wakeup_fd(-1)
+            for fd in (wake_r, wake_w):
+                try:
+                    daemon.selector.unregister(fd)
+                except Exception:
+                    pass
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
             try:
                 os.close(lock_fd)
             except OSError:
@@ -1094,6 +1342,11 @@ def main(argv: list[str]) -> int:
     elif args.set_diagnostic is not None:
         val = str(args.set_diagnostic).strip().lower() in ("1", "true", "yes", "on")
         cmd = {"cmd": "set_diagnostic", "value": val}
+    elif args.set_calibrating is not None:
+        val = str(args.set_calibrating).strip().lower() in ("1", "true", "yes", "on")
+        cmd = {"cmd": "set_calibrating", "value": val}
+    elif args.refresh_battery:
+        cmd = {"cmd": "refresh_battery"}
     elif args.inject:
         cmd = {"cmd": "inject", "action": args.inject}
 

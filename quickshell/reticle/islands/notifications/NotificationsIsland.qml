@@ -181,7 +181,9 @@ Item {
                 Layout.preferredWidth: 20
                 Layout.preferredHeight: 20
                 radius: 10
-                color: toastCloseArea.containsMouse ? Qt.rgba(1, 1, 1, 0.12) : "transparent"
+                color: toastCloseArea.containsMouse
+                    ? (Theme.isLight ? Qt.rgba(0, 0, 0, 0.10) : Qt.rgba(1, 1, 1, 0.12))
+                    : "transparent"
 
                 IconGlyph {
                     anchors.centerIn: parent
@@ -449,7 +451,9 @@ Item {
                                 Layout.preferredWidth: 18
                                 Layout.preferredHeight: 18
                                 radius: 9
-                                color: dismissItemArea.containsMouse ? Qt.rgba(1, 1, 1, 0.12) : "transparent"
+                                color: dismissItemArea.containsMouse
+                                    ? (Theme.isLight ? Qt.rgba(0, 0, 0, 0.10) : Qt.rgba(1, 1, 1, 0.12))
+                                    : "transparent"
 
                                 IconGlyph {
                                     anchors.centerIn: parent

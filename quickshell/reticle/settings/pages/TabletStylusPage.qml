@@ -15,12 +15,17 @@ ColumnLayout {
     Layout.fillWidth: true
     spacing: 20
 
-    // Live diagnostic state (only active while this page is visible)
+    // Live diagnostic & calibration state (only active while this page is visible)
     property bool diagProximity: false
     property bool diagTip: false
     property bool diagEraser: false
     property bool diagBtnLower: false
     property bool diagBtnUpper: false
+    property string diagLowerRawCode: "BTN_TOOL_RUBBER"
+    property string diagUpperRawCode: "BTN_STYLUS"
+    property int diagLastKeyCode: 0
+    property string diagLastKeyName: ""
+    property string calibratingTarget: ""
     property int diagPressure: 0
     property bool diagEvdevAvailable: true
     property bool diagUinputWritable: true
@@ -42,30 +47,69 @@ ColumnLayout {
         { value: "none",              label: "Disabled" }
     ]
 
+    readonly property var sideEdgeOptions: [
+        { value: "none",      label: "Disabled" },
+        { value: "workspace", label: "Switch Workspace" },
+        { value: "back",      label: "Navigate Back" }
+    ]
+
     readonly property var threeFingerHorizOptions: [
-        { value: "workspace", label: "Switch Workspace (r+1 / r-1)" },
+        { value: "workspace", label: "Switch Workspace" },
         { value: "none",      label: "Disabled" }
     ]
 
     readonly property var threeFingerVertOptions: [
-        { value: "maximize_dismiss", label: "Maximize / Dismiss Overlay" },
+        { value: "fullscreen_float", label: "Fullscreen / Float" },
+        { value: "maximize_dismiss", label: "Maximize / Dismiss" },
         { value: "launcher",         label: "App Launcher" },
         { value: "controlcenter",    label: "Control Center" },
         { value: "osk",              label: "On-Screen Keyboard" },
         { value: "none",             label: "Disabled" }
     ]
 
+    readonly property var threeFingerHoldOptions: [
+        { value: "move_tile", label: "Move Active Tile" },
+        { value: "none",      label: "Disabled" }
+    ]
+
+    readonly property var fourFingerHorizOptions: [
+        { value: "move_workspace", label: "Move to Next / Prev WS" },
+        { value: "workspace",      label: "Switch Workspace" },
+        { value: "none",           label: "Disabled" }
+    ]
+
+    readonly property var fourFingerUpOptions: [
+        { value: "scratchpad",    label: "Special Scratchpad" },
+        { value: "fullscreen",    label: "Maximize / Restore" },
+        { value: "launcher",      label: "App Launcher" },
+        { value: "controlcenter", label: "Control Center" },
+        { value: "none",          label: "Disabled" }
+    ]
+
+    readonly property var fourFingerDownOptions: [
+        { value: "close_window",    label: "Close Window" },
+        { value: "dismiss_overlay", label: "Dismiss Overlays" },
+        { value: "float_toggle",    label: "Toggle Floating" },
+        { value: "none",            label: "Disabled" }
+    ]
+
+    readonly property var twoFingerPinchOptions: [
+        { value: "none",         label: "Disabled" },
+        { value: "toggle_split", label: "Toggle Split" },
+        { value: "fullscreen",   label: "Maximize / Restore" }
+    ]
+
     readonly property var stylusActionOptions: [
-        { value: "radial_menu",       label: "Radial Wheel Menu" },
-        { value: "right_click",       label: "Right Click (BTN_RIGHT)" },
-        { value: "middle_click",      label: "Middle Click (BTN_MIDDLE)" },
-        { value: "undo",              label: "Undo (Ctrl+Z)" },
-        { value: "redo",              label: "Redo (Ctrl+Y)" },
+        { value: "radial_menu",       label: "Radial Menu" },
+        { value: "right_click",       label: "Right Click" },
+        { value: "middle_click",      label: "Middle Click" },
+        { value: "undo",              label: "Undo" },
+        { value: "redo",              label: "Redo" },
         { value: "screenshot_region", label: "Region Screenshot" },
-        { value: "toggle_osk",        label: "Toggle Keyboard (OSK)" },
-        { value: "open_launcher",     label: "Toggle App Launcher" },
-        { value: "open_controlcenter",label: "Toggle Control Center" },
-        { value: "passthrough",       label: "Pass-Through (Native)" }
+        { value: "toggle_osk",        label: "On-Screen Keyboard" },
+        { value: "open_launcher",     label: "App Launcher" },
+        { value: "open_controlcenter",label: "Control Center" },
+        { value: "passthrough",       label: "Pass-Through" }
     ]
 
     function addPassthroughApp() {
@@ -101,6 +145,31 @@ ColumnLayout {
         TabletService.reloadStylusDaemon();
     }
 
+    function beginCalibration(target) {
+        if (page.calibratingTarget === target) {
+            cancelCalibration();
+            return;
+        }
+        page.calibratingTarget = target;
+        page.diagLastKeyCode = 0;
+        page.diagLastKeyName = "";
+        TabletService.setStylusCalibrating(true);
+    }
+
+    function cancelCalibration() {
+        if (page.calibratingTarget !== "") {
+            page.calibratingTarget = "";
+            TabletService.setStylusCalibrating(false);
+        }
+    }
+
+    function resetButtonCalibration() {
+        cancelCalibration();
+        SettingsService.setStylusLowerKeyCode(0);
+        SettingsService.setStylusUpperKeyCode(0);
+        TabletService.reloadStylusDaemon();
+    }
+
     function _ingestDiagLine(rawLine) {
         const txt = String(rawLine || "").trim();
         if (txt.length === 0) return;
@@ -112,11 +181,27 @@ ColumnLayout {
             if (msg.eraser !== undefined) page.diagEraser = !!msg.eraser;
             if (msg.btnStylus !== undefined) page.diagBtnLower = !!msg.btnStylus;
             if (msg.btnStylus2 !== undefined) page.diagBtnUpper = !!msg.btnStylus2;
+            if (typeof msg.lowerRawCode === "string" && msg.lowerRawCode.length > 0) page.diagLowerRawCode = msg.lowerRawCode;
+            if (typeof msg.upperRawCode === "string" && msg.upperRawCode.length > 0) page.diagUpperRawCode = msg.upperRawCode;
+            if (typeof msg.lastKeyCode === "number") page.diagLastKeyCode = Math.round(msg.lastKeyCode);
+            if (typeof msg.lastKeyName === "string") page.diagLastKeyName = msg.lastKeyName;
             if (typeof msg.pressure === "number") page.diagPressure = Math.max(0, Math.min(100, Math.round(msg.pressure)));
             if (msg.evdevAvailable !== undefined) page.diagEvdevAvailable = !!msg.evdevAvailable;
             if (msg.uinputWritable !== undefined) page.diagUinputWritable = !!msg.uinputWritable;
             if (typeof msg.deviceName === "string" && msg.deviceName.length > 0) page.diagDeviceName = msg.deviceName;
             if (typeof msg.error === "string") page.diagError = msg.error;
+
+            if (page.calibratingTarget !== "" && msg.calibrating === true && typeof msg.lastKeyCode === "number" && msg.lastKeyCode > 0 && msg.lastKeyCode !== 320 && msg.lastKeyCode !== 330) {
+                const capturedCode = Math.round(msg.lastKeyCode);
+                if (page.calibratingTarget === "lower") {
+                    SettingsService.setStylusLowerKeyCode(capturedCode);
+                } else if (page.calibratingTarget === "upper") {
+                    SettingsService.setStylusUpperKeyCode(capturedCode);
+                }
+                page.calibratingTarget = "";
+                TabletService.setStylusCalibrating(false);
+                TabletService.reloadStylusDaemon();
+            }
         } catch (e) {}
     }
 
@@ -130,7 +215,12 @@ ColumnLayout {
         }
     }
 
+    onVisibleChanged: {
+        if (!visible) cancelCalibration();
+    }
+
     Component.onDestruction: {
+        cancelCalibration();
         diagProc.running = false;
     }
 
@@ -252,7 +342,7 @@ ColumnLayout {
 
         SettingsRow {
             title: "Enable Touch Gestures"
-            subtitle: "Edge swipes, 3-finger workspace switching, and 4-finger OSK tap"
+            subtitle: "Edge swipes, 3-finger tile & workspace gestures, and 4-finger controls"
             settingKey: "touch-gestures-enabled"
 
             SettingsToggle {
@@ -302,7 +392,7 @@ ColumnLayout {
         }
 
         SettingsRow {
-            title: "Top-Left / Center Edge Swipe Down"
+            title: "Top-Left Edge Swipe Down"
             settingKey: "touch-top-left"
 
             SettingsDropdown {
@@ -312,6 +402,23 @@ ColumnLayout {
                 currentValue: SettingsService.touchTopLeftAction
                 onActivated: val => {
                     SettingsService.setTouchTopLeftAction(val);
+                    TabletService.reloadTouchDaemon();
+                }
+            }
+        }
+
+        SettingsRow {
+            title: "Top-Center Edge Swipe Down"
+            subtitle: "Keep Disabled so dragging near the top bar never fights islands"
+            settingKey: "touch-top-center"
+
+            SettingsDropdown {
+                enabled: SettingsService.touchGesturesEnabled
+                overlayHost: page.overlayHost
+                options: page.touchActionOptions
+                currentValue: SettingsService.touchTopCenterAction
+                onActivated: val => {
+                    SettingsService.setTouchTopCenterAction(val);
                     TabletService.reloadTouchDaemon();
                 }
             }
@@ -328,6 +435,22 @@ ColumnLayout {
                 currentValue: SettingsService.touchBottomAction
                 onActivated: val => {
                     SettingsService.setTouchBottomAction(val);
+                    TabletService.reloadTouchDaemon();
+                }
+            }
+        }
+
+        SettingsRow {
+            title: "Side Edge Swipe In"
+            settingKey: "touch-side-edge"
+
+            SettingsDropdown {
+                enabled: SettingsService.touchGesturesEnabled
+                overlayHost: page.overlayHost
+                options: page.sideEdgeOptions
+                currentValue: SettingsService.touchSideEdgeAction
+                onActivated: val => {
+                    SettingsService.setTouchSideEdgeAction(val);
                     TabletService.reloadTouchDaemon();
                 }
             }
@@ -366,16 +489,80 @@ ColumnLayout {
         }
 
         SettingsRow {
-            title: "4-Finger Tap"
-            settingKey: "touch-4f-tap"
+            title: "3-Finger Hold + Drag"
+            settingKey: "touch-3f-hold"
 
             SettingsDropdown {
                 enabled: SettingsService.touchGesturesEnabled
                 overlayHost: page.overlayHost
-                options: page.touchActionOptions
-                currentValue: SettingsService.touchFourFingerTap
+                options: page.threeFingerHoldOptions
+                currentValue: SettingsService.touchThreeFingerHoldDrag
                 onActivated: val => {
-                    SettingsService.setTouchFourFingerTap(val);
+                    SettingsService.setTouchThreeFingerHoldDrag(val);
+                    TabletService.reloadTouchDaemon();
+                }
+            }
+        }
+
+        SettingsRow {
+            title: "4-Finger Horizontal Swipe"
+            settingKey: "touch-4f-horiz"
+
+            SettingsDropdown {
+                enabled: SettingsService.touchGesturesEnabled
+                overlayHost: page.overlayHost
+                options: page.fourFingerHorizOptions
+                currentValue: SettingsService.touchFourFingerSwipe
+                onActivated: val => {
+                    SettingsService.setTouchFourFingerSwipe(val);
+                    TabletService.reloadTouchDaemon();
+                }
+            }
+        }
+
+        SettingsRow {
+            title: "4-Finger Swipe Up"
+            settingKey: "touch-4f-up"
+
+            SettingsDropdown {
+                enabled: SettingsService.touchGesturesEnabled
+                overlayHost: page.overlayHost
+                options: page.fourFingerUpOptions
+                currentValue: SettingsService.touchFourFingerUp
+                onActivated: val => {
+                    SettingsService.setTouchFourFingerUp(val);
+                    TabletService.reloadTouchDaemon();
+                }
+            }
+        }
+
+        SettingsRow {
+            title: "4-Finger Swipe Down"
+            settingKey: "touch-4f-down"
+
+            SettingsDropdown {
+                enabled: SettingsService.touchGesturesEnabled
+                overlayHost: page.overlayHost
+                options: page.fourFingerDownOptions
+                currentValue: SettingsService.touchFourFingerDown
+                onActivated: val => {
+                    SettingsService.setTouchFourFingerDown(val);
+                    TabletService.reloadTouchDaemon();
+                }
+            }
+        }
+
+        SettingsRow {
+            title: "2-Finger Pinch In / Out"
+            settingKey: "touch-2f-pinch"
+
+            SettingsDropdown {
+                enabled: SettingsService.touchGesturesEnabled
+                overlayHost: page.overlayHost
+                options: page.twoFingerPinchOptions
+                currentValue: SettingsService.touchTwoFingerPinch
+                onActivated: val => {
+                    SettingsService.setTouchTwoFingerPinch(val);
                     TabletService.reloadTouchDaemon();
                 }
             }
@@ -387,6 +574,20 @@ ColumnLayout {
     // =========================================================================
     SettingsGroup {
         title: "On-Screen Keyboard"
+
+        SettingsRow {
+            title: "Auto-Show Keyboard on Text Fields (Tablet Mode)"
+            subtitle: "Watcher: " + (TabletService.oskFocusBackend.length > 0 ? TabletService.oskFocusBackend : "Checking Wayland IM / AT-SPI2...")
+            settingKey: "tablet-auto-osk"
+
+            SettingsToggle {
+                checked: SettingsService.autoOskEnabled
+                onToggled: val => {
+                    SettingsService.setAutoOskEnabled(val);
+                    TabletService.reloadOskFocusDaemon();
+                }
+            }
+        }
 
         SettingsRow {
             title: "Keyboard Backend"
@@ -457,6 +658,57 @@ ColumnLayout {
                     label: TabletService.stylusPassthroughOverride ? "Pass-Through: ON" : "Pass-Through"
                     primary: TabletService.stylusPassthroughOverride
                     onTriggered: TabletService.toggleStylusPassthrough()
+                }
+            }
+        }
+
+        SettingsRow {
+            title: "Hardware Button Profile"
+            subtitle: "ThinkPad AES maps BTN_TOOL_RUBBER to Lower Barrel & BTN_STYLUS to Upper Barrel"
+            settingKey: "stylus-hw-profile"
+
+            SettingsSegmentedControl {
+                options: [
+                    { value: "thinkpad_aes_rubber", label: "ThinkPad AES" },
+                    { value: "standard",            label: "Standard Wacom" }
+                ]
+                currentValue: SettingsService.stylusHardwareProfile
+                segmentMinWidth: 102
+                onSelected: val => {
+                    SettingsService.setStylusHardwareProfile(val);
+                    TabletService.reloadStylusDaemon();
+                }
+            }
+        }
+
+        SettingsRow {
+            title: "Calibrate Buttons"
+            subtitle: {
+                if (page.calibratingTarget === "lower") return "Press Lower Button on pen now...";
+                if (page.calibratingTarget === "upper") return "Press Upper Button on pen now...";
+                return "Lower: " + page.diagLowerRawCode + "  ·  Upper: " + page.diagUpperRawCode;
+            }
+            settingKey: "stylus-calibrate-buttons"
+
+            RowLayout {
+                spacing: 6
+
+                SettingsPillButton {
+                    label: page.calibratingTarget === "lower" ? "Press Lower..." : "Calibrate Lower"
+                    primary: page.calibratingTarget === "lower"
+                    onTriggered: page.beginCalibration("lower")
+                }
+
+                SettingsPillButton {
+                    label: page.calibratingTarget === "upper" ? "Press Upper..." : "Calibrate Upper"
+                    primary: page.calibratingTarget === "upper"
+                    onTriggered: page.beginCalibration("upper")
+                }
+
+                SettingsPillButton {
+                    visible: SettingsService.stylusLowerKeyCode > 0 || SettingsService.stylusUpperKeyCode > 0
+                    label: "Reset"
+                    onTriggered: page.resetButtonCalibration()
                 }
             }
         }
@@ -544,6 +796,31 @@ ColumnLayout {
                 checked: SettingsService.stylusDisableTouchNearPen
                 onToggled: val => {
                     SettingsService.setStylusDisableTouchNearPen(val);
+                    TabletService.reloadStylusDaemon();
+                }
+            }
+        }
+
+        SettingsRow {
+            title: "Auto-Show Pen Island Near Screen"
+            subtitle: "Briefly reveals the Pen Island when the stylus enters hover proximity"
+            settingKey: "stylus-pen-autoshow"
+
+            SettingsToggle {
+                checked: SettingsService.penIslandAutoShow
+                onToggled: val => SettingsService.setPenIslandAutoShow(val)
+            }
+        }
+
+        SettingsRow {
+            title: "Pen Has Physical Tail Eraser"
+            subtitle: "Keep off for garaged ThinkPad AES pens where Lower Button reports BTN_TOOL_RUBBER"
+            settingKey: "stylus-tail-eraser"
+
+            SettingsToggle {
+                checked: SettingsService.stylusHasTailEraser
+                onToggled: val => {
+                    SettingsService.setStylusHasTailEraser(val);
                     TabletService.reloadStylusDaemon();
                 }
             }
@@ -773,17 +1050,22 @@ ColumnLayout {
                 spacing: 8
 
                 Repeater {
-                    model: [
-                        { label: "Proximity",    active: page.diagProximity, isGreen: true },
-                        { label: "Tip",          active: page.diagTip,       isGreen: false },
-                        { label: "Eraser",       active: page.diagEraser,    isGreen: false },
-                        { label: "Lower Button", active: page.diagBtnLower,  isGreen: false },
-                        { label: "Upper Button", active: page.diagBtnUpper,  isGreen: false }
-                    ]
+                    model: {
+                        const list = [
+                            { label: "Proximity",    active: page.diagProximity, isGreen: true,  code: "" },
+                            { label: "Tip",          active: page.diagTip,       isGreen: false, code: "" },
+                            { label: "Lower Barrel", active: page.diagBtnLower,  isGreen: false, code: page.diagLowerRawCode },
+                            { label: "Upper Barrel", active: page.diagBtnUpper,  isGreen: false, code: page.diagUpperRawCode }
+                        ];
+                        if (SettingsService.stylusHasTailEraser) {
+                            list.splice(2, 0, { label: "Eraser", active: page.diagEraser, isGreen: false, code: "BTN_TOOL_RUBBER" });
+                        }
+                        return list;
+                    }
 
                     delegate: Rectangle {
                         required property var modelData
-                        width: pillTxt.implicitWidth + 22
+                        width: pillInnerRow.implicitWidth + 22
                         height: 28
                         radius: 14
                         color: modelData.active
@@ -795,15 +1077,30 @@ ColumnLayout {
                             ColorAnimation { duration: Theme.scaledDuration(110); easing.type: Easing.OutCubic }
                         }
 
-                        Text {
-                            id: pillTxt
+                        Row {
+                            id: pillInnerRow
                             anchors.centerIn: parent
-                            text: modelData.label
-                            color: modelData.active ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.65)
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 11
-                            font.weight: modelData.active ? Font.DemiBold : Font.Medium
-                            textFormat: Text.PlainText
+                            spacing: 6
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: modelData.label
+                                color: modelData.active ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.65)
+                                font.family: Theme.fontFamily
+                                font.pixelSize: 11
+                                font.weight: modelData.active ? Font.DemiBold : Font.Medium
+                                textFormat: Text.PlainText
+                            }
+
+                            Text {
+                                visible: modelData.active && modelData.code.length > 0
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "code: " + modelData.code
+                                color: Qt.rgba(1, 1, 1, 0.78)
+                                font.family: Theme.monoFontFamily
+                                font.pixelSize: 9
+                                textFormat: Text.PlainText
+                            }
                         }
                     }
                 }
