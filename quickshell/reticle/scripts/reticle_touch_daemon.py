@@ -313,6 +313,7 @@ class TouchDaemon:
         self._top_edge_zone: str = ""
         self._last_dispatch_at: float = 0.0
         self._gesture_lock_state: bool = False
+        self._gesture_lock_at: float = 0.0
         self._hold_move_active: bool = False
         self._hold_anchor: tuple[float, float] = (0.0, 0.0)
         self._pinch_start_span: float = 0.0
@@ -487,11 +488,26 @@ class TouchDaemon:
             self._next_scan_at = time.monotonic() + 10.0
 
     def _set_gesture_lock(self, active: bool) -> None:
-        if active == self._gesture_lock_state and GESTURE_LOCK_PATH.exists():
+        now_mono = time.monotonic()
+        if active:
+            if (
+                self._gesture_lock_state
+                and GESTURE_LOCK_PATH.exists()
+                and (now_mono - self._gesture_lock_at) < 0.25
+            ):
+                return
+            self._gesture_lock_state = True
+            self._gesture_lock_at = now_mono
+            try:
+                _atomic_write(GESTURE_LOCK_PATH, f"1 {int(time.time() * 1000)}\n")
+            except OSError:
+                pass
             return
-        self._gesture_lock_state = bool(active)
+
+        self._gesture_lock_state = False
+        self._gesture_lock_at = 0.0
         try:
-            _atomic_write(GESTURE_LOCK_PATH, "1\n" if self._gesture_lock_state else "0\n")
+            GESTURE_LOCK_PATH.unlink(missing_ok=True)
         except OSError:
             pass
 
@@ -958,9 +974,17 @@ class TouchDaemon:
     def run(self) -> int:
         try:
             while self.running:
+                now_mono = time.monotonic()
                 timeout: float | None = None
+                if self._gesture_lock_state:
+                    elapsed_lock = now_mono - self._gesture_lock_at
+                    if not self._slots or elapsed_lock >= 0.6:
+                        self._set_gesture_lock(False)
+                    else:
+                        timeout = max(0.05, 0.6 - elapsed_lock)
                 if not self.evdev_available and self._next_scan_at > 0:
-                    timeout = max(0.2, self._next_scan_at - time.monotonic())
+                    scan_timeout = max(0.2, self._next_scan_at - now_mono)
+                    timeout = scan_timeout if timeout is None else min(timeout, scan_timeout)
                 events = self.selector.select(timeout=timeout)
                 for key, _ in events:
                     if key.data == "evdev":

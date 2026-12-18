@@ -339,7 +339,6 @@ Scope {
                 const dy = handler.centroid.scenePosition.y - handler.centroid.scenePressPosition.y;
                 if (dy > 10 && Math.abs(dy) > Math.abs(dx)) {
                     hostWindow.suppressVerticalSwipe();
-                    swipeSuppressResetTimer.stop();
                 }
                 if (dy > 40 && Math.abs(dy) > 1.35 * Math.abs(dx)) {
                     const isTouch = handler.centroid.device
@@ -1012,7 +1011,7 @@ Scope {
                     HoverHandler {
                         id: topEdgeSensorHover
                         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad | PointerDevice.Stylus
-                        acceptedPointerTypes: PointerDevice.Generic | PointerDevice.Pen
+                        acceptedPointerTypes: PointerDevice.Generic | PointerDevice.Finger | PointerDevice.Cursor | PointerDevice.Pen
                     }
                 }
 
@@ -1053,7 +1052,7 @@ Scope {
                     HoverHandler {
                         id: topGapHover
                         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad | PointerDevice.Stylus
-                        acceptedPointerTypes: PointerDevice.Generic | PointerDevice.Pen
+                        acceptedPointerTypes: PointerDevice.Generic | PointerDevice.Finger | PointerDevice.Cursor | PointerDevice.Pen
                     }
 
                     DragHandler {
@@ -1106,7 +1105,7 @@ Scope {
                     HoverHandler {
                         id: topCapsuleHover
                         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad | PointerDevice.Stylus
-                        acceptedPointerTypes: PointerDevice.Generic | PointerDevice.Pen
+                        acceptedPointerTypes: PointerDevice.Generic | PointerDevice.Finger | PointerDevice.Cursor | PointerDevice.Pen
                     }
 
                     // Downward pull (> 40px pointer only; touch suppresses island flashes while touch daemon owns edge actions)
@@ -1148,6 +1147,7 @@ Scope {
                         acceptedDevices: PointerDevice.AllDevices
                         gesturePolicy: TapHandler.ReleaseWithinBounds
                         onTapped: eventPoint => {
+                            const isTouch = eventPoint.device && eventPoint.device.type === PointerDevice.TouchScreen;
                             const dist = Math.hypot(
                                 eventPoint.position.x - eventPoint.pressPosition.x,
                                 eventPoint.position.y - eventPoint.pressPosition.y
@@ -1155,7 +1155,7 @@ Scope {
                             if (dist <= 10
                                 && !hostWindow.isFullscreen
                                 && ShellState.reorderingId === ""
-                                && !TabletService.gestureActive
+                                && (!isTouch || !TabletService.gestureActive)
                                 && !hostWindow.verticalSwipeSuppressed
                                 && !pullDownHandler.active
                                 && !topGapPullHandler.active) {
@@ -1198,7 +1198,7 @@ Scope {
                         HoverHandler {
                             id: minimalStripHover
                             acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad | PointerDevice.Stylus
-                            acceptedPointerTypes: PointerDevice.Generic | PointerDevice.Pen
+                            acceptedPointerTypes: PointerDevice.Generic | PointerDevice.Finger | PointerDevice.Cursor | PointerDevice.Pen
                         }
 
                         // Smooth horizontal scrolling via Shift+Wheel (always) or standard wheel over non-wheel icons
@@ -1362,7 +1362,7 @@ Scope {
                     HoverHandler {
                         id: bridgeHover
                         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad | PointerDevice.Stylus
-                        acceptedPointerTypes: PointerDevice.Generic | PointerDevice.Pen
+                        acceptedPointerTypes: PointerDevice.Generic | PointerDevice.Finger | PointerDevice.Cursor | PointerDevice.Pen
                     }
                 }
 
@@ -1544,7 +1544,7 @@ Scope {
                     HoverHandler {
                         id: floatingCardHover
                         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad | PointerDevice.Stylus
-                        acceptedPointerTypes: PointerDevice.Generic | PointerDevice.Pen
+                        acceptedPointerTypes: PointerDevice.Generic | PointerDevice.Finger | PointerDevice.Cursor | PointerDevice.Pen
                     }
 
                     // Background click surface behind controls: expands extended 3-stage cards, absorbs other clicks
@@ -1598,7 +1598,7 @@ Scope {
                             HoverHandler {
                                 id: stageChromeHover
                                 acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad | PointerDevice.Stylus
-                                acceptedPointerTypes: PointerDevice.Generic | PointerDevice.Pen
+                                acceptedPointerTypes: PointerDevice.Generic | PointerDevice.Finger | PointerDevice.Cursor | PointerDevice.Pen
                             }
                         }
 

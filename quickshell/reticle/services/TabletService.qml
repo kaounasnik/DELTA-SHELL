@@ -659,14 +659,51 @@ Singleton {
         onLoaded: svc._ingestStylusState(stylusStateFile.text())
     }
 
+    function _clearGestureActive() {
+        gestureActiveTimeoutTimer.stop();
+        svc.gestureActive = false;
+    }
+
+    function _ingestGestureActive(rawText) {
+        const txt = String(rawText || "").trim();
+        const parts = txt.length > 0 ? txt.split(/\s+/) : [];
+        if (parts.length === 0 || parts[0] !== "1") {
+            svc._clearGestureActive();
+            return;
+        }
+        let remainingMs = 600;
+        if (parts.length >= 2) {
+            const tsMs = Number(parts[1]);
+            if (isFinite(tsMs) && tsMs > 0) {
+                const ageMs = Date.now() - tsMs;
+                if (ageMs >= 600) {
+                    svc._clearGestureActive();
+                    return;
+                }
+                remainingMs = Math.max(50, Math.min(600, Math.round(600 - Math.max(0, ageMs))));
+            }
+        }
+        svc.gestureActive = true;
+        gestureActiveTimeoutTimer.interval = remainingMs;
+        gestureActiveTimeoutTimer.restart();
+    }
+
+    Timer {
+        id: gestureActiveTimeoutTimer
+        interval: 600
+        repeat: false
+        onTriggered: svc.gestureActive = false
+    }
+
     FileView {
         id: gestureActiveFile
         path: svc.runtimeDirPath + "/reticle-gesture-active"
         blockLoading: false
+        printErrors: false
         watchChanges: true
         onFileChanged: gestureActiveFile.reload()
-        onLoaded: svc.gestureActive = (String(gestureActiveFile.text() || "").trim() === "1")
-        onLoadFailed: svc.gestureActive = false
+        onLoaded: svc._ingestGestureActive(gestureActiveFile.text())
+        onLoadFailed: svc._clearGestureActive()
     }
 
     FileView {
@@ -688,6 +725,7 @@ Singleton {
         daemonRestartTimer.stop();
         maximizeDelayTimer.stop();
         penAutoHideTimer.stop();
+        gestureActiveTimeoutTimer.stop();
         wvkbdProbeProc.running = false;
         activeWinProc.running = false;
         cursorPosProc.running = false;

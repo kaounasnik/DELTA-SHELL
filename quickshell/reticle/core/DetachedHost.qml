@@ -147,6 +147,8 @@ Scope {
 
                         HoverHandler {
                             id: detachedChromeHover
+                            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad | PointerDevice.Stylus
+                            acceptedPointerTypes: PointerDevice.Generic | PointerDevice.Finger | PointerDevice.Cursor | PointerDevice.Pen
                         }
                     }
 

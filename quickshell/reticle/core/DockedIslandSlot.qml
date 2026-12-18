@@ -139,12 +139,14 @@ Item {
         }
     }
 
-    // Observe pointer hover without stealing clicks, middle-click, or wheel events
-    // Exclude TouchScreen so touching an island never flashes hover-extended stage during edge drags
+    // Observe pointer hover without stealing clicks, middle-click, or wheel events.
+    // Qt6 Wayland exposes wl_pointer (mouse & trackpad) via TouchPad + PointerDevice.Finger when
+    // zwp_pointer_gestures_v1 is active; excluding TouchScreen in acceptedDevices blocks finger touch.
     HoverHandler {
         id: slotHover
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad | PointerDevice.Stylus
-        acceptedPointerTypes: PointerDevice.Generic | PointerDevice.Pen
+        acceptedPointerTypes: PointerDevice.Generic | PointerDevice.Finger | PointerDevice.Cursor | PointerDevice.Pen
+        cursorShape: slot.draggingSelf ? Qt.ClosedHandCursor : Qt.PointingHandCursor
         onHoveredChanged: {
             if (hovered
                 && slot.hostWindowRef
@@ -232,13 +234,14 @@ Item {
             gesturePolicy: TapHandler.ReleaseWithinBounds
 
             onTapped: eventPoint => {
+                const isTouch = eventPoint.device && eventPoint.device.type === PointerDevice.TouchScreen;
                 const dist = Math.hypot(
                     eventPoint.position.x - eventPoint.pressPosition.x,
                     eventPoint.position.y - eventPoint.pressPosition.y
                 );
                 if (!slot.draggingSelf
                     && !reorderDrag.verticalAborted
-                    && !TabletService.gestureActive
+                    && (!isTouch || !TabletService.gestureActive)
                     && !(slot.hostWindowRef && slot.hostWindowRef.verticalSwipeSuppressed)
                     && dist <= 10) {
                     slot.triggerPrimaryClick();
@@ -260,7 +263,8 @@ Item {
 
             onActiveChanged: {
                 if (active) {
-                    if (TabletService.gestureActive
+                    const isTouch = centroid.device && centroid.device.type === PointerDevice.TouchScreen;
+                    if ((isTouch && TabletService.gestureActive)
                         || (slot.hostWindowRef && slot.hostWindowRef.verticalSwipeSuppressed)) {
                         verticalAborted = true;
                         return;

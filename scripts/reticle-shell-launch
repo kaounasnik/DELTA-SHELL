@@ -375,6 +375,7 @@ stop_phase10_daemons() {
             kill -KILL $osk_bin_pids 2>/dev/null || true
         fi
     fi
+    rm -f "${runtime_dir}/reticle-gesture"* "${runtime_dir}/.reticle-gesture-active."* 2>/dev/null || true
 }
 
 _resolve_phase10_script() {
