@@ -76,15 +76,36 @@ ColumnLayout {
         return out;
     }
 
+    readonly property var touchGridStyles: [
+        { id: "standard", label: "Standard", hex: "#FF0000" },
+        { id: "sky", label: "Sky", hex: "#2E8BFF" },
+        { id: "lilac", label: "Lilac", hex: "#FF005C" },
+        { id: "sage", label: "Sage", hex: "#00C4A7" },
+        { id: "butter", label: "Butter", hex: "#FFC21A" },
+        { id: "mono", label: "Mono", hex: ThemeEngineService.themeMode === "light" ? "#121212" : "#F5F5F7" }
+    ]
+
+    readonly property string activeTouchGridStyleLabel: {
+        const sid = WallpaperService.touchGridStyleId;
+        for (let i = 0; i < touchGridStyles.length; ++i) {
+            if (touchGridStyles[i].id === sid) {
+                return touchGridStyles[i].label;
+            }
+        }
+        return sid === "dynamic" ? "Dynamic" : "Standard";
+    }
+
     readonly property string paletteSourceBadge: {
         if (ThemeEngineService.extracting) return "Extracting...";
         if (!ThemeEngineService.dynamicThemeEnabled) return "Manual";
         const src = String(ThemeEngineService.paletteSource || "").toLowerCase();
+        if (src.indexOf("touchgrid") !== -1) return "TouchGrid";
         if (src.indexOf("matugen") !== -1) return "Matugen";
         return "Fallback";
     }
 
     readonly property string activeWallpaperLabel: {
+        if (WallpaperService.isTouchGrid) return "TouchGrid";
         const p = WallpaperService.wallpaperPath;
         if (!p || p.length === 0) return "None";
         return WallpaperService.baseName(p);
@@ -264,7 +285,439 @@ ColumnLayout {
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.leftMargin: 14
                 anchors.rightMargin: 14
-                spacing: 10
+                spacing: 12
+
+                // Built-in Interactive Live Wallpaper: TouchGrid Hero Card (live mini interactive preview)
+                Rectangle {
+                    id: touchGridCard
+                    readonly property bool isSelected: WallpaperService.isTouchGrid
+                    readonly property bool isLightBg: ThemeEngineService.themeMode === "light"
+
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 118
+                    radius: 12
+                    color: isLightBg ? "#F3F2EE" : "#121212"
+                    clip: true
+                    antialiasing: true
+
+                    // Live interactive TouchGrid preview (responds immediately to clicks, drags & ripples; 0% CPU when hidden)
+                    TouchGridWallpaper {
+                        id: touchGridMiniPreview
+                        anchors.fill: parent
+                        anchors.margins: touchGridCard.isSelected ? 2 : 1
+                        spacing: Math.max(12, Math.round(WallpaperService.touchGridSpacing * 0.62))
+                        dotSize: Math.max(2.0, WallpaperService.touchGridDotSize * 0.72)
+                        radius: Math.max(52, Math.round(WallpaperService.touchGridRadius * 0.62))
+                        baseOpacity: WallpaperService.touchGridBaseOpacity
+                        ripplesEnabled: WallpaperService.touchGridRipplesEnabled
+                        hoverReactive: WallpaperService.touchGridHoverReactive
+                        reduceMotion: SettingsService.reduceMotion
+                        styleId: WallpaperService.touchGridStyleId
+                        darkMode: ThemeEngineService.themeMode !== "light"
+                        interactive: true
+                        activeWindow: page.previewActive
+
+                        onPointerPressed: {
+                            if (!WallpaperService.isTouchGrid) {
+                                WallpaperService.activateTouchGrid();
+                            }
+                        }
+                    }
+
+                    // Soft bottom legibility scrim (click-through so preview remains 100% interactive)
+                    Rectangle {
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        height: 44
+                        gradient: Gradient {
+                            GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0.0) }
+                            GradientStop { position: 1.0; color: touchGridCard.isLightBg ? Qt.rgba(0.95, 0.95, 0.93, 0.88) : Qt.rgba(0, 0, 0, 0.78) }
+                        }
+                    }
+
+                    // Top-left Interactive micro-pill
+                    Rectangle {
+                        anchors.top: parent.top
+                        anchors.left: parent.left
+                        anchors.topMargin: 8
+                        anchors.leftMargin: 8
+                        width: tgBadgeTxt.implicitWidth + 14
+                        height: 20
+                        radius: 10
+                        color: touchGridCard.isLightBg ? Qt.rgba(0.07, 0.07, 0.08, 0.78) : Qt.rgba(0, 0, 0, 0.72)
+                        antialiasing: true
+
+                        Text {
+                            id: tgBadgeTxt
+                            anchors.centerIn: parent
+                            text: "INTERACTIVE"
+                            color: "#FFFFFF"
+                            font.family: Theme.monoFontFamily
+                            font.pixelSize: 9
+                            font.weight: Font.DemiBold
+                            font.letterSpacing: 0.5
+                            textFormat: Text.PlainText
+                        }
+                    }
+
+                    // Top-right active selection checkmark badge (or subtle Activate pill when inactive)
+                    Rectangle {
+                        visible: touchGridCard.isSelected
+                        anchors.top: parent.top
+                        anchors.right: parent.right
+                        anchors.topMargin: 8
+                        anchors.rightMargin: 8
+                        width: 20
+                        height: 20
+                        radius: 10
+                        color: Theme.systemAccent
+                        antialiasing: true
+
+                        Shape {
+                            anchors.centerIn: parent
+                            width: 10
+                            height: 10
+                            preferredRendererType: Shape.CurveRenderer
+                            antialiasing: true
+
+                            ShapePath {
+                                fillColor: "transparent"
+                                strokeColor: Theme.dynamicAccentText
+                                strokeWidth: 2.0
+                                capStyle: ShapePath.RoundCap
+                                joinStyle: ShapePath.RoundJoin
+                                startX: 1.8; startY: 5.2
+                                PathLine { x: 4.2; y: 7.8 }
+                                PathLine { x: 8.4; y: 2.5 }
+                            }
+                        }
+                    }
+
+                    // Bottom-left title + style readout
+                    RowLayout {
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 10
+                        anchors.bottomMargin: 8
+                        spacing: 8
+
+                        Text {
+                            text: "Interactive: TouchGrid"
+                            color: touchGridCard.isLightBg ? "#121212" : "#F5F5F7"
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 12
+                            font.weight: Font.DemiBold
+                            textFormat: Text.PlainText
+                        }
+
+                        Item { Layout.fillWidth: true }
+
+                        Text {
+                            text: touchGridCard.isSelected
+                                ? ("Active · " + page.activeTouchGridStyleLabel)
+                                : "Tap or drag to activate"
+                            color: touchGridCard.isLightBg ? Qt.rgba(0.07, 0.07, 0.08, 0.62) : Qt.rgba(1, 1, 1, 0.64)
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 10
+                            font.weight: Font.Medium
+                            textFormat: Text.PlainText
+                        }
+                    }
+
+                    // Outer crisp concentric border
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: parent.radius
+                        color: "transparent"
+                        border.width: touchGridCard.isSelected ? 2 : 1
+                        border.color: touchGridCard.isSelected
+                            ? Theme.systemAccent
+                            : Qt.rgba(1, 1, 1, 0.12)
+                        antialiasing: true
+
+                        Behavior on border.color {
+                            ColorAnimation { duration: Theme.scaledDuration(130); easing.type: Easing.OutCubic }
+                        }
+                    }
+                }
+
+                // Compact inline customization bar (revealed smoothly when TouchGrid is active)
+                ColumnLayout {
+                    id: touchGridConfigBar
+                    visible: WallpaperService.isTouchGrid
+                    Layout.fillWidth: true
+                    spacing: 12
+
+                    // Style color pills: Standard (Red) · Sky · Lilac · Sage · Butter · Mono
+                    Flow {
+                        Layout.fillWidth: true
+                        spacing: 6
+
+                        Repeater {
+                            model: page.touchGridStyles
+
+                            delegate: Rectangle {
+                                id: stylePill
+                                required property var modelData
+                                readonly property bool selected: WallpaperService.touchGridStyleId === modelData.id
+
+                                width: stylePillRow.implicitWidth + 18
+                                height: 28
+                                radius: 14
+                                scale: stylePillArea.pressed ? 0.95 : 1.0
+                                color: {
+                                    if (selected) {
+                                        return stylePillArea.pressed
+                                            ? Qt.rgba(1, 1, 1, 0.24)
+                                            : Qt.rgba(1, 1, 1, 0.18);
+                                    }
+                                    if (stylePillArea.pressed) return Qt.rgba(1, 1, 1, 0.14);
+                                    if (stylePillArea.containsMouse) return Qt.rgba(1, 1, 1, 0.11);
+                                    return Qt.rgba(1, 1, 1, 0.06);
+                                }
+                                antialiasing: true
+
+                                Behavior on color {
+                                    ColorAnimation { duration: Theme.scaledDuration(130); easing.type: Easing.OutCubic }
+                                }
+                                Behavior on scale {
+                                    NumberAnimation { duration: Theme.scaledDuration(90); easing.type: Easing.OutCubic }
+                                }
+
+                                Row {
+                                    id: stylePillRow
+                                    anchors.centerIn: parent
+                                    spacing: 6
+
+                                    Rectangle {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: 10
+                                        height: 10
+                                        radius: 5
+                                        color: stylePill.modelData.hex
+                                        border.width: 1
+                                        border.color: Qt.rgba(1, 1, 1, stylePill.selected ? 0.55 : 0.22)
+                                        antialiasing: true
+                                    }
+
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: stylePill.modelData.label
+                                        color: stylePill.selected
+                                            ? "#FFFFFF"
+                                            : (stylePillArea.containsMouse ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.76))
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: 11
+                                        font.weight: stylePill.selected ? Font.DemiBold : Font.Medium
+                                        textFormat: Text.PlainText
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: stylePillArea
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: WallpaperService.setTouchGridStyle(stylePill.modelData.id)
+                                }
+                            }
+                        }
+                    }
+
+                    // Inline toggles: Tap Ripples · React to Cursor Hover
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 16
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: "Tap Ripples"
+                                color: Qt.rgba(1, 1, 1, 0.88)
+                                font.family: Theme.fontFamily
+                                font.pixelSize: 12
+                                font.weight: Font.Medium
+                                elide: Text.ElideRight
+                                textFormat: Text.PlainText
+                            }
+
+                            SettingsToggle {
+                                checked: WallpaperService.touchGridRipplesEnabled
+                                onToggled: next => WallpaperService.setTouchGridRipplesEnabled(next)
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.preferredWidth: 1
+                            Layout.preferredHeight: 18
+                            color: Qt.rgba(1, 1, 1, 0.08)
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: "React to Cursor Hover"
+                                color: Qt.rgba(1, 1, 1, 0.88)
+                                font.family: Theme.fontFamily
+                                font.pixelSize: 12
+                                font.weight: Font.Medium
+                                elide: Text.ElideRight
+                                textFormat: Text.PlainText
+                            }
+
+                            SettingsToggle {
+                                checked: WallpaperService.touchGridHoverReactive
+                                onToggled: next => WallpaperService.setTouchGridHoverReactive(next)
+                            }
+                        }
+                    }
+
+                    // Inline physics sliders: Grid Spacing (16-40px) · Dot Size (2-7px) · Touch Radius (80-220px)
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 12
+
+                        // Slider 1: Grid Spacing (16..40px)
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 5
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 4
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: "Grid Spacing"
+                                    color: Qt.rgba(1, 1, 1, 0.72)
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: 11
+                                    font.weight: Font.Medium
+                                    elide: Text.ElideRight
+                                    textFormat: Text.PlainText
+                                }
+
+                                Text {
+                                    text: WallpaperService.touchGridSpacing + " px"
+                                    color: Qt.rgba(1, 1, 1, 0.90)
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: 11
+                                    font.weight: Font.DemiBold
+                                    font.features: ({ "tnum": 1 })
+                                    textFormat: Text.PlainText
+                                }
+                            }
+
+                            ReticleSlider {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 20
+                                accentColor: Theme.systemAccent
+                                stepSize: 1.0 / 24.0
+                                value: Math.max(0.0, Math.min(1.0, (WallpaperService.touchGridSpacing - 16) / 24.0))
+                                onMoved: v => WallpaperService.setTouchGridSpacing(Math.round(16 + v * 24))
+                            }
+                        }
+
+                        // Slider 2: Dot Size (2..7px)
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 5
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 4
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: "Dot Size"
+                                    color: Qt.rgba(1, 1, 1, 0.72)
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: 11
+                                    font.weight: Font.Medium
+                                    elide: Text.ElideRight
+                                    textFormat: Text.PlainText
+                                }
+
+                                Text {
+                                    text: WallpaperService.touchGridDotSize.toFixed(1) + " px"
+                                    color: Qt.rgba(1, 1, 1, 0.90)
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: 11
+                                    font.weight: Font.DemiBold
+                                    font.features: ({ "tnum": 1 })
+                                    textFormat: Text.PlainText
+                                }
+                            }
+
+                            ReticleSlider {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 20
+                                accentColor: Theme.systemAccent
+                                stepSize: 0.5 / 5.0
+                                value: Math.max(0.0, Math.min(1.0, (WallpaperService.touchGridDotSize - 2.0) / 5.0))
+                                onMoved: v => WallpaperService.setTouchGridDotSize(2.0 + v * 5.0)
+                            }
+                        }
+
+                        // Slider 3: Touch Radius (80..220px)
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 5
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 4
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: "Touch Radius"
+                                    color: Qt.rgba(1, 1, 1, 0.72)
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: 11
+                                    font.weight: Font.Medium
+                                    elide: Text.ElideRight
+                                    textFormat: Text.PlainText
+                                }
+
+                                Text {
+                                    text: WallpaperService.touchGridRadius + " px"
+                                    color: Qt.rgba(1, 1, 1, 0.90)
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: 11
+                                    font.weight: Font.DemiBold
+                                    font.features: ({ "tnum": 1 })
+                                    textFormat: Text.PlainText
+                                }
+                            }
+
+                            ReticleSlider {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 20
+                                accentColor: Theme.systemAccent
+                                stepSize: 5.0 / 140.0
+                                value: Math.max(0.0, Math.min(1.0, (WallpaperService.touchGridRadius - 80) / 140.0))
+                                onMoved: v => WallpaperService.setTouchGridRadius(Math.round((80 + v * 140) / 5) * 5)
+                            }
+                        }
+                    }
+                }
+
+                // Whisper-thin divider separating TouchGrid from static/GIF wallpaper grid
+                Rectangle {
+                    visible: WallpaperService.wallpapers.length > 0
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 1
+                    color: Qt.rgba(1, 1, 1, 0.07)
+                }
 
                 // Responsive 3-column cached thumbnail grid (NEVER decodes raw .gif in QML)
                 Grid {
@@ -281,7 +734,7 @@ ColumnLayout {
                         delegate: Rectangle {
                             id: wpTile
                             required property var modelData
-                            readonly property bool isSelected: WallpaperService.wallpaperPath === modelData.path
+                            readonly property bool isSelected: !WallpaperService.isTouchGrid && WallpaperService.wallpaperPath === modelData.path
                             readonly property string thumbUrl: {
                                 const _rev = WallpaperService.thumbnailRevision;
                                 return WallpaperService.thumbnailUrlFor(modelData.path);

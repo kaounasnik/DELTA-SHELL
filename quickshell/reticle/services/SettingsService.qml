@@ -43,6 +43,13 @@ Singleton {
     readonly property string uiFont: Settings.uiFont
     readonly property string monoFont: Settings.monoFont
     readonly property string screensaverStyle: Settings.screensaverStyle
+    readonly property bool reduceMotion: Settings.reduceMotion
+    readonly property var inputConfig: Settings.input
+    readonly property var displaysConfig: Settings.displays
+    readonly property var accessibilityConfig: Settings.accessibility
+    readonly property real textScale: Theme.textScale
+    readonly property bool focusRing: !!(Settings.accessibility && Settings.accessibility.focusRing === true)
+    readonly property bool highContrastBorders: !!(Settings.accessibility && Settings.accessibility.highContrastBorders === true)
     readonly property string themeMode: ThemeEngineService.themeMode
 
     // =========================================================================
@@ -93,6 +100,7 @@ Singleton {
         terminal: [],
         fileManager: [],
         editor: [],
+        audioMixer: [],
         imageViewer: [],
         videoPlayer: [],
         audioPlayer: [],
@@ -301,6 +309,49 @@ Singleton {
         Settings.screensaverStyle = next;
         Settings.save();
         return next;
+    }
+
+    function setReduceMotion(val) {
+        const next = !!val;
+        if (Settings.reduceMotion === next) {
+            return next;
+        }
+        Settings.reduceMotion = next;
+        Settings.save();
+        return next;
+    }
+
+    function setAccessibilityOption(key, value) {
+        const k = String(key || "").trim();
+        if (k.length === 0) {
+            return;
+        }
+        if (k === "reduceMotion") {
+            setReduceMotion(value);
+            return;
+        }
+        const next = Object.assign({}, Settings.accessibility || Settings.defaultAccessibilityConfig());
+        next[k] = value;
+        Settings.accessibility = Settings.normalizeAccessibilityConfig(next);
+        Settings.save();
+    }
+
+    function setInputConfig(obj) {
+        if (!obj || typeof obj !== "object") {
+            return;
+        }
+        const next = Object.assign({}, Settings.input || Settings.defaultInputConfig(), obj);
+        Settings.input = Settings.normalizeInputConfig(next);
+        Settings.save();
+    }
+
+    function setDisplaysConfig(obj) {
+        if (!obj || typeof obj !== "object") {
+            return;
+        }
+        const next = Object.assign({}, Settings.displays || Settings.defaultDisplaysConfig(), obj);
+        Settings.displays = Settings.normalizeDisplaysConfig(next);
+        Settings.save();
     }
 
     function refreshFonts() {
@@ -560,8 +611,23 @@ Singleton {
     // =========================================================================
     function _normalizeCategory(categoryId) {
         const c = String(categoryId || "").trim().toLowerCase();
-        if (c === "appearance" || c === "display" || c === "scale" || c === "display-scale" || c === "wallpaper" || c === "theme" || c === "fonts" || c === "screensaver") {
+        if (c === "appearance" || c === "scale" || c === "display-scale" || c === "wallpaper" || c === "theme" || c === "fonts" || c === "screensaver") {
             return "appearance";
+        }
+        if (c === "displays" || c === "display" || c === "monitors" || c === "monitor" || c === "nightlight" || c === "night-light") {
+            return "displays";
+        }
+        if (c === "accessibility" || c === "a11y" || c === "cursor" || c === "motion") {
+            return "accessibility";
+        }
+        if (c === "input" || c === "trackpad" || c === "touchpad" || c === "mouse" || c === "pointer" || c === "keyboard") {
+            return "input";
+        }
+        if (c === "audio-defaults" || c === "audio" || c === "sound" || c === "default-apps" || c === "defaults") {
+            return "audio-defaults";
+        }
+        if (c === "system" || c === "system-about" || c === "hardware" || c === "backup") {
+            return "about";
         }
         if (c === "keybinds" || c === "hotkeys" || c === "keybindings" || c === "keymap") {
             return "keybinds";
@@ -572,7 +638,7 @@ Singleton {
         if (c === "power" || c === "battery" || c === "sleep" || c === "idle" || c === "energy" || c === "power-management") {
             return "power";
         }
-        if (c === "about" || c === "wifi" || c === "bluetooth" || c === "islands" || c === "appearance" || c === "power" || c === "default-apps" || c === "app-shortcuts" || c === "keybinds" || c === "language-region") {
+        if (c === "about" || c === "wifi" || c === "bluetooth" || c === "islands" || c === "appearance" || c === "displays" || c === "accessibility" || c === "input" || c === "audio-defaults" || c === "power" || c === "app-shortcuts" || c === "keybinds" || c === "language-region") {
             return c;
         }
         return "";
@@ -691,7 +757,7 @@ Singleton {
         } else if (catId === "power") {
             PowerService.refreshPowerManagerStatus();
             ScreensaverService.scanScreensavers();
-        } else if (catId === "default-apps") {
+        } else if (catId === "default-apps" || catId === "audio-defaults") {
             refreshDefaultApps();
         } else if (catId === "app-shortcuts") {
             DesktopShortcutsService.refresh();

@@ -75,6 +75,13 @@ ShellRoot {
         id: wallpaperLayer
     }
 
+    // Interactive QML live wallpaper surface (0 RAM / 0 CPU when standard image/GIF wallpaper is active)
+    LazyLoader {
+        id: interactiveWallpaperLoader
+        activeAsync: WallpaperService.wallpaperMode === "touchgrid"
+        source: Qt.resolvedUrl("./overlays/InteractiveWallpaperLayer.qml")
+    }
+
     // Eagerly instantiated primary PanelWindow avoids the LazyLoader bootstrap deadlock
     IslandHost {
         id: islandHost

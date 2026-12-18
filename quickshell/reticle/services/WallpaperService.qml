@@ -12,9 +12,35 @@ Singleton {
     // PUBLIC REACTIVE STATE
     // =========================================================================
     property string wallpaperPath: ""
+    property string wallpaperMode: "image" // "image" | "touchgrid"
+    readonly property bool isTouchGrid: wallpaperMode === "touchgrid"
     readonly property string wallpaperUrl: toFileUrl(wallpaperPath)
-    readonly property bool isGif: isGifPath(wallpaperPath)
+    readonly property bool isGif: !isTouchGrid && isGifPath(wallpaperPath)
     property string transition: "none"
+
+    // Interactive TouchGrid reactive configuration (persisted via Settings / settings.json)
+    readonly property string touchGridStyleId: Settings.touchGridStyleId
+    readonly property int touchGridSpacing: Settings.touchGridSpacing
+    readonly property real touchGridDotSize: Settings.touchGridDotSize
+    readonly property int touchGridRadius: Settings.touchGridRadius
+    readonly property real touchGridBaseOpacity: Settings.touchGridBaseOpacity
+    readonly property bool touchGridRipplesEnabled: Settings.touchGridRipplesEnabled
+    readonly property bool touchGridHoverReactive: Settings.touchGridHoverReactive
+    readonly property string touchGridHighlightHex: {
+        const sid = String(touchGridStyleId || "standard").trim().toLowerCase();
+        if (sid === "sky") return "#2E8BFF";
+        if (sid === "lilac") return "#FF005C";
+        if (sid === "sage") return "#00C4A7";
+        if (sid === "butter") return "#FFC21A";
+        if (sid === "mono") return (Settings.themeMode === "light") ? "#121212" : "#FFFFFF";
+        if (sid === "dynamic") return "";
+        return "#FF0000";
+    }
+    readonly property string touchGridThemeAccentHex: {
+        const sid = String(touchGridStyleId || "standard").trim().toLowerCase();
+        if (sid === "mono") return (Settings.themeMode === "light") ? "#2C2C2E" : "#D1D1D6";
+        return touchGridHighlightHex;
+    }
 
     // Unified catalog: [{ path, name, ext, isGif, isStock, filePath, fileName, fileUrl }]
     property var wallpapers: []
@@ -114,6 +140,13 @@ Singleton {
         "}",
         "scan_one 1 \"$stock_dir\" 1",
         "scan_one 0 \"$user_dir\" 2"
+    ].join("\n")
+
+    readonly property string _clearBackendScript: [
+        "daemon=\"$1\"; cli=\"$2\"; bg=\"$3\"",
+        "if pgrep -x \"$daemon\" >/dev/null 2>&1; then",
+        "  \"$cli\" clear \"$bg\" >/dev/null 2>&1 || true",
+        "fi"
     ].join("\n")
 
     readonly property string _applyGifScript: [
@@ -260,6 +293,99 @@ Singleton {
         }
     }
 
+    function setWallpaperMode(mode, persist) {
+        const shouldPersist = (persist !== false);
+        const nextMode = (String(mode || "image").trim().toLowerCase() === "touchgrid") ? "touchgrid" : "image";
+        const changed = (wallpaperMode !== nextMode);
+
+        wallpaperMode = nextMode;
+
+        if (shouldPersist && Settings.hydrated && Settings.wallpaperMode !== nextMode) {
+            Settings.wallpaperMode = nextMode;
+            Settings.save();
+        }
+
+        if (nextMode === "touchgrid") {
+            _clearBackendForTouchGrid();
+        } else {
+            _lastDaemonAppliedPath = "";
+            if (wallpaperPath.length > 0) {
+                _updateFallbackImage(wallpaperPath);
+                _applyToBackend(wallpaperPath);
+            }
+        }
+        return changed;
+    }
+
+    function activateTouchGrid() {
+        return setWallpaperMode("touchgrid", true);
+    }
+
+    function setTouchGridStyle(styleId) {
+        const cleaned = String(styleId || "standard").trim().toLowerCase();
+        const valid = ["standard", "sky", "lilac", "sage", "butter", "mono", "dynamic"];
+        const next = (valid.indexOf(cleaned) !== -1) ? cleaned : "standard";
+        if (Settings.touchGridStyleId !== next) {
+            Settings.touchGridStyleId = next;
+            Settings.save();
+        }
+        return next;
+    }
+
+    function setTouchGridSpacing(val) {
+        const next = Math.round(Settings.clampNumber(val, 16, 40, 26));
+        if (Settings.touchGridSpacing !== next) {
+            Settings.touchGridSpacing = next;
+            Settings.save();
+        }
+        return next;
+    }
+
+    function setTouchGridDotSize(val) {
+        const next = Math.round(Settings.clampNumber(val, 2, 7, 4.0) * 2.0) / 2.0;
+        if (Math.abs(Settings.touchGridDotSize - next) >= 0.01) {
+            Settings.touchGridDotSize = next;
+            Settings.save();
+        }
+        return next;
+    }
+
+    function setTouchGridRadius(val) {
+        const next = Math.round(Settings.clampNumber(val, 80, 220, 130));
+        if (Settings.touchGridRadius !== next) {
+            Settings.touchGridRadius = next;
+            Settings.save();
+        }
+        return next;
+    }
+
+    function setTouchGridBaseOpacity(val) {
+        const next = Math.round(Settings.clampNumber(val, 0.05, 0.60, 0.18) * 100.0) / 100.0;
+        if (Math.abs(Settings.touchGridBaseOpacity - next) >= 0.005) {
+            Settings.touchGridBaseOpacity = next;
+            Settings.save();
+        }
+        return next;
+    }
+
+    function setTouchGridRipplesEnabled(enabled) {
+        const next = !!enabled;
+        if (Settings.touchGridRipplesEnabled !== next) {
+            Settings.touchGridRipplesEnabled = next;
+            Settings.save();
+        }
+        return next;
+    }
+
+    function setTouchGridHoverReactive(enabled) {
+        const next = !!enabled;
+        if (Settings.touchGridHoverReactive !== next) {
+            Settings.touchGridHoverReactive = next;
+            Settings.save();
+        }
+        return next;
+    }
+
     function setWallpaper(path, persist) {
         const shouldPersist = (persist !== false);
         const clean = stripFileScheme(path);
@@ -267,16 +393,26 @@ Singleton {
             return false;
         }
 
-        const changed = (clean !== wallpaperPath);
+        const wasTouchGrid = (wallpaperMode === "touchgrid");
+        const changed = (clean !== wallpaperPath) || wasTouchGrid;
         wallpaperPath = clean;
+
+        if (wasTouchGrid) {
+            wallpaperMode = "image";
+            _lastDaemonAppliedPath = "";
+            if (shouldPersist && Settings.hydrated && Settings.wallpaperMode !== "image") {
+                Settings.wallpaperMode = "image";
+            }
+        }
 
         // Keep legacy ShellState mirror synchronized (no duplicate persistence loop)
         if (ShellState.currentWallpaper !== clean) {
             ShellState.syncWallpaperFromService(clean);
         }
 
-        if (shouldPersist && Settings.hydrated && Settings.wallpaperPath !== clean) {
+        if (shouldPersist && Settings.hydrated && (Settings.wallpaperPath !== clean || wasTouchGrid)) {
             Settings.wallpaperPath = clean;
+            Settings.wallpaperMode = "image";
             Settings.save();
         }
 
@@ -513,8 +649,29 @@ Singleton {
         greeterSyncProc.running = true;
     }
 
+    function _clearBackendForTouchGrid() {
+        applyRetryTimer.stop();
+        _daemonApplyRetries = 0;
+        _queuedApplyPath = "";
+        _pendingApplyPath = "";
+        _lastDaemonAppliedPath = "";
+        if (applyProc.running) {
+            _supersededApply = true;
+            applyProc.running = false;
+        }
+        if (!daemonAvailable || _cliBin.length === 0 || _daemonBin.length === 0) {
+            return;
+        }
+        const bgHex = (Settings.themeMode === "light") ? "f3f2ee" : "121212";
+        if (clearProc.running) {
+            clearProc.running = false;
+        }
+        clearProc.command = ["sh", "-c", _clearBackendScript, "_", _daemonBin, _cliBin, bgHex];
+        clearProc.running = true;
+    }
+
     function _applyToBackend(path) {
-        if (!path || path.length === 0) {
+        if (!path || path.length === 0 || wallpaperMode === "touchgrid") {
             return;
         }
         if (!daemonAvailable) {
@@ -580,6 +737,20 @@ Singleton {
 
         _initialApplied = true;
         hydrated = true;
+
+        const savedMode = (Settings.wallpaperMode === "touchgrid") ? "touchgrid" : "image";
+        wallpaperMode = savedMode;
+
+        if (savedMode === "touchgrid") {
+            if (candidate.length > 0) {
+                wallpaperPath = candidate;
+                if (ShellState.currentWallpaper !== candidate) {
+                    ShellState.syncWallpaperFromService(candidate);
+                }
+            }
+            _clearBackendForTouchGrid();
+            return;
+        }
 
         if (candidate.length > 0) {
             const shouldPersist = (Settings.wallpaperPath.length === 0);
@@ -724,8 +895,15 @@ Singleton {
 
         function onWallpaperPathChanged() {
             const external = svc.stripFileScheme(Settings.wallpaperPath);
-            if (svc.hydrated && external.length > 0 && external !== svc.wallpaperPath) {
+            if (svc.hydrated && svc.wallpaperMode !== "touchgrid" && external.length > 0 && external !== svc.wallpaperPath) {
                 svc.setWallpaper(external, false);
+            }
+        }
+
+        function onWallpaperModeChanged() {
+            const externalMode = (Settings.wallpaperMode === "touchgrid") ? "touchgrid" : "image";
+            if (svc.hydrated && externalMode !== svc.wallpaperMode) {
+                svc.setWallpaperMode(externalMode, false);
             }
         }
     }
@@ -829,7 +1007,7 @@ Singleton {
                     svc._daemonBin = parts[2];
                     svc.daemonAvailable = true;
                     svc.daemonActive = (parts[3] === "1");
-                    if (!svc.daemonActive) {
+                    if (!svc.daemonActive && Settings.wallpaperMode !== "touchgrid") {
                         svc._ensureDaemonRunning();
                     }
                 } else {
@@ -964,6 +1142,10 @@ Singleton {
     }
 
     Process {
+        id: clearProc
+    }
+
+    Process {
         id: greeterSyncProc
     }
 
@@ -1000,6 +1182,7 @@ Singleton {
         thumbProc.running = false;
         warmRenderProc.running = false;
         frame0Proc.running = false;
+        clearProc.running = false;
         greeterSyncProc.running = false;
         scanProc.running = false;
     }

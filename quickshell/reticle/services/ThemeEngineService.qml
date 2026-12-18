@@ -37,6 +37,7 @@ Singleton {
     readonly property string paletteFilePath: Settings.configDir + "/theme_palette.json"
 
     property string _queuedWallpaper: ""
+    property string _queuedAccentHex: ""
     property bool _queuedPropagateOnly: false
     property string _lastExtractedWallpaper: ""
     property bool _startupPropagated: false
@@ -62,7 +63,14 @@ Singleton {
             Settings.save();
         }
         _pushToTheme();
-        if (next && WallpaperService.wallpaperPath.length > 0) {
+        if (next && WallpaperService.isTouchGrid) {
+            const tgHex = WallpaperService.touchGridThemeAccentHex;
+            if (tgHex.length > 0) {
+                _scheduleAccentHex(tgHex);
+            } else {
+                _schedulePropagateOnly();
+            }
+        } else if (next && WallpaperService.wallpaperPath.length > 0) {
             _scheduleExtract(WallpaperService.wallpaperPath, true);
         } else {
             _schedulePropagateOnly();
@@ -78,8 +86,12 @@ Singleton {
             Settings.save();
         }
         _pushToTheme();
+        if (WallpaperService.isTouchGrid && dynamicThemeEnabled && WallpaperService.touchGridThemeAccentHex.length > 0) {
+            _scheduleAccentHex(WallpaperService.touchGridThemeAccentHex);
+            return next;
+        }
         const wp = WallpaperService.stripFileScheme(WallpaperService.wallpaperPath);
-        if (wp.length > 0) {
+        if (wp.length > 0 && !WallpaperService.isTouchGrid) {
             _scheduleExtract(wp, true);
         } else {
             _schedulePropagateOnly();
@@ -114,11 +126,27 @@ Singleton {
 
     function reapply() {
         _pushToTheme();
-        if (dynamicThemeEnabled && WallpaperService.wallpaperPath.length > 0) {
+        if (dynamicThemeEnabled && WallpaperService.isTouchGrid) {
+            const tgHex = WallpaperService.touchGridThemeAccentHex;
+            if (tgHex.length > 0) {
+                _scheduleAccentHex(tgHex);
+                return;
+            }
+        }
+        if (dynamicThemeEnabled && !WallpaperService.isTouchGrid && WallpaperService.wallpaperPath.length > 0) {
             _scheduleExtract(WallpaperService.wallpaperPath, true);
         } else {
             _schedulePropagateOnly();
         }
+    }
+
+    function syncForAccentHex(hexColor) {
+        const cleaned = String(hexColor || "").trim().toUpperCase();
+        if (!/^#[0-9A-F]{6}$/.test(cleaned)) {
+            return false;
+        }
+        _scheduleAccentHex(cleaned);
+        return true;
     }
 
     // =========================================================================
@@ -161,7 +189,19 @@ Singleton {
         if (!forceRun && clean === _lastExtractedWallpaper && palette && palette.dark) {
             return;
         }
+        _queuedAccentHex = "";
         _queuedWallpaper = clean;
+        _queuedPropagateOnly = false;
+        extractDebounce.restart();
+    }
+
+    function _scheduleAccentHex(hexColor) {
+        const cleaned = String(hexColor || "").trim().toUpperCase();
+        if (!/^#[0-9A-F]{6}$/.test(cleaned)) {
+            return;
+        }
+        _queuedWallpaper = "";
+        _queuedAccentHex = cleaned;
         _queuedPropagateOnly = false;
         extractDebounce.restart();
     }
@@ -173,6 +213,24 @@ Singleton {
 
     function _runPendingTask() {
         if (extractProc.running) {
+            return;
+        }
+
+        if (_queuedAccentHex.length > 0) {
+            const accentHex = _queuedAccentHex;
+            _queuedAccentHex = "";
+            _queuedWallpaper = "";
+            _queuedPropagateOnly = false;
+            extracting = true;
+            lastError = "";
+            extractProc.command = [
+                "python3", scriptPath,
+                "--mode", themeMode,
+                "--dynamic", dynamicThemeEnabled ? "true" : "false",
+                "--manual-accent", manualAccent,
+                "--accent-hex", accentHex
+            ];
+            extractProc.running = true;
             return;
         }
 
@@ -204,7 +262,10 @@ Singleton {
                 "--dynamic", dynamicThemeEnabled ? "true" : "false",
                 "--manual-accent", manualAccent
             ];
-            if (wp.length > 0) {
+            if (WallpaperService.isTouchGrid && dynamicThemeEnabled && WallpaperService.touchGridThemeAccentHex.length > 0) {
+                cmd.push("--accent-hex");
+                cmd.push(WallpaperService.touchGridThemeAccentHex);
+            } else if (!WallpaperService.isTouchGrid && wp.length > 0) {
                 cmd.push("--wallpaper");
                 cmd.push(wp);
             }
@@ -278,6 +339,9 @@ Singleton {
         target: WallpaperService
 
         function onWallpaperPathChanged() {
+            if (WallpaperService.isTouchGrid) {
+                return;
+            }
             const wp = WallpaperService.wallpaperPath;
             if (wp.length > 0) {
                 // If cached palette already matches on initial startup hydration, defer background sync to idle
@@ -290,6 +354,33 @@ Singleton {
                     svc._scheduleExtract(wp, true);
                 } else {
                     svc._schedulePropagateOnly();
+                }
+            }
+        }
+
+        function onWallpaperModeChanged() {
+            svc._applyBlackCompositorCanvas();
+            if (WallpaperService.isTouchGrid) {
+                if (svc.dynamicThemeEnabled && WallpaperService.touchGridThemeAccentHex.length > 0) {
+                    svc._scheduleAccentHex(WallpaperService.touchGridThemeAccentHex);
+                } else {
+                    svc._schedulePropagateOnly();
+                }
+            } else {
+                const wp = WallpaperService.wallpaperPath;
+                if (svc.dynamicThemeEnabled && wp.length > 0) {
+                    svc._scheduleExtract(wp, true);
+                } else {
+                    svc._schedulePropagateOnly();
+                }
+            }
+        }
+
+        function onTouchGridStyleIdChanged() {
+            if (WallpaperService.isTouchGrid && svc.dynamicThemeEnabled) {
+                const tgHex = WallpaperService.touchGridThemeAccentHex;
+                if (tgHex.length > 0) {
+                    svc._scheduleAccentHex(tgHex);
                 }
             }
         }
@@ -329,7 +420,14 @@ Singleton {
             }
             svc._startupPropagated = true;
             svc._applyBlackCompositorCanvas();
-            if (svc.dynamicThemeEnabled && WallpaperService.wallpaperPath.length > 0
+            if (svc.dynamicThemeEnabled && WallpaperService.isTouchGrid) {
+                const tgHex = WallpaperService.touchGridThemeAccentHex;
+                if (tgHex.length > 0 && svc.paletteSource !== "touchgrid") {
+                    svc._scheduleAccentHex(tgHex);
+                } else if (!svc.palette || !svc.palette.dark) {
+                    svc._schedulePropagateOnly();
+                }
+            } else if (svc.dynamicThemeEnabled && WallpaperService.wallpaperPath.length > 0
                 && WallpaperService.wallpaperPath !== svc._lastExtractedWallpaper) {
                 svc._scheduleExtract(WallpaperService.wallpaperPath, true);
             } else if (!svc.palette || !svc.palette.dark) {
@@ -366,8 +464,8 @@ Singleton {
                 svc.lastError = err.length > 0 ? err : ("Theme extraction exited with code " + exitCode);
                 console.warn("[Reticle:ThemeEngine]", svc.lastError);
             }
-            // If another wallpaper/mode change arrived mid-extraction, run it now
-            if (svc._queuedWallpaper.length > 0 || svc._queuedPropagateOnly) {
+            // If another wallpaper/mode/style change arrived mid-extraction, run it now
+            if (svc._queuedAccentHex.length > 0 || svc._queuedWallpaper.length > 0 || svc._queuedPropagateOnly) {
                 extractDebounce.restart();
             }
         }

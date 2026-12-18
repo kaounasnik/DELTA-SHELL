@@ -8,3 +8,8 @@ DefaultAppsPage 1.0 DefaultAppsPage.qml
 AppShortcutsPage 1.0 AppShortcutsPage.qml
 KeybindsPage 1.0 KeybindsPage.qml
 LanguageRegionPage 1.0 LanguageRegionPage.qml
+InputPage 1.0 InputPage.qml
+DisplaysPage 1.0 DisplaysPage.qml
+AccessibilityPage 1.0 AccessibilityPage.qml
+AudioDefaultsPage 1.0 AudioDefaultsPage.qml
+SystemAboutPage 1.0 SystemAboutPage.qml

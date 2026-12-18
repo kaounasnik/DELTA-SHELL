@@ -16,6 +16,7 @@ CATEGORIES = [
     "terminal",
     "fileManager",
     "editor",
+    "audioMixer",
     "imageViewer",
     "videoPlayer",
     "audioPlayer",
@@ -201,6 +202,13 @@ def categorize_apps(apps: dict[str, dict[str, Any]]) -> dict[str, list[dict[str,
             or any(w in (name_low + " " + id_low) for w in ("okular", "zathura", "evince", "papers", "mupdf", "sioyek", "atril", "xreader", "pdf"))
         )
 
+        is_audio_mixer = (
+            "AudioVideo" in cats and "Mixer" in cats
+        ) or any(
+            w in (name_low + " " + id_low)
+            for w in ("pwvucontrol", "pavucontrol", "qpwgraph", "helvum", "easyeffects", "alsamixer")
+        )
+
         item = {
             "id": app["id"],
             "name": app["name"],
@@ -225,6 +233,8 @@ def categorize_apps(apps: dict[str, dict[str, Any]]) -> dict[str, list[dict[str,
             buckets["audioPlayer"].append(item)
         if is_pdf_viewer:
             buckets["pdfViewer"].append(item)
+        if is_audio_mixer:
+            buckets["audioMixer"].append(item)
 
     for cat in CATEGORIES:
         buckets[cat].sort(key=lambda x: x["name"].lower())
@@ -324,6 +334,10 @@ def detect_xdg_default(
         for preferred in ("kitty.desktop", "ghostty.desktop", "alacritty.desktop", "foot.desktop", "org.kde.konsole.desktop"):
             if preferred in apps:
                 return preferred
+    elif category == "audioMixer":
+        for preferred in ("com.saivert.pwvucontrol.desktop", "pwvucontrol.desktop", "org.pulseaudio.pavucontrol.desktop", "pavucontrol.desktop"):
+            if preferred in apps:
+                return preferred
     return ""
 
 
@@ -341,10 +355,27 @@ def build_defaults(
     for cat in CATEGORIES:
         saved_entry = saved_defaults.get(cat)
         desktop_id = ""
+        custom_exec = ""
+        custom_name = ""
         if isinstance(saved_entry, dict):
             desktop_id = str(saved_entry.get("id") or "").strip()
+            custom_exec = str(saved_entry.get("exec") or "").strip()
+            custom_name = str(saved_entry.get("name") or "").strip()
         elif isinstance(saved_entry, str):
-            desktop_id = saved_entry.strip()
+            raw_str = saved_entry.strip()
+            if raw_str.endswith(".desktop"):
+                desktop_id = raw_str
+            else:
+                custom_exec = raw_str
+                custom_name = raw_str
+
+        if not desktop_id and custom_exec:
+            defaults[cat] = {
+                "id": "",
+                "name": custom_name or custom_exec,
+                "exec": custom_exec,
+            }
+            continue
 
         if not desktop_id or desktop_id not in apps:
             detected = detect_xdg_default(cat, apps, mime_defaults)

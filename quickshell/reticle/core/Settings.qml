@@ -51,6 +51,7 @@ Singleton {
 
     // Phase 7: Wallpaper Engine, Dynamic Theme Engine, Fonts & Screensaver persistent schema
     property string wallpaperPath: ""
+    property string wallpaperMode: "image"
     property string wallpaperTransition: "none"
     property bool dynamicThemeEnabled: true
     property string themeMode: "dark"
@@ -59,8 +60,118 @@ Singleton {
     property string monoFont: ""
     property string screensaverStyle: "radar"
 
+    // Interactive TouchGrid live wallpaper & Accessibility persistent schema
+    property bool reduceMotion: false
+    property string touchGridStyleId: "standard"
+    property int touchGridSpacing: 26
+    property real touchGridDotSize: 4.0
+    property int touchGridRadius: 130
+    property real touchGridBaseOpacity: 0.18
+    property bool touchGridRipplesEnabled: true
+    property bool touchGridHoverReactive: true
+
     // Phase 9: Power Management, Hypridle Timers, Screensaver Grace & Battery Charge Thresholds
     property var power: defaultPowerConfig()
+
+    // Mainstream Settings Overhaul: Input, Displays & Accessibility persistent schema
+    property var input: defaultInputConfig()
+    property var displays: defaultDisplaysConfig()
+    property var accessibility: defaultAccessibilityConfig()
+
+    function defaultInputConfig() {
+        return {
+            naturalScroll: true,
+            tapToClick: true,
+            disableWhileTyping: true,
+            touchpadSensitivity: 0.0,
+            touchpadScrollFactor: 1.0,
+            swipe3FingerWorkspace: false,
+            mouseSensitivity: 0.0,
+            accelProfile: "flat",
+            leftHanded: false,
+            middleClickPaste: false,
+            kbLayout: "us,gr",
+            kbSwitchShortcut: "grp:alt_shift_toggle",
+            capsLockBehavior: "default",
+            repeatRate: 25,
+            repeatDelay: 600,
+            numlockByDefault: false
+        };
+    }
+
+    function normalizeInputConfig(raw) {
+        const out = defaultInputConfig();
+        if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+            return out;
+        }
+        if (typeof raw.naturalScroll === "boolean") out.naturalScroll = raw.naturalScroll;
+        if (typeof raw.tapToClick === "boolean") out.tapToClick = raw.tapToClick;
+        if (typeof raw.disableWhileTyping === "boolean") out.disableWhileTyping = raw.disableWhileTyping;
+        if (typeof raw.swipe3FingerWorkspace === "boolean") out.swipe3FingerWorkspace = raw.swipe3FingerWorkspace;
+        if (typeof raw.leftHanded === "boolean") out.leftHanded = raw.leftHanded;
+        if (typeof raw.middleClickPaste === "boolean") out.middleClickPaste = raw.middleClickPaste;
+        if (typeof raw.numlockByDefault === "boolean") out.numlockByDefault = raw.numlockByDefault;
+        out.touchpadSensitivity = Math.round(clampNumber(raw.touchpadSensitivity, -1.0, 1.0, out.touchpadSensitivity) * 100) / 100;
+        out.touchpadScrollFactor = Math.round(clampNumber(raw.touchpadScrollFactor, 0.3, 2.0, out.touchpadScrollFactor) * 100) / 100;
+        out.mouseSensitivity = Math.round(clampNumber(raw.mouseSensitivity, -1.0, 1.0, out.mouseSensitivity) * 100) / 100;
+        const ap = String(raw.accelProfile || out.accelProfile).trim().toLowerCase();
+        out.accelProfile = (ap === "adaptive" || ap === "flat") ? ap : "flat";
+        const kl = String(raw.kbLayout || out.kbLayout).trim();
+        if (kl.length > 0) out.kbLayout = kl;
+        const ks = String(raw.kbSwitchShortcut !== undefined ? raw.kbSwitchShortcut : out.kbSwitchShortcut).trim();
+        out.kbSwitchShortcut = (ks === "grp:win_space_toggle") ? "grp:alt_shift_toggle" : ks;
+        const cb = String(raw.capsLockBehavior || out.capsLockBehavior).trim().toLowerCase();
+        out.capsLockBehavior = (cb === "default" || cb === "escape" || cb === "ctrl" || cb === "swap_esc") ? cb : "default";
+        out.repeatRate = Math.round(clampNumber(raw.repeatRate, 15, 60, out.repeatRate));
+        out.repeatDelay = Math.round(clampNumber(raw.repeatDelay, 150, 600, out.repeatDelay));
+        return out;
+    }
+
+    function defaultDisplaysConfig() {
+        return {
+            monitors: ({}),
+            vrrMode: 0,
+            nightLightEnabled: false,
+            nightLightKelvin: 4200
+        };
+    }
+
+    function normalizeDisplaysConfig(raw) {
+        const out = defaultDisplaysConfig();
+        if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+            return out;
+        }
+        if (raw.monitors && typeof raw.monitors === "object" && !Array.isArray(raw.monitors)) {
+            out.monitors = Object.assign({}, raw.monitors);
+        }
+        out.vrrMode = Math.round(clampNumber(raw.vrrMode, 0, 2, out.vrrMode));
+        if (typeof raw.nightLightEnabled === "boolean") out.nightLightEnabled = raw.nightLightEnabled;
+        out.nightLightKelvin = Math.round(clampNumber(raw.nightLightKelvin, 2500, 6000, out.nightLightKelvin));
+        return out;
+    }
+
+    function defaultAccessibilityConfig() {
+        return {
+            textScale: 1.0,
+            cursorSize: 24,
+            cursorTheme: "",
+            highContrastBorders: false,
+            focusRing: false
+        };
+    }
+
+    function normalizeAccessibilityConfig(raw) {
+        const out = defaultAccessibilityConfig();
+        if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+            return out;
+        }
+        out.textScale = Math.round(clampNumber(raw.textScale, 0.85, 1.35, out.textScale) * 100) / 100;
+        out.cursorSize = Math.round(clampNumber(raw.cursorSize, 18, 48, out.cursorSize));
+        if (typeof raw.cursorTheme === "string") out.cursorTheme = raw.cursorTheme.trim();
+        if (typeof raw.highContrastBorders === "boolean") out.highContrastBorders = raw.highContrastBorders;
+        if (typeof raw.focusRing === "boolean") out.focusRing = raw.focusRing;
+        return out;
+    }
 
     function defaultPowerConfig() {
         return {
@@ -278,6 +389,8 @@ Singleton {
         settings.wallpaperPath = (typeof settingsAdapter.wallpaperPath === "string")
             ? settingsAdapter.wallpaperPath.trim()
             : "";
+        const rawWpMode = String(settingsAdapter.wallpaperMode || "image").trim().toLowerCase();
+        settings.wallpaperMode = (rawWpMode === "touchgrid") ? "touchgrid" : "image";
         const rawTrans = String(settingsAdapter.wallpaperTransition || "none").trim().toLowerCase();
         const validTrans = ["none", "wipe", "grow", "fade", "outer", "any", "simple", "wave", "center", "left", "right", "top", "bottom"];
         settings.wallpaperTransition = (validTrans.indexOf(rawTrans) !== -1) ? rawTrans : "none";
@@ -291,8 +404,25 @@ Singleton {
         const rawSaver = String(settingsAdapter.screensaverStyle || "radar").trim();
         settings.screensaverStyle = rawSaver.length > 0 ? rawSaver : "radar";
 
+        // Interactive TouchGrid & Accessibility hydration
+        settings.reduceMotion = settingsAdapter.reduceMotion === true;
+        const rawTgStyle = String(settingsAdapter.touchGridStyleId || "standard").trim().toLowerCase();
+        const validTgStyles = ["standard", "sky", "lilac", "sage", "butter", "mono", "dynamic"];
+        settings.touchGridStyleId = (validTgStyles.indexOf(rawTgStyle) !== -1) ? rawTgStyle : "standard";
+        settings.touchGridSpacing = Math.round(clampNumber(settingsAdapter.touchGridSpacing, 16, 40, 26));
+        settings.touchGridDotSize = Math.round(clampNumber(settingsAdapter.touchGridDotSize, 2, 7, 4.0) * 2.0) / 2.0;
+        settings.touchGridRadius = Math.round(clampNumber(settingsAdapter.touchGridRadius, 80, 220, 130));
+        settings.touchGridBaseOpacity = Math.round(clampNumber(settingsAdapter.touchGridBaseOpacity, 0.05, 0.60, 0.18) * 100.0) / 100.0;
+        settings.touchGridRipplesEnabled = settingsAdapter.touchGridRipplesEnabled !== false;
+        settings.touchGridHoverReactive = settingsAdapter.touchGridHoverReactive !== false;
+
         // Phase 9 schema hydration (fresh installs inherit recommended defaults)
         settings.power = normalizePowerConfig(settingsAdapter.power);
+
+        // Mainstream Settings Overhaul hydration
+        settings.input = normalizeInputConfig(settingsAdapter.input);
+        settings.displays = normalizeDisplaysConfig(settingsAdapter.displays);
+        settings.accessibility = normalizeAccessibilityConfig(settingsAdapter.accessibility);
     }
 
     function nextShadeOpacity() {
@@ -360,6 +490,7 @@ Singleton {
         settingsAdapter.instagramUrl = settings.instagramUrl;
         settingsAdapter.contactEmail = settings.contactEmail;
         settingsAdapter.wallpaperPath = settings.wallpaperPath;
+        settingsAdapter.wallpaperMode = settings.wallpaperMode;
         settingsAdapter.wallpaperTransition = settings.wallpaperTransition;
         settingsAdapter.dynamicThemeEnabled = settings.dynamicThemeEnabled;
         settingsAdapter.themeMode = settings.themeMode;
@@ -367,7 +498,18 @@ Singleton {
         settingsAdapter.uiFont = settings.uiFont;
         settingsAdapter.monoFont = settings.monoFont;
         settingsAdapter.screensaverStyle = settings.screensaverStyle;
+        settingsAdapter.reduceMotion = settings.reduceMotion;
+        settingsAdapter.touchGridStyleId = settings.touchGridStyleId;
+        settingsAdapter.touchGridSpacing = settings.touchGridSpacing;
+        settingsAdapter.touchGridDotSize = settings.touchGridDotSize;
+        settingsAdapter.touchGridRadius = settings.touchGridRadius;
+        settingsAdapter.touchGridBaseOpacity = settings.touchGridBaseOpacity;
+        settingsAdapter.touchGridRipplesEnabled = settings.touchGridRipplesEnabled;
+        settingsAdapter.touchGridHoverReactive = settings.touchGridHoverReactive;
         settingsAdapter.power = normalizePowerConfig(settings.power);
+        settingsAdapter.input = normalizeInputConfig(settings.input);
+        settingsAdapter.displays = normalizeDisplaysConfig(settings.displays);
+        settingsAdapter.accessibility = normalizeAccessibilityConfig(settings.accessibility);
 
         settings.ignoreFileEvents = true;
         ignoreResetTimer.restart();
@@ -456,6 +598,7 @@ Singleton {
             property string instagramUrl: "https://instagram.com/"
             property string contactEmail: ""
             property string wallpaperPath: ""
+            property string wallpaperMode: "image"
             property string wallpaperTransition: "none"
             property bool dynamicThemeEnabled: true
             property string themeMode: "dark"
@@ -463,7 +606,18 @@ Singleton {
             property string uiFont: ""
             property string monoFont: ""
             property string screensaverStyle: "radar"
+            property bool reduceMotion: false
+            property string touchGridStyleId: "standard"
+            property int touchGridSpacing: 26
+            property real touchGridDotSize: 4.0
+            property int touchGridRadius: 130
+            property real touchGridBaseOpacity: 0.18
+            property bool touchGridRipplesEnabled: true
+            property bool touchGridHoverReactive: true
             property var power: ({})
+            property var input: ({})
+            property var displays: ({})
+            property var accessibility: ({})
         }
     }
 }

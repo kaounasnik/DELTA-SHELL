@@ -36,7 +36,6 @@ PanelWindow {
     readonly property bool inHomeMode: selectedCategory === "Home" && !isSearching
     readonly property bool homeProbesActive: ShellState.controlCenterOpen && probesActive && inHomeMode
 
-    property real measuredHomeW: 0
     property real measuredHomeH: 0
 
     readonly property var homeEstBounds: {
@@ -67,16 +66,18 @@ PanelWindow {
     }
 
     readonly property int homeItemCount: (HomeProfilesService.activeItems || []).length
-    readonly property real resolvedHomeBoardW: measuredHomeW > 0 ? measuredHomeW : homeEstBounds.width
     readonly property real resolvedHomeBoardH: measuredHomeH > 0 ? measuredHomeH : homeEstBounds.height
 
-    // Single locked shade width wide enough for the widest tab (zero horizontal resize across tab switches)
-    readonly property int fixedShadeWidth: {
+    // Single locked even-pixel shade width wide enough for the widest tab (zero horizontal resize across tab switches)
+    readonly property int minCategoryStripWidth: Math.ceil(categoryRow.implicitWidth) + 32
+    readonly property int rawFixedShadeWidth: {
+        const floorW = Math.max(baseShadeWidth, minCategoryStripWidth);
         if (homeItemCount === 0) {
-            return baseShadeWidth;
+            return Math.min(maxHomeShadeWidth, floorW);
         }
-        return Math.max(baseShadeWidth, Math.min(maxHomeShadeWidth, Math.ceil(homeEstBounds.width) + 32));
+        return Math.max(floorW, Math.min(maxHomeShadeWidth, Math.ceil(homeEstBounds.width) + 32));
     }
+    readonly property int fixedShadeWidth: rawFixedShadeWidth + (rawFixedShadeWidth % 2)
 
     onHomeProbesActiveChanged: HomeProfilesService.setControlCenterBoardVisible(homeProbesActive)
 
@@ -94,12 +95,10 @@ PanelWindow {
     Connections {
         target: HomeProfilesService
         function onActiveProfileIdChanged() {
-            ccWindow.measuredHomeW = 0;
             ccWindow.measuredHomeH = 0;
         }
         function onProfilesChanged() {
             if ((HomeProfilesService.activeItems || []).length === 0) {
-                ccWindow.measuredHomeW = 0;
                 ccWindow.measuredHomeH = 0;
             }
         }
@@ -254,6 +253,7 @@ PanelWindow {
     }
 
     onSelectedCategoryChanged: {
+        tileGrid.contentY = 0;
         if (ShellState.controlCenterOpen && slideProgress > 0.1) {
             tabFadeAnim.restart();
         }
@@ -285,11 +285,14 @@ PanelWindow {
         }
     }
 
-    // Single unified GPU-composited root card container (no mask churn, no child state jumps)
+    // Single unified GPU-composited root card container locked to fixedShadeWidth (no horizontal resize or layout stretch)
     Item {
         id: shadeContainer
 
-        anchors.fill: parent
+        anchors.top: parent.top
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: ccWindow.fixedShadeWidth
+        height: Math.max(1, ccWindow.shadeHeight)
         opacity: ccWindow.slideProgress
         scale: 0.96 + 0.04 * ccWindow.slideProgress
         transformOrigin: Item.Top
@@ -368,16 +371,13 @@ PanelWindow {
                             }
 
                             Rectangle {
-                                implicitWidth: activeCountLabel.implicitWidth + 14
+                                implicitWidth: activeCountLabel.implicitWidth + 16
                                 implicitHeight: 20
                                 radius: 10
                                 color: ccWindow.activeCount > 0
-                                    ? Theme.accentSurface(Theme.telemetry, 0.22)
-                                    : Theme.tileOffBg
-                                border.width: 1
-                                border.color: ccWindow.activeCount > 0
-                                    ? Theme.accentSurface(Theme.telemetry, 0.50)
-                                    : Theme.borderHairline
+                                    ? Theme.accentSurface(Theme.telemetry, 0.18)
+                                    : Qt.rgba(1, 1, 1, 0.08)
+                                antialiasing: true
 
                                 Text {
                                     id: activeCountLabel
@@ -386,6 +386,8 @@ PanelWindow {
                                     color: ccWindow.activeCount > 0 ? Theme.telemetry : Theme.textMuted
                                     font.family: Theme.fontFamily
                                     font.pixelSize: Theme.fontXs
+                                    font.weight: Font.Medium
+                                    font.features: ({ "tnum": 1 })
                                     textFormat: Text.PlainText
                                 }
                             }
@@ -511,7 +513,7 @@ PanelWindow {
                                         text: modelData
                                     }
 
-                                    width: Math.ceil(tabLabelMetrics.width) + 12
+                                    width: Math.ceil(Math.max(tabLabelMetrics.width, tabLabelMetrics.advanceWidth)) + 16
                                     height: 26
                                     radius: 13
                                     color: selected
@@ -545,10 +547,15 @@ PanelWindow {
                                         hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
                                         onClicked: {
+                                            const wasSearching = ccWindow.isSearching;
+                                            const sameCategory = ccWindow.selectedCategory === modelData;
                                             ccWindow.selectedCategory = modelData;
-                                            if (ccWindow.isSearching) {
+                                            if (wasSearching) {
                                                 searchInput.text = "";
                                                 keyScope.forceActiveFocus();
+                                                if (sameCategory && ShellState.controlCenterOpen && ccWindow.slideProgress > 0.1) {
+                                                    tabFadeAnim.restart();
+                                                }
                                             }
                                         }
                                     }
@@ -582,7 +589,8 @@ PanelWindow {
                             id: tileGrid
                             visible: !ccWindow.inHomeMode
                             anchors.fill: parent
-                            anchors.rightMargin: 8
+                            anchors.leftMargin: 4
+                            anchors.rightMargin: 4
                             clip: true
                             interactive: ccWindow.gridOverflows
                             boundsBehavior: Flickable.StopAtBounds
@@ -833,7 +841,6 @@ PanelWindow {
                 if (ccCardRepeater.count === 0) {
                     canvasNeededW = 0;
                     canvasNeededH = 0;
-                    ccWindow.measuredHomeW = 0;
                     ccWindow.measuredHomeH = 0;
                     return;
                 }
@@ -847,7 +854,6 @@ PanelWindow {
                 }
                 canvasNeededW = maxR;
                 canvasNeededH = maxB;
-                ccWindow.measuredHomeW = maxR;
                 ccWindow.measuredHomeH = maxB;
             }
 

@@ -34,3 +34,4 @@ ScreensaverHost 1.0 ScreensaverHost.qml
 ClipboardIcon 1.0 ClipboardIcon.qml
 ScreenshotIcon 1.0 ScreenshotIcon.qml
 KeybindsReferenceView 1.0 KeybindsReferenceView.qml
+TouchGridWallpaper 1.0 TouchGridWallpaper.qml

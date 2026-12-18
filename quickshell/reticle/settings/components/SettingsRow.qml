@@ -96,16 +96,22 @@ Item {
         radius: 10
         visible: row.highlightAlpha > 0.002
         color: Theme.accentSurface(Theme.toggleActiveBlue, row.highlightAlpha)
+        border.width: Theme.focusRingEnabled ? 1.5 : 0
+        border.color: Theme.focusRingEnabled ? Theme.focusRingColor : "transparent"
         antialiasing: true
     }
 
-    // Subtle hover wash for clickable rows
+    // Subtle hover wash for clickable rows (plus high-visibility keyboard focus ring when enabled)
     Rectangle {
         anchors.fill: parent
         anchors.margins: 2
         radius: 10
-        visible: row.interactive && rowClickArea.containsMouse
-        color: Qt.rgba(1, 1, 1, rowClickArea.pressed ? 0.08 : 0.045)
+        visible: (row.interactive && rowClickArea.containsMouse) || (Theme.focusRingEnabled && row.activeFocus)
+        color: (row.interactive && rowClickArea.containsMouse)
+            ? Qt.rgba(1, 1, 1, rowClickArea.pressed ? 0.08 : 0.045)
+            : "transparent"
+        border.width: (Theme.focusRingEnabled && row.activeFocus) ? 1.5 : 0
+        border.color: (Theme.focusRingEnabled && row.activeFocus) ? Theme.focusRingColor : "transparent"
         antialiasing: true
     }
 

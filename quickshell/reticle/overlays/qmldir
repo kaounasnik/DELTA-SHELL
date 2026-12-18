@@ -2,3 +2,4 @@ ClipboardOverlay 1.0 ClipboardOverlay.qml
 ScreenshotOverlay 1.0 ScreenshotOverlay.qml
 EmojiOverlay 1.0 EmojiOverlay.qml
 ScreensaverOverlay 1.0 ScreensaverOverlay.qml
+InteractiveWallpaperLayer 1.0 InteractiveWallpaperLayer.qml

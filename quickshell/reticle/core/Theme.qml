@@ -266,10 +266,21 @@ Singleton {
     readonly property string monoFontFamily: (Settings.monoFont && Settings.monoFont.trim().length > 0)
         ? Settings.monoFont.trim()
         : defaultMonoFontFamily
-    readonly property int fontXs: 10
-    readonly property int fontSm: 12
-    readonly property int fontMd: 14
-    readonly property int fontLg: 18
+    readonly property real textScale: {
+        const ts = Settings.accessibility ? Number(Settings.accessibility.textScale) : 1.0;
+        return (!isNaN(ts) && isFinite(ts) && ts >= 0.85 && ts <= 1.35) ? ts : 1.0;
+    }
+    readonly property bool focusRingEnabled: !!(Settings.accessibility && Settings.accessibility.focusRing === true)
+    readonly property color focusRingColor: toggleActiveBlue
+
+    function scaledFont(basePx) {
+        return Math.max(9, Math.round(Number(basePx) * textScale));
+    }
+
+    readonly property int fontXs: scaledFont(10)
+    readonly property int fontSm: scaledFont(12)
+    readonly property int fontMd: scaledFont(14)
+    readonly property int fontLg: scaledFont(18)
     readonly property var fontSize: ({
         xs: fontXs,
         sm: fontSm,
@@ -286,6 +297,9 @@ Singleton {
 
     // Geometry & Motion (live-bound to Settings)
     function scaledDuration(baseMs) {
+        if (Settings.reduceMotion) {
+            return Math.min(30, Math.max(0, Math.round(baseMs * 0.12)));
+        }
         return Math.max(0, Math.round(baseMs * Settings.animSpeed));
     }
 

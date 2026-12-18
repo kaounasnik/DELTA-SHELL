@@ -601,13 +601,35 @@ def check_or_apply_hyprland_hooks(
             else:
                 backup_hypr_original(entrypoint, hypr_dir, pre_backup_dir)
                 backup_file(entrypoint, backup_root, run_stamp)
-                if updated and not updated.endswith("\n"):
-                    updated += "\n"
+                binds_pat = re.compile(
+                    r"""(?m)(?:^--[^\n]*reticle-binds[^\n]*\n)?^\s*require\s*\(\s*['"]reticle-binds['"]\s*\)[^\n]*\n?"""
+                )
+                pre_binds_blocks: list[str] = []
+                post_blocks: list[str] = []
                 for req in missing_modules:
                     comment = req.get("comment", "").strip()
-                    if comment:
-                        updated += f"\n{comment}\n"
-                    updated += f'require("{req["module"]}")\n'
+                    block = (f"{comment}\n" if comment else "") + f'require("{req["module"]}")\n'
+                    if req["module"] in ("reticle-binds", "reticle-autostart"):
+                        post_blocks.append(block)
+                    else:
+                        pre_binds_blocks.append(block)
+
+                if pre_binds_blocks:
+                    pre_text = "\n" + "\n".join(pre_binds_blocks)
+                    m_binds = binds_pat.search(updated)
+                    if m_binds:
+                        idx = m_binds.start()
+                        updated = updated[:idx] + pre_text.lstrip("\n") + "\n" + updated[idx:]
+                    else:
+                        if updated and not updated.endswith("\n"):
+                            updated += "\n"
+                        updated += pre_text
+
+                if post_blocks:
+                    if updated and not updated.endswith("\n"):
+                        updated += "\n"
+                    updated += "\n" + "\n".join(post_blocks)
+
                 entrypoint.write_text(updated, encoding="utf-8")
                 hypr_modified = True
                 names = ", ".join(r["module"] for r in missing_modules)

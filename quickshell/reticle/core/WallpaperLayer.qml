@@ -16,9 +16,10 @@ Scope {
             required property var modelData
             screen: modelData
 
-            // Strict single layer ownership: stay completely inactive whenever swww/awww owns the desktop.
+            // Strict single layer ownership: stay completely inactive whenever swww/awww
+            // or the interactive TouchGrid live wallpaper owns the desktop.
             // Only activate as a static #000000 fallback when swww/awww is unavailable.
-            visible: !WallpaperService.swwwActive
+            visible: !WallpaperService.swwwActive && !WallpaperService.isTouchGrid
             color: "#000000"
             exclusionMode: ExclusionMode.Ignore
 

@@ -21,6 +21,11 @@ Rectangle {
         case "bluetooth": return "#0A84FF";
         case "islands": return "#5E5CE6";
         case "appearance": return "#AF52DE";
+        case "displays": return "#0A84FF";
+        case "accessibility": return "#0A84FF";
+        case "input": return "#5E5CE6";
+        case "audio-defaults": return "#FF375F";
+        case "audioMixer": return "#FF375F";
         case "power": return "#30D158";
         case "display": return "#BF5AF2";
         case "default-apps": return "#32ADE6";
@@ -731,6 +736,231 @@ Rectangle {
             PathLine { x: 18.8 * badge.u; y: 10.8 * badge.u }
             PathLine { x: 12.6 * badge.u; y: 10.8 * badge.u }
             PathLine { x: 13.6 * badge.u; y: 2.2 * badge.u }
+        }
+    }
+
+    // 15. DISPLAYS: Monitor silhouette with inner corner bezel detail
+    Shape {
+        visible: badge.kind === "displays"
+        anchors.centerIn: parent
+        width: badge.s
+        height: badge.s
+        preferredRendererType: Shape.CurveRenderer
+        antialiasing: true
+
+        ShapePath {
+            fillColor: Qt.rgba(1, 1, 1, 0.14)
+            strokeColor: badge.glyphColor
+            strokeWidth: 2.1 * badge.u
+            joinStyle: ShapePath.RoundJoin
+            capStyle: ShapePath.RoundCap
+            startX: 3.2 * badge.u; startY: 4.8 * badge.u
+            PathLine { x: 20.8 * badge.u; y: 4.8 * badge.u }
+            PathLine { x: 20.8 * badge.u; y: 16.4 * badge.u }
+            PathLine { x: 3.2 * badge.u; y: 16.4 * badge.u }
+            PathLine { x: 3.2 * badge.u; y: 4.8 * badge.u }
+        }
+        ShapePath {
+            fillColor: "transparent"
+            strokeColor: badge.glyphColor
+            strokeWidth: 2.2 * badge.u
+            capStyle: ShapePath.RoundCap
+            startX: 8.2 * badge.u; startY: 19.8 * badge.u
+            PathLine { x: 15.8 * badge.u; y: 19.8 * badge.u }
+        }
+    }
+
+    // 16. ACCESSIBILITY: Clean circle + outstretched ergonomic figure
+    Shape {
+        visible: badge.kind === "accessibility"
+        anchors.centerIn: parent
+        width: badge.s
+        height: badge.s
+        preferredRendererType: Shape.CurveRenderer
+        antialiasing: true
+
+        ShapePath {
+            fillColor: "transparent"
+            strokeColor: badge.glyphColor
+            strokeWidth: 1.9 * badge.u
+            PathAngleArc {
+                centerX: 12 * badge.u; centerY: 12 * badge.u
+                radiusX: 9.2 * badge.u; radiusY: 9.2 * badge.u
+                startAngle: 0; sweepAngle: 360
+            }
+        }
+        ShapePath {
+            fillColor: badge.glyphColor
+            strokeColor: "transparent"
+            PathAngleArc {
+                centerX: 12 * badge.u; centerY: 7.4 * badge.u
+                radiusX: 1.6 * badge.u; radiusY: 1.6 * badge.u
+                startAngle: 0; sweepAngle: 360
+            }
+        }
+        ShapePath {
+            fillColor: "transparent"
+            strokeColor: badge.glyphColor
+            strokeWidth: 1.9 * badge.u
+            capStyle: ShapePath.RoundCap
+            startX: 7.2 * badge.u; startY: 10.6 * badge.u
+            PathLine { x: 16.8 * badge.u; y: 10.6 * badge.u }
+        }
+        ShapePath {
+            fillColor: "transparent"
+            strokeColor: badge.glyphColor
+            strokeWidth: 1.9 * badge.u
+            capStyle: ShapePath.RoundCap
+            joinStyle: ShapePath.RoundJoin
+            startX: 9.6 * badge.u; startY: 17.6 * badge.u
+            PathLine { x: 12 * badge.u; y: 11.2 * badge.u }
+            PathLine { x: 14.4 * badge.u; y: 17.6 * badge.u }
+        }
+    }
+
+    // 17. INPUT & POINTER: Sleek trackpad rectangle + cursor arrow
+    Shape {
+        visible: badge.kind === "input"
+        anchors.centerIn: parent
+        width: badge.s
+        height: badge.s
+        preferredRendererType: Shape.CurveRenderer
+        antialiasing: true
+
+        ShapePath {
+            fillColor: "transparent"
+            strokeColor: badge.glyphColor
+            strokeWidth: 2.0 * badge.u
+            joinStyle: ShapePath.RoundJoin
+            startX: 3.6 * badge.u; startY: 5.0 * badge.u
+            PathLine { x: 20.4 * badge.u; y: 5.0 * badge.u }
+            PathLine { x: 20.4 * badge.u; y: 19.0 * badge.u }
+            PathLine { x: 3.6 * badge.u; y: 19.0 * badge.u }
+            PathLine { x: 3.6 * badge.u; y: 5.0 * badge.u }
+        }
+        ShapePath {
+            fillColor: "transparent"
+            strokeColor: badge.glyphColor
+            strokeWidth: 1.6 * badge.u
+            startX: 4.0 * badge.u; startY: 15.0 * badge.u
+            PathLine { x: 20.0 * badge.u; y: 15.0 * badge.u }
+        }
+        ShapePath {
+            fillColor: badge.glyphColor
+            strokeColor: "transparent"
+            startX: 10.6 * badge.u; startY: 7.4 * badge.u
+            PathLine { x: 10.6 * badge.u; y: 13.4 * badge.u }
+            PathLine { x: 12.6 * badge.u; y: 11.8 * badge.u }
+            PathLine { x: 15.0 * badge.u; y: 12.4 * badge.u }
+            PathLine { x: 10.6 * badge.u; y: 7.4 * badge.u }
+        }
+    }
+
+    // 18. AUDIO & DEFAULT APPS: Solid speaker cone + acoustic waves
+    Shape {
+        visible: badge.kind === "audio-defaults"
+        anchors.centerIn: parent
+        width: badge.s
+        height: badge.s
+        preferredRendererType: Shape.CurveRenderer
+        antialiasing: true
+
+        ShapePath {
+            fillColor: badge.glyphColor
+            strokeColor: badge.glyphColor
+            strokeWidth: 1.4 * badge.u
+            joinStyle: ShapePath.RoundJoin
+            startX: 4.2 * badge.u; startY: 9.6 * badge.u
+            PathLine { x: 7.8 * badge.u; y: 9.6 * badge.u }
+            PathLine { x: 12.6 * badge.u; y: 5.6 * badge.u }
+            PathLine { x: 12.6 * badge.u; y: 18.4 * badge.u }
+            PathLine { x: 7.8 * badge.u; y: 14.4 * badge.u }
+            PathLine { x: 4.2 * badge.u; y: 14.4 * badge.u }
+            PathLine { x: 4.2 * badge.u; y: 9.6 * badge.u }
+        }
+        ShapePath {
+            fillColor: "transparent"
+            strokeColor: badge.glyphColor
+            strokeWidth: 2.0 * badge.u
+            capStyle: ShapePath.RoundCap
+            PathAngleArc {
+                centerX: 13.0 * badge.u; centerY: 12.0 * badge.u
+                radiusX: 4.0 * badge.u; radiusY: 4.0 * badge.u
+                startAngle: -48; sweepAngle: 96
+            }
+        }
+        ShapePath {
+            fillColor: "transparent"
+            strokeColor: badge.glyphColor
+            strokeWidth: 2.0 * badge.u
+            capStyle: ShapePath.RoundCap
+            PathAngleArc {
+                centerX: 13.0 * badge.u; centerY: 12.0 * badge.u
+                radiusX: 7.2 * badge.u; radiusY: 7.2 * badge.u
+                startAngle: -48; sweepAngle: 96
+            }
+        }
+    }
+
+    // 19. AUDIO MIXER: Vertical fader sliders
+    Shape {
+        visible: badge.kind === "audioMixer"
+        anchors.centerIn: parent
+        width: badge.s
+        height: badge.s
+        preferredRendererType: Shape.CurveRenderer
+        antialiasing: true
+
+        ShapePath {
+            fillColor: "transparent"
+            strokeColor: badge.glyphColor
+            strokeWidth: 2.0 * badge.u
+            capStyle: ShapePath.RoundCap
+            startX: 6.4 * badge.u; startY: 4.6 * badge.u
+            PathLine { x: 6.4 * badge.u; y: 19.4 * badge.u }
+        }
+        ShapePath {
+            fillColor: "transparent"
+            strokeColor: badge.glyphColor
+            strokeWidth: 2.0 * badge.u
+            capStyle: ShapePath.RoundCap
+            startX: 12.0 * badge.u; startY: 4.6 * badge.u
+            PathLine { x: 12.0 * badge.u; y: 19.4 * badge.u }
+        }
+        ShapePath {
+            fillColor: "transparent"
+            strokeColor: badge.glyphColor
+            strokeWidth: 2.0 * badge.u
+            capStyle: ShapePath.RoundCap
+            startX: 17.6 * badge.u; startY: 4.6 * badge.u
+            PathLine { x: 17.6 * badge.u; y: 19.4 * badge.u }
+        }
+        ShapePath {
+            fillColor: badge.glyphColor
+            strokeColor: "transparent"
+            PathAngleArc {
+                centerX: 6.4 * badge.u; centerY: 9.2 * badge.u
+                radiusX: 2.1 * badge.u; radiusY: 2.1 * badge.u
+                startAngle: 0; sweepAngle: 360
+            }
+        }
+        ShapePath {
+            fillColor: badge.glyphColor
+            strokeColor: "transparent"
+            PathAngleArc {
+                centerX: 12.0 * badge.u; centerY: 14.8 * badge.u
+                radiusX: 2.1 * badge.u; radiusY: 2.1 * badge.u
+                startAngle: 0; sweepAngle: 360
+            }
+        }
+        ShapePath {
+            fillColor: badge.glyphColor
+            strokeColor: "transparent"
+            PathAngleArc {
+                centerX: 17.6 * badge.u; centerY: 8.6 * badge.u
+                radiusX: 2.1 * badge.u; radiusY: 2.1 * badge.u
+                startAngle: 0; sweepAngle: 360
+            }
         }
     }
 }

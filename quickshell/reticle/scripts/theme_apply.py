@@ -10,7 +10,7 @@ Usage:
 
 Writes & synchronizes:
   1. ~/.config/reticle/theme.json (+ ~/.config/reticle/theme_palette.json)
-  2. ~/.config/kdeglobals & ~/.local/share/color-schemes/ReticleDynamic.colors
+  2. ~/.config/kdeglobals, ~/.config/dolphinrc & ~/.local/share/color-schemes/ReticleDynamic.colors
   3. ~/.config/qt6ct/colors/reticle.conf & ~/.config/qt6ct/qt6ct.conf (+ qt5ct if present)
   4. ~/.config/gtk-3.0/ & ~/.config/gtk-4.0/ (colors.css, gtk.css, settings.ini)
   5. gsettings (org.gnome.desktop.interface color-scheme, gtk-theme, icon-theme)
@@ -841,7 +841,7 @@ def _update_ini_sections(path: Path, section_updates: dict[str, dict[str, str]],
 
 
 # =============================================================================
-# 2. KDE / DOLPHIN (~/.config/kdeglobals + ReticleDynamic.colors)
+# 2. KDE / DOLPHIN (~/.config/kdeglobals, ~/.config/dolphinrc + ReticleDynamic.colors)
 # =============================================================================
 def apply_kde_theme(tokens: dict[str, Any], is_light: bool) -> dict[str, Any]:
     icon_theme = detect_icon_theme(is_light)
@@ -978,8 +978,19 @@ def apply_kde_theme(tokens: dict[str, Any], is_light: bool) -> dict[str, Any]:
         scheme_lines.append("")
     atomic_write_text(scheme_path, "\n".join(scheme_lines))
 
+    dolphinrc_path = config_base_dir() / "dolphinrc"
+    _update_ini_sections(
+        dolphinrc_path,
+        {
+            "UiSettings": {
+                "ColorScheme": "ReticleDynamic",
+            }
+        },
+    )
+
     return {
         "kdeglobals": str(kdeglobals_path),
+        "dolphinrc": str(dolphinrc_path),
         "colorScheme": str(scheme_path),
         "iconTheme": icon_theme,
     }
@@ -1396,6 +1407,11 @@ def main(argv: list[str]) -> int:
         default=None,
         help="Fallback or manual accent #HEX color.",
     )
+    parser.add_argument(
+        "--accent-hex",
+        default=None,
+        help="Explicit accent #RRGGBB override (e.g., interactive TouchGrid wallpaper style).",
+    )
     args = parser.parse_args(argv)
 
     saved_settings = load_settings_json()
@@ -1415,9 +1431,16 @@ def main(argv: list[str]) -> int:
 
     raw_wallpaper = args.wallpaper if args.wallpaper is not None else str(saved_settings.get("wallpaperPath") or "")
     wp_path = normalize_input_path(raw_wallpaper)
+    explicit_accent = (args.accent_hex or "").strip()
 
     palette: dict[str, Any]
-    if dynamic_enabled and wp_path is not None and wp_path.is_file():
+    if explicit_accent and HEX_RE.match(explicit_accent):
+        palette = build_fallback_palette(
+            to_hex(parse_hex(explicit_accent)),
+            source="touchgrid",
+            wallpaper="touchgrid",
+        )
+    elif dynamic_enabled and wp_path is not None and wp_path.is_file():
         frame_path = resolve_extraction_frame(wp_path)
         extracted = extract_via_matugen(frame_path, wp_path, mode)
         if extracted is None:

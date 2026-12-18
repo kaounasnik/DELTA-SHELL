@@ -25,17 +25,61 @@ FloatingWindow {
     property int selectedSearchIndex: 0
     readonly property bool isSearching: searchQuery.trim().length > 0
 
-    // Canonical sidebar categories
+    // Canonical sidebar categories (grouped into mainstream OS Settings sections)
     readonly property var categories: [
+        // APPEARANCE & DISPLAY
         {
-            id: "about",
-            label: "About " + SettingsService.hostname,
-            title: "About " + SettingsService.hostname,
-            icon: "about",
+            id: "appearance",
+            group: "APPEARANCE & DISPLAY",
+            label: "Appearance",
+            title: "Appearance",
+            icon: "appearance",
+            external: false
+        },
+        {
+            id: "displays",
+            group: "APPEARANCE & DISPLAY",
+            label: "Displays",
+            title: "Displays & Night Light",
+            icon: "displays",
+            external: false
+        },
+        {
+            id: "accessibility",
+            group: "APPEARANCE & DISPLAY",
+            label: "Accessibility",
+            title: "Accessibility & Ergonomics",
+            icon: "accessibility",
+            external: false
+        },
+        // INPUT & DEVICES
+        {
+            id: "input",
+            group: "INPUT & DEVICES",
+            label: "Input & Pointer",
+            title: "Input & Pointer",
+            icon: "input",
+            external: false
+        },
+        {
+            id: "audio-defaults",
+            group: "INPUT & DEVICES",
+            label: "Audio & Default Apps",
+            title: "Audio & Default Apps",
+            icon: "audio-defaults",
+            external: false
+        },
+        {
+            id: "power",
+            group: "INPUT & DEVICES",
+            label: "Power",
+            title: "Power Management",
+            icon: "power",
             external: false
         },
         {
             id: "wifi",
+            group: "INPUT & DEVICES",
             label: "Wi-Fi",
             title: "Wi-Fi",
             icon: "wifi",
@@ -43,74 +87,111 @@ FloatingWindow {
         },
         {
             id: "bluetooth",
+            group: "INPUT & DEVICES",
             label: "Bluetooth",
             title: "Bluetooth",
             icon: "bluetooth",
             external: true
         },
+        // WORKSPACE & SHELL
         {
             id: "islands",
+            group: "WORKSPACE & SHELL",
             label: "Islands",
             title: "Islands",
             icon: "islands",
             external: false
         },
         {
-            id: "appearance",
-            label: "Appearance",
-            title: "Appearance",
-            icon: "appearance",
-            external: false
-        },
-        {
-            id: "power",
-            label: "Power",
-            title: "Power Management",
-            icon: "power",
-            external: false
-        },
-        {
-            id: "default-apps",
-            label: "Default Apps",
-            title: "Default Apps",
-            icon: "default-apps",
-            external: false
-        },
-        {
-            id: "app-shortcuts",
-            label: "App Shortcuts",
-            title: "App Shortcuts",
-            icon: "app-shortcuts",
-            external: false
-        },
-        {
             id: "keybinds",
+            group: "WORKSPACE & SHELL",
             label: "Keybinds",
             title: "Keybinds",
             icon: "keybinds",
             external: false
         },
         {
+            id: "app-shortcuts",
+            group: "WORKSPACE & SHELL",
+            label: "App Shortcuts",
+            title: "App Shortcuts",
+            icon: "app-shortcuts",
+            external: false
+        },
+        {
             id: "language-region",
+            group: "WORKSPACE & SHELL",
             label: "Language & Region",
             title: "Language & Region",
             icon: "language-region",
+            external: false
+        },
+        // SYSTEM
+        {
+            id: "about",
+            group: "SYSTEM",
+            label: "System & About",
+            title: "System & About " + SettingsService.hostname,
+            icon: "about",
             external: false
         }
     ]
 
     // Structured Settings Search Index (categories, subsections, settings & power-user keywords)
     readonly property var searchIndex: [
-        // About
-        { categoryId: "about", categoryLabel: "About " + SettingsService.hostname, section: "Hardware", title: "Processor & CPU", settingKey: "about-cpu", keywords: "cpu processor cores threads ghz intel amd hardware specs" },
-        { categoryId: "about", categoryLabel: "About " + SettingsService.hostname, section: "Hardware", title: "Graphics / GPU", settingKey: "about-gpu", keywords: "gpu graphics video card intel iris nvidia amd lspci" },
-        { categoryId: "about", categoryLabel: "About " + SettingsService.hostname, section: "Hardware", title: "Memory & Swap", settingKey: "about-memory", keywords: "ram memory swap gib usage" },
-        { categoryId: "about", categoryLabel: "About " + SettingsService.hostname, section: "Hardware", title: "Displays & Monitors", settingKey: "about-display", keywords: "display monitor screen resolution refresh hz scale edp" },
-        { categoryId: "about", categoryLabel: "About " + SettingsService.hostname, section: "Hardware", title: "Firmware / BIOS", settingKey: "about-bios", keywords: "bios firmware uefi version motherboard dmi" },
-        { categoryId: "about", categoryLabel: "About " + SettingsService.hostname, section: "Storage", title: "Storage & Disks", settingKey: "about-storage", keywords: "disk storage drive nvme ssd btrfs mount space capacity" },
-        { categoryId: "about", categoryLabel: "About " + SettingsService.hostname, section: "Battery Health", title: "Battery Health & Cycles", settingKey: "about-battery", keywords: "battery health capacity cycles wh charging adapter usb-c pd" },
-        { categoryId: "about", categoryLabel: "About " + SettingsService.hostname, section: "Software & Environment", title: "OS, Kernel & Packages", settingKey: "about-kernel", keywords: "os kernel linux cachyos hyprland quickshell fish shell pacman packages uptime" },
-        { categoryId: "about", categoryLabel: "About " + SettingsService.hostname, section: "Software & Environment", title: "Local IP Address", settingKey: "about-ip", keywords: "ip local network address hostname" },
+        // System & About
+        { categoryId: "about", categoryLabel: "System & About", section: "Hardware", title: "Processor & CPU", settingKey: "about-cpu", keywords: "about cpu processor cores threads ghz intel amd hardware specs" },
+        { categoryId: "about", categoryLabel: "System & About", section: "Hardware", title: "Graphics / GPU", settingKey: "about-gpu", keywords: "about gpu graphics video card intel iris nvidia amd lspci hardware" },
+        { categoryId: "about", categoryLabel: "System & About", section: "Hardware", title: "Memory & Swap", settingKey: "about-memory", keywords: "about ram memory swap gib usage hardware" },
+        { categoryId: "about", categoryLabel: "System & About", section: "Hardware", title: "Displays & Monitors", settingKey: "about-display", keywords: "about display monitor screen resolution refresh hz scale edp hardware" },
+        { categoryId: "about", categoryLabel: "System & About", section: "Hardware", title: "Firmware / BIOS", settingKey: "about-bios", keywords: "about bios firmware uefi version motherboard dmi hardware" },
+        { categoryId: "about", categoryLabel: "System & About", section: "Storage", title: "Storage & Disks", settingKey: "about-storage", keywords: "about disk storage drive nvme ssd btrfs mount space capacity" },
+        { categoryId: "about", categoryLabel: "System & About", section: "Battery Health", title: "Battery Health & Cycles", settingKey: "about-battery", keywords: "about battery health capacity cycles wh charging adapter usb-c pd" },
+        { categoryId: "about", categoryLabel: "System & About", section: "Software & Versions", title: "OS, Kernel, Hyprland & Reticle Version", settingKey: "about-version", keywords: "about os kernel linux cachyos hyprland quickshell fish shell pacman packages uptime version commit git" },
+        { categoryId: "about", categoryLabel: "System & About", section: "Software & Versions", title: "Local IP Address", settingKey: "about-ip", keywords: "about ip local network address hostname" },
+        { categoryId: "about", categoryLabel: "System & About", section: "Config Health & Reproducibility", title: "Config Sync Health (reticle-sync-configs)", settingKey: "system-sync", keywords: "about sync diff drift config health manifest hyprland lua" },
+        { categoryId: "about", categoryLabel: "System & About", section: "Config Health & Reproducibility", title: "Export Config Backup Archive", settingKey: "system-backup", keywords: "about backup export tar archive restore config" },
+        { categoryId: "about", categoryLabel: "System & About", section: "Config Health & Reproducibility", title: "Check hyprctl configerrors & Repo", settingKey: "system-tools", keywords: "about configerrors hyprctl repo diagnostics version" },
+
+        // Displays & Night Light
+        { categoryId: "displays", categoryLabel: "Displays", section: "Display Configuration", title: "Monitor Resolution & Refresh Rate", settingKey: "display-resolution", keywords: "display monitor resolution refresh hz rate mode edp hdmi dp" },
+        { categoryId: "displays", categoryLabel: "Displays", section: "Display Configuration", title: "Display Refresh Rate (Hz)", settingKey: "display-refresh", keywords: "display monitor refresh rate hz 60 120 144" },
+        { categoryId: "displays", categoryLabel: "Displays", section: "Display Configuration", title: "Fractional Display Scale", settingKey: "display-scale", keywords: "display monitor scale fractional hidpi 1.0 1.25 1.5 1.75 2.0" },
+        { categoryId: "displays", categoryLabel: "Displays", section: "Display Configuration", title: "Display Orientation / Rotation", settingKey: "display-rotation", keywords: "display monitor rotation orientation portrait landscape 90 180 270 transform" },
+        { categoryId: "displays", categoryLabel: "Displays", section: "Display Configuration", title: "Variable Refresh Rate (VRR)", settingKey: "display-vrr", keywords: "display monitor vrr freesync adaptive sync fullscreen" },
+        { categoryId: "displays", categoryLabel: "Displays", section: "Night Light", title: "Night Light & Color Temperature", settingKey: "display-nightlight", keywords: "display night light warmth hyprsunset blue light kelvin temperature 4200k" },
+        { categoryId: "displays", categoryLabel: "Displays", section: "Night Light", title: "Night Light Warmth Slider", settingKey: "display-nightlight-temp", keywords: "display night light warmth hyprsunset kelvin 2500k 6000k slider" },
+
+        // Accessibility & Ergonomics
+        { categoryId: "accessibility", categoryLabel: "Accessibility", section: "Motion", title: "Reduce Motion", settingKey: "a11y-reduce-motion", keywords: "accessibility reduce motion animations touchgrid transitions calm" },
+        { categoryId: "accessibility", categoryLabel: "Accessibility", section: "Display & Clarity", title: "UI Text Size Scale", settingKey: "a11y-text-scale", keywords: "accessibility font size text size ui scale 90 100 115 125 gtk" },
+        { categoryId: "accessibility", categoryLabel: "Accessibility", section: "Display & Clarity", title: "High Contrast Borders", settingKey: "a11y-high-contrast", keywords: "accessibility high contrast border width visibility" },
+        { categoryId: "accessibility", categoryLabel: "Accessibility", section: "Display & Clarity", title: "Keyboard Focus Ring", settingKey: "a11y-focus-ring", keywords: "accessibility focus ring keyboard outline navigation" },
+        { categoryId: "accessibility", categoryLabel: "Accessibility", section: "Pointer & Cursor", title: "Cursor Size & Theme", settingKey: "a11y-cursor-size", keywords: "accessibility cursor size theme pointer bibata adwaita" },
+        { categoryId: "accessibility", categoryLabel: "Accessibility", section: "Pointer & Cursor", title: "Cursor Theme Picker", settingKey: "a11y-cursor-theme", keywords: "accessibility cursor theme icon pointer" },
+
+        // Input & Pointer
+        { categoryId: "input", categoryLabel: "Input & Pointer", section: "Trackpad", title: "Natural Scroll", settingKey: "input-natural-scroll", keywords: "input trackpad touchpad natural scroll reverse direction" },
+        { categoryId: "input", categoryLabel: "Input & Pointer", section: "Trackpad", title: "Tap-to-Click", settingKey: "input-tap-to-click", keywords: "input trackpad touchpad tap to click tap-to-click" },
+        { categoryId: "input", categoryLabel: "Input & Pointer", section: "Trackpad", title: "Disable Trackpad While Typing", settingKey: "input-dwt", keywords: "input trackpad touchpad disable while typing palm rejection" },
+        { categoryId: "input", categoryLabel: "Input & Pointer", section: "Trackpad", title: "Trackpad Sensitivity & Scroll Speed", settingKey: "input-touchpad-speed", keywords: "input trackpad touchpad sensitivity speed scroll factor" },
+        { categoryId: "input", categoryLabel: "Input & Pointer", section: "Trackpad", title: "3-Finger Workspace Swipe", settingKey: "input-swipe", keywords: "input trackpad touchpad 3 finger swipe workspace gesture" },
+        { categoryId: "input", categoryLabel: "Input & Pointer", section: "Mouse & Pointer", title: "Mouse Sensitivity & Acceleration Profile", settingKey: "input-mouse-speed", keywords: "input mouse pointer sensitivity acceleration flat adaptive" },
+        { categoryId: "input", categoryLabel: "Input & Pointer", section: "Mouse & Pointer", title: "Left-Handed Buttons & Middle-Click Paste", settingKey: "input-left-handed", keywords: "input mouse left handed button swap middle click paste" },
+        { categoryId: "input", categoryLabel: "Input & Pointer", section: "Keyboard", title: "Keyboard Layouts (US, Greek, etc.)", settingKey: "input-kb-layout", keywords: "input keyboard layout greek us gr de fr comma xkb" },
+        { categoryId: "input", categoryLabel: "Input & Pointer", section: "Keyboard", title: "Layout Switch Shortcut", settingKey: "input-kb-shortcut", keywords: "input keyboard layout switch shortcut alt shift ctrl space" },
+        { categoryId: "input", categoryLabel: "Input & Pointer", section: "Keyboard", title: "Caps Lock Behavior", settingKey: "input-capslock", keywords: "input keyboard caps lock escape ctrl swap xkb" },
+        { categoryId: "input", categoryLabel: "Input & Pointer", section: "Keyboard", title: "Key Repeat Rate, Delay & NumLock", settingKey: "input-repeat-rate", keywords: "input keyboard repeat rate delay speed numlock" },
+
+        // Audio & Default Apps
+        { categoryId: "audio-defaults", categoryLabel: "Audio & Default Apps", section: "Audio Devices", title: "Default Output Device & Speaker Volume", settingKey: "audio-output-device", keywords: "audio speaker output volume mute sink pipewire wpctl" },
+        { categoryId: "audio-defaults", categoryLabel: "Audio & Default Apps", section: "Audio Devices", title: "Default Input Device & Mic Level", settingKey: "audio-input-device", keywords: "audio mic microphone input volume mute source pipewire" },
+        { categoryId: "audio-defaults", categoryLabel: "Audio & Default Apps", section: "Default Applications", title: "Terminal Emulator (Super + T)", settingKey: "app-terminal", keywords: "default apps terminal foot kitty ghostty alacritty konsole" },
+        { categoryId: "audio-defaults", categoryLabel: "Audio & Default Apps", section: "Default Applications", title: "Web Browser (Super + W)", settingKey: "app-browser", keywords: "default apps browser web http https firefox chrome brave zen" },
+        { categoryId: "audio-defaults", categoryLabel: "Audio & Default Apps", section: "Default Applications", title: "Code & Text Editor (Super + C)", settingKey: "app-editor", keywords: "default apps editor code text ide codium vscode nvim kate" },
+        { categoryId: "audio-defaults", categoryLabel: "Audio & Default Apps", section: "Default Applications", title: "File Manager (Super + E)", settingKey: "app-filemanager", keywords: "default apps file manager files folder directory dolphin nautilus thunar" },
+        { categoryId: "audio-defaults", categoryLabel: "Audio & Default Apps", section: "Default Applications", title: "Audio Mixer (Ctrl + Alt + V)", settingKey: "app-audiomixer", keywords: "default apps audio mixer pwvucontrol pavucontrol" },
+        { categoryId: "audio-defaults", categoryLabel: "Audio & Default Apps", section: "Media & Documents", title: "Image, Video, Audio & PDF Viewers", settingKey: "app-image", keywords: "default apps image viewer video player audio player pdf okular mpv vlc" },
 
         // Wi-Fi
         { categoryId: "wifi", categoryLabel: "Wi-Fi", section: "Wireless", title: "Wi-Fi Power & Status", settingKey: "wifi-radio", keywords: "wifi wireless radio toggle ssid internet network" },
@@ -148,16 +229,6 @@ FloatingWindow {
         { categoryId: "power", categoryLabel: "Power", section: "Screensaver Grace & Inhibition", title: "Inhibition Rules & Caffeine", settingKey: "power-caffeine", keywords: "power sleep inhibit fullscreen audio media ac caffeine awake idle inhibitor" },
         { categoryId: "power", categoryLabel: "Power", section: "Battery Health", title: "Battery Charge Thresholds & Limit", settingKey: "power-charge-limit", keywords: "power battery threshold charge limit health thinkpad cap start stop 75 80" },
         { categoryId: "power", categoryLabel: "Power", section: "Battery Health", title: "Top Up to 100% Once", settingKey: "power-top-up", keywords: "power battery top up 100 charge threshold cap once travel full" },
-
-        // Default Apps
-        { categoryId: "default-apps", categoryLabel: "Default Apps", section: "Core Applications", title: "Web Browser", settingKey: "app-browser", keywords: "browser web http https firefox chrome brave zen default apps" },
-        { categoryId: "default-apps", categoryLabel: "Default Apps", section: "Core Applications", title: "Terminal Emulator", settingKey: "app-terminal", keywords: "terminal console shell kitty ghostty alacritty foot konsole" },
-        { categoryId: "default-apps", categoryLabel: "Default Apps", section: "Core Applications", title: "File Manager", settingKey: "app-filemanager", keywords: "file manager files folder directory dolphin nautilus thunar" },
-        { categoryId: "default-apps", categoryLabel: "Default Apps", section: "Core Applications", title: "Code & Text Editor", settingKey: "app-editor", keywords: "editor code text ide vscode nvim kate antigravity" },
-        { categoryId: "default-apps", categoryLabel: "Default Apps", section: "Core Applications", title: "Image Viewer", settingKey: "app-image", keywords: "image viewer photo picture qview loupe gwenview" },
-        { categoryId: "default-apps", categoryLabel: "Default Apps", section: "Core Applications", title: "Video Player", settingKey: "app-video", keywords: "video player movie mpv vlc celluloid" },
-        { categoryId: "default-apps", categoryLabel: "Default Apps", section: "Core Applications", title: "Audio Player", settingKey: "app-audio", keywords: "audio music player mp3 flac spotify vlc" },
-        { categoryId: "default-apps", categoryLabel: "Default Apps", section: "Core Applications", title: "PDF Viewer", settingKey: "app-pdf", keywords: "pdf document reader okular zathura evince" },
 
         // App Shortcuts (.desktop Creator & Manager)
         { categoryId: "app-shortcuts", categoryLabel: "App Shortcuts", section: "Library", title: "User .desktop Shortcuts Library", settingKey: "shortcuts-library", keywords: "desktop .desktop shortcut launcher create app custom app ico icon script exec wmclass applications" },
@@ -437,9 +508,9 @@ FloatingWindow {
                             color: searchInput.activeFocus
                                 ? Qt.rgba(1, 1, 1, 0.12)
                                 : (searchHover.containsMouse ? Qt.rgba(1, 1, 1, 0.095) : Qt.rgba(1, 1, 1, 0.075))
-                            border.width: 1
+                            border.width: (Theme.focusRingEnabled && searchInput.activeFocus) ? 1.5 : 1
                             border.color: searchInput.activeFocus
-                                ? Theme.accentSurface(Theme.toggleActiveBlue, 0.75)
+                                ? (Theme.focusRingEnabled ? Theme.focusRingColor : Theme.accentSurface(Theme.toggleActiveBlue, 0.75))
                                 : Qt.rgba(1, 1, 1, 0.10)
                             antialiasing: true
 
@@ -608,14 +679,38 @@ FloatingWindow {
                             Layout.fillHeight: true
                             clip: true
 
-                            // Normal Category List
+                            // Normal Category List (grouped into mainstream sections)
                             ListView {
                                 id: categoryList
                                 visible: !settingsWin.isSearching
                                 anchors.fill: parent
-                                spacing: 3
+                                spacing: 2
                                 boundsBehavior: Flickable.StopAtBounds
                                 model: settingsWin.categories
+
+                                section.property: "group"
+                                section.criteria: ViewSection.FullString
+                                section.delegate: Item {
+                                    required property string section
+                                    width: categoryList.width
+                                    height: 26
+
+                                    Text {
+                                        anchors.left: parent.left
+                                        anchors.right: parent.right
+                                        anchors.bottom: parent.bottom
+                                        anchors.leftMargin: 8
+                                        anchors.bottomMargin: 4
+                                        text: parent.section
+                                        color: Qt.rgba(1, 1, 1, 0.38)
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: 10
+                                        font.weight: Font.DemiBold
+                                        font.letterSpacing: 0.7
+                                        elide: Text.ElideRight
+                                        textFormat: Text.PlainText
+                                    }
+                                }
 
                                 delegate: Rectangle {
                                     id: catRow
@@ -1005,14 +1100,18 @@ FloatingWindow {
                                             case "wifi": return wifiPageComp;
                                             case "bluetooth": return bluetoothPageComp;
                                             case "islands": return islandsPageComp;
-                                            case "appearance":
-                                            case "display": return appearancePageComp;
+                                            case "appearance": return appearancePageComp;
+                                            case "displays":
+                                            case "display": return displaysPageComp;
+                                            case "accessibility": return accessibilityPageComp;
+                                            case "input": return inputPageComp;
+                                            case "audio-defaults":
+                                            case "default-apps": return audioDefaultsPageComp;
                                             case "power": return powerPageComp;
-                                            case "default-apps": return defaultAppsPageComp;
                                             case "app-shortcuts": return appShortcutsPageComp;
                                             case "keybinds": return keybindsPageComp;
                                             case "language-region": return languageRegionPageComp;
-                                            default: return aboutPageComp;
+                                            default: return systemAboutPageComp;
                                             }
                                         }
 
@@ -1067,10 +1166,15 @@ FloatingWindow {
 
     // Category page templates (loaded strictly while window is open)
     Component { id: aboutPageComp; AboutPage {} }
+    Component { id: systemAboutPageComp; SystemAboutPage {} }
     Component { id: wifiPageComp; WifiPage {} }
     Component { id: bluetoothPageComp; BluetoothPage {} }
     Component { id: islandsPageComp; IslandsPage {} }
     Component { id: appearancePageComp; AppearancePage {} }
+    Component { id: displaysPageComp; DisplaysPage {} }
+    Component { id: accessibilityPageComp; AccessibilityPage {} }
+    Component { id: inputPageComp; InputPage {} }
+    Component { id: audioDefaultsPageComp; AudioDefaultsPage {} }
     Component { id: powerPageComp; PowerPage {} }
     Component { id: defaultAppsPageComp; DefaultAppsPage {} }
     Component { id: appShortcutsPageComp; AppShortcutsPage {} }

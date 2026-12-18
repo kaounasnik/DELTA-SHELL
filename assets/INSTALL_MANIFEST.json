@@ -16,8 +16,20 @@
         "comment": "-- Reticle Shell canonical session autostart (Phase 9 Batch 2)"
       },
       {
+        "module": "reticle-monitors",
+        "comment": "-- Reticle Settings managed display & VRR rules"
+      },
+      {
+        "module": "reticle-input",
+        "comment": "-- Reticle Settings managed trackpad, pointer & keyboard"
+      },
+      {
         "module": "reticle-theme",
         "comment": "-- Reticle Theme Engine dynamic borders"
+      },
+      {
+        "module": "reticle-a11y",
+        "comment": "-- Reticle Settings accessibility & cursor settings"
       },
       {
         "module": "reticle-binds",
@@ -57,6 +69,30 @@
       "mode": "preserve_if_modified",
       "reload": "hyprland",
       "description": "Reticle Theme Engine Lua drop-in (dark Qt/GTK/XDG env exports, resize_on_border=false, pure #000000 canvas, dynamic borders)."
+    },
+    {
+      "id": "hypr-reticle-input",
+      "source": "assets/hypr/reticle-input.lua",
+      "target": "~/.config/hypr/reticle-input.lua",
+      "mode": "preserve_if_modified",
+      "reload": "hyprland",
+      "description": "Reticle Settings managed trackpad, pointer, and keyboard Hyprland 0.57.2+ Lua module."
+    },
+    {
+      "id": "hypr-reticle-monitors",
+      "source": "assets/hypr/reticle-monitors.lua",
+      "target": "~/.config/hypr/reticle-monitors.lua",
+      "mode": "preserve_if_modified",
+      "reload": "hyprland",
+      "description": "Reticle Settings managed monitor mode, scale, transform, and VRR Hyprland 0.57.2+ Lua module."
+    },
+    {
+      "id": "hypr-reticle-a11y",
+      "source": "assets/hypr/reticle-a11y.lua",
+      "target": "~/.config/hypr/reticle-a11y.lua",
+      "mode": "preserve_if_modified",
+      "reload": "hyprland",
+      "description": "Reticle Settings accessibility cursor, animation, and border clarity Hyprland 0.57.2+ Lua module."
     },
     {
       "id": "theme-gtk3-settings",
@@ -162,6 +198,14 @@
       "mode": "symlink",
       "reload": "none",
       "description": "Live symlink to the passwordless wallpaper & theme sync helper for reticle-greeter."
+    },
+    {
+      "id": "bin-reticle-launch-app",
+      "source": "scripts/reticle-launch-app",
+      "target": "~/.local/bin/reticle-launch-app",
+      "mode": "symlink",
+      "reload": "none",
+      "description": "Live symlink to Reticle Shell default app launcher helper used by Hyprland keybinds."
     },
     {
       "id": "fastfetch-config",

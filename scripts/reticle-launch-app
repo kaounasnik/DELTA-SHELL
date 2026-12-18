@@ -115,7 +115,7 @@ def main(argv: list[str]) -> int:
             [["thunar"], ["dolphin"], ["nautilus"], ["nemo"], ["pcmanfm"]],
         ),
         "audio": (
-            None,
+            "audioMixer",
             "Audio Settings",
             [["pwvucontrol"], ["pavucontrol"]],
         ),
