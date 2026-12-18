@@ -113,6 +113,32 @@ Singleton {
             supportedStages: []
         },
         {
+            id: "tablet-mode",
+            name: "Tablet Mode",
+            category: "System",
+            islandType: "toggle",
+            controlCenterOnly: true,
+            hasExtended: false,
+            hasExpanded: false,
+            icon: "\uf10a",
+            accentToken: "toggleActiveBlue",
+            componentUrl: "",
+            supportedStages: []
+        },
+        {
+            id: "touch-keyboard",
+            name: "Touch KB",
+            category: "System",
+            islandType: "toggle",
+            controlCenterOnly: true,
+            hasExtended: false,
+            hasExpanded: false,
+            icon: "\uf11c",
+            accentToken: "toggleActiveBlue",
+            componentUrl: "",
+            supportedStages: []
+        },
+        {
             id: "tray",
             name: "System Services",
             category: "System",

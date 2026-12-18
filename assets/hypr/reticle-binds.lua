@@ -26,6 +26,14 @@ hl.layer_rule({
     no_anim = true,
 })
 
+hl.layer_rule({
+    name = "reticle-stylus-menu-blur",
+    match = { namespace = "^reticle-stylus-menu$" },
+    blur = true,
+    ignore_alpha = 0.2,
+    no_anim = true,
+})
+
 -- =============================================================================
 -- 1. UNBIND COLLIDING DEFAULTS FROM EARLIER CONFIGS
 -- =============================================================================

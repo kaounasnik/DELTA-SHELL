@@ -24,6 +24,7 @@ Rectangle {
         case "displays": return "#0A84FF";
         case "accessibility": return "#0A84FF";
         case "input": return "#5E5CE6";
+        case "tablet-stylus": return "#32ADE6";
         case "audio-defaults": return "#FF375F";
         case "audioMixer": return "#FF375F";
         case "power": return "#30D158";
@@ -961,6 +962,39 @@ Rectangle {
                 radiusX: 2.1 * badge.u; radiusY: 2.1 * badge.u
                 startAngle: 0; sweepAngle: 360
             }
+        }
+    }
+
+    // 20. TABLET & STYLUS: Rounded tablet frame + diagonal stylus pen
+    Shape {
+        visible: badge.kind === "tablet-stylus"
+        anchors.centerIn: parent
+        width: badge.s
+        height: badge.s
+        preferredRendererType: Shape.CurveRenderer
+        antialiasing: true
+
+        ShapePath {
+            fillColor: "transparent"
+            strokeColor: badge.glyphColor
+            strokeWidth: 2.0 * badge.u
+            capStyle: ShapePath.RoundCap
+            joinStyle: ShapePath.RoundJoin
+            startX: 4.5 * badge.u; startY: 4.8 * badge.u
+            PathLine { x: 14.5 * badge.u; y: 4.8 * badge.u }
+            PathMove { x: 4.5 * badge.u; y: 4.8 * badge.u }
+            PathLine { x: 4.5 * badge.u; y: 19.2 * badge.u }
+            PathLine { x: 19.5 * badge.u; y: 19.2 * badge.u }
+            PathLine { x: 19.5 * badge.u; y: 11.5 * badge.u }
+        }
+        ShapePath {
+            fillColor: "transparent"
+            strokeColor: badge.glyphColor
+            strokeWidth: 2.3 * badge.u
+            capStyle: ShapePath.RoundCap
+            joinStyle: ShapePath.RoundJoin
+            startX: 11.5 * badge.u; startY: 13.5 * badge.u
+            PathLine { x: 19.8 * badge.u; y: 4.5 * badge.u }
         }
     }
 }

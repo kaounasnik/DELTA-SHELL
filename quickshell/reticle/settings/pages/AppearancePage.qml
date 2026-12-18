@@ -85,6 +85,23 @@ ColumnLayout {
         { id: "mono", label: "Mono", hex: ThemeEngineService.themeMode === "light" ? "#121212" : "#F5F5F7" }
     ]
 
+    readonly property var wallpaperCarouselItems: {
+        const items = [{
+            isTouchGrid: true,
+            path: "__touchgrid__",
+            name: "Interactive: TouchGrid",
+            isGif: false,
+            isStock: true
+        }];
+        const list = WallpaperService.wallpapers;
+        if (Array.isArray(list)) {
+            for (let i = 0; i < list.length; ++i) {
+                items.push(list[i]);
+            }
+        }
+        return items;
+    }
+
     readonly property string activeTouchGridStyleLabel: {
         const sid = WallpaperService.touchGridStyleId;
         for (let i = 0; i < touchGridStyles.length; ++i) {
@@ -287,164 +304,373 @@ ColumnLayout {
                 anchors.rightMargin: 14
                 spacing: 12
 
-                // Built-in Interactive Live Wallpaper: TouchGrid Hero Card (live mini interactive preview)
-                Rectangle {
-                    id: touchGridCard
-                    readonly property bool isSelected: WallpaperService.isTouchGrid
-                    readonly property bool isLightBg: ThemeEngineService.themeMode === "light"
-
+                // Horizontal Wallpaper Carousel with Interactive: TouchGrid as Item 0
+                Item {
+                    id: wpCarouselWrap
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 118
-                    radius: 12
-                    color: isLightBg ? "#F3F2EE" : "#121212"
-                    clip: true
-                    antialiasing: true
+                    Layout.preferredHeight: 124
 
-                    // Live interactive TouchGrid preview (responds immediately to clicks, drags & ripples; 0% CPU when hidden)
-                    TouchGridWallpaper {
-                        id: touchGridMiniPreview
+                    WheelHandler {
+                        acceptedDevices: PointerDevice.AllDevices
+                        onWheel: event => {
+                            const delta = (Math.abs(event.angleDelta.x) > Math.abs(event.angleDelta.y))
+                                ? event.angleDelta.x
+                                : event.angleDelta.y;
+                            if (delta === 0) return;
+                            const maxX = Math.max(0, wpCarouselList.contentWidth - wpCarouselList.width);
+                            wpCarouselList.contentX = Math.max(0, Math.min(maxX, wpCarouselList.contentX - delta * 0.65));
+                        }
+                    }
+
+                    ListView {
+                        id: wpCarouselList
                         anchors.fill: parent
-                        anchors.margins: touchGridCard.isSelected ? 2 : 1
-                        spacing: Math.max(12, Math.round(WallpaperService.touchGridSpacing * 0.62))
-                        dotSize: Math.max(2.0, WallpaperService.touchGridDotSize * 0.72)
-                        radius: Math.max(52, Math.round(WallpaperService.touchGridRadius * 0.62))
-                        baseOpacity: WallpaperService.touchGridBaseOpacity
-                        ripplesEnabled: WallpaperService.touchGridRipplesEnabled
-                        hoverReactive: WallpaperService.touchGridHoverReactive
-                        reduceMotion: SettingsService.reduceMotion
-                        styleId: WallpaperService.touchGridStyleId
-                        darkMode: ThemeEngineService.themeMode !== "light"
-                        interactive: true
-                        activeWindow: page.previewActive
+                        orientation: ListView.Horizontal
+                        spacing: 10
+                        clip: true
+                        boundsBehavior: Flickable.StopAtBounds
+                        model: page.wallpaperCarouselItems
 
-                        onPointerPressed: {
-                            if (!WallpaperService.isTouchGrid) {
-                                WallpaperService.activateTouchGrid();
+                        delegate: Rectangle {
+                            id: wpTile
+                            required property var modelData
+                            required property int index
+
+                            readonly property bool isTouchGrid: modelData.isTouchGrid === true
+                            readonly property bool isSelected: isTouchGrid
+                                ? WallpaperService.isTouchGrid
+                                : (!WallpaperService.isTouchGrid && WallpaperService.wallpaperPath === modelData.path)
+                            readonly property bool isLightBg: ThemeEngineService.themeMode === "light"
+                            readonly property string thumbUrl: {
+                                if (isTouchGrid) return "";
+                                const _rev = WallpaperService.thumbnailRevision;
+                                return WallpaperService.thumbnailUrlFor(modelData.path);
                             }
-                        }
-                    }
 
-                    // Soft bottom legibility scrim (click-through so preview remains 100% interactive)
-                    Rectangle {
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.bottom: parent.bottom
-                        height: 44
-                        gradient: Gradient {
-                            GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0.0) }
-                            GradientStop { position: 1.0; color: touchGridCard.isLightBg ? Qt.rgba(0.95, 0.95, 0.93, 0.88) : Qt.rgba(0, 0, 0, 0.78) }
-                        }
-                    }
-
-                    // Top-left Interactive micro-pill
-                    Rectangle {
-                        anchors.top: parent.top
-                        anchors.left: parent.left
-                        anchors.topMargin: 8
-                        anchors.leftMargin: 8
-                        width: tgBadgeTxt.implicitWidth + 14
-                        height: 20
-                        radius: 10
-                        color: touchGridCard.isLightBg ? Qt.rgba(0.07, 0.07, 0.08, 0.78) : Qt.rgba(0, 0, 0, 0.72)
-                        antialiasing: true
-
-                        Text {
-                            id: tgBadgeTxt
-                            anchors.centerIn: parent
-                            text: "INTERACTIVE"
-                            color: "#FFFFFF"
-                            font.family: Theme.monoFontFamily
-                            font.pixelSize: 9
-                            font.weight: Font.DemiBold
-                            font.letterSpacing: 0.5
-                            textFormat: Text.PlainText
-                        }
-                    }
-
-                    // Top-right active selection checkmark badge (or subtle Activate pill when inactive)
-                    Rectangle {
-                        visible: touchGridCard.isSelected
-                        anchors.top: parent.top
-                        anchors.right: parent.right
-                        anchors.topMargin: 8
-                        anchors.rightMargin: 8
-                        width: 20
-                        height: 20
-                        radius: 10
-                        color: Theme.systemAccent
-                        antialiasing: true
-
-                        Shape {
-                            anchors.centerIn: parent
-                            width: 10
-                            height: 10
-                            preferredRendererType: Shape.CurveRenderer
+                            width: 196
+                            height: 120
+                            radius: 10
+                            color: isTouchGrid ? (isLightBg ? "#F3F2EE" : "#121212") : "#090A0E"
+                            scale: (!isTouchGrid && wpArea.pressed) ? 0.97 : 1.0
+                            clip: true
                             antialiasing: true
 
-                            ShapePath {
-                                fillColor: "transparent"
-                                strokeColor: Theme.dynamicAccentText
-                                strokeWidth: 2.0
-                                capStyle: ShapePath.RoundCap
-                                joinStyle: ShapePath.RoundJoin
-                                startX: 1.8; startY: 5.2
-                                PathLine { x: 4.2; y: 7.8 }
-                                PathLine { x: 8.4; y: 2.5 }
+                            Behavior on scale {
+                                NumberAnimation { duration: Theme.scaledDuration(90); easing.type: Easing.OutCubic }
+                            }
+
+                            // Item 0: Live Interactive TouchGrid mini-preview (never hijacks carousel scroll)
+                            Loader {
+                                id: tgMiniLoader
+                                active: wpTile.isTouchGrid
+                                anchors.fill: parent
+                                anchors.margins: wpTile.isSelected ? 2 : 1
+                                sourceComponent: TouchGridWallpaper {
+                                    spacing: Math.max(11, Math.round(WallpaperService.touchGridSpacing * 0.56))
+                                    dotSize: Math.max(2.0, WallpaperService.touchGridDotSize * 0.68)
+                                    radius: Math.max(48, Math.round(WallpaperService.touchGridRadius * 0.55))
+                                    baseOpacity: WallpaperService.touchGridBaseOpacity
+                                    ripplesEnabled: WallpaperService.touchGridRipplesEnabled
+                                    hoverReactive: WallpaperService.touchGridHoverReactive
+                                    reduceMotion: SettingsService.reduceMotion
+                                    styleId: WallpaperService.touchGridStyleId
+                                    darkMode: ThemeEngineService.themeMode !== "light"
+                                    interactive: true
+                                    preventPointerStealing: false
+                                    activeWindow: page.previewActive
+
+                                    onPointerPressed: {
+                                        if (!WallpaperService.isTouchGrid) {
+                                            WallpaperService.activateTouchGrid();
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Items 1..N: Cached static PNG thumbnail ONLY (never decodes raw GIFs in QML)
+                            Image {
+                                id: thumbImg
+                                visible: !wpTile.isTouchGrid && status === Image.Ready
+                                anchors.fill: parent
+                                anchors.margins: wpTile.isSelected ? 2 : 1
+                                source: wpTile.thumbUrl
+                                asynchronous: true
+                                smooth: true
+                                mipmap: true
+                                cache: true
+                                fillMode: Image.PreserveAspectCrop
+                                sourceSize: Qt.size(320, 180)
+                            }
+
+                            // Subtle placeholder surface while thumbnail warms
+                            Item {
+                                anchors.fill: parent
+                                visible: !wpTile.isTouchGrid && thumbImg.status !== Image.Ready
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: wpTile.modelData.isGif ? "GIF" : "…"
+                                    color: Qt.rgba(1, 1, 1, 0.28)
+                                    font.family: Theme.monoFontFamily
+                                    font.pixelSize: 11
+                                    font.weight: Font.DemiBold
+                                    textFormat: Text.PlainText
+                                }
+                            }
+
+                            // Soft bottom legibility scrim
+                            Rectangle {
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.bottom: parent.bottom
+                                height: 32
+                                gradient: Gradient {
+                                    GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0.0) }
+                                    GradientStop {
+                                        position: 1.0
+                                        color: (wpTile.isTouchGrid && wpTile.isLightBg)
+                                            ? Qt.rgba(0.95, 0.95, 0.93, 0.88)
+                                            : Qt.rgba(0, 0, 0, 0.76)
+                                    }
+                                }
+                            }
+
+                            // Caption
+                            Text {
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.bottom: parent.bottom
+                                anchors.leftMargin: 8
+                                anchors.rightMargin: 8
+                                anchors.bottomMargin: 6
+                                text: wpTile.modelData.name
+                                color: (wpTile.isTouchGrid && wpTile.isLightBg) ? "#121212" : Qt.rgba(1, 1, 1, 0.92)
+                                font.family: Theme.fontFamily
+                                font.pixelSize: 10
+                                font.weight: wpTile.isSelected ? Font.DemiBold : Font.Medium
+                                elide: Text.ElideRight
+                                textFormat: Text.PlainText
+                            }
+
+                            // Top-left LIVE / GIF / Stock micro-badges
+                            Row {
+                                anchors.top: parent.top
+                                anchors.left: parent.left
+                                anchors.topMargin: 6
+                                anchors.leftMargin: 6
+                                spacing: 4
+
+                                Rectangle {
+                                    visible: wpTile.isTouchGrid
+                                    width: liveRow.implicitWidth + 10
+                                    height: 16
+                                    radius: 8
+                                    color: Qt.rgba(0, 0, 0, 0.74)
+                                    antialiasing: true
+
+                                    Row {
+                                        id: liveRow
+                                        anchors.centerIn: parent
+                                        spacing: 4
+
+                                        Rectangle {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            width: 5
+                                            height: 5
+                                            radius: 2.5
+                                            color: Theme.systemAccent
+                                        }
+
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: "LIVE"
+                                            color: "#FFFFFF"
+                                            font.family: Theme.monoFontFamily
+                                            font.pixelSize: 9
+                                            font.weight: Font.DemiBold
+                                            textFormat: Text.PlainText
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    visible: !wpTile.isTouchGrid && wpTile.modelData.isGif === true
+                                    width: gifTagTxt.implicitWidth + 10
+                                    height: 16
+                                    radius: 8
+                                    color: Qt.rgba(0, 0, 0, 0.72)
+                                    antialiasing: true
+
+                                    Text {
+                                        id: gifTagTxt
+                                        anchors.centerIn: parent
+                                        text: "GIF"
+                                        color: "#FFFFFF"
+                                        font.family: Theme.monoFontFamily
+                                        font.pixelSize: 9
+                                        font.weight: Font.Bold
+                                        textFormat: Text.PlainText
+                                    }
+                                }
+
+                                Rectangle {
+                                    visible: !wpTile.isTouchGrid && wpTile.modelData.isStock === true
+                                    width: stockTagTxt.implicitWidth + 10
+                                    height: 16
+                                    radius: 8
+                                    color: Qt.rgba(0, 0, 0, 0.62)
+                                    antialiasing: true
+
+                                    Text {
+                                        id: stockTagTxt
+                                        anchors.centerIn: parent
+                                        text: "Stock"
+                                        color: Qt.rgba(1, 1, 1, 0.78)
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: 9
+                                        font.weight: Font.Medium
+                                        textFormat: Text.PlainText
+                                    }
+                                }
+                            }
+
+                            // Top-right active selection checkmark badge
+                            Rectangle {
+                                visible: wpTile.isSelected
+                                anchors.top: parent.top
+                                anchors.right: parent.right
+                                anchors.topMargin: 6
+                                anchors.rightMargin: 6
+                                width: 18
+                                height: 18
+                                radius: 9
+                                color: Theme.systemAccent
+                                antialiasing: true
+
+                                Shape {
+                                    anchors.centerIn: parent
+                                    width: 10
+                                    height: 10
+                                    preferredRendererType: Shape.CurveRenderer
+                                    antialiasing: true
+
+                                    ShapePath {
+                                        fillColor: "transparent"
+                                        strokeColor: Theme.dynamicAccentText
+                                        strokeWidth: 1.9
+                                        capStyle: ShapePath.RoundCap
+                                        joinStyle: ShapePath.RoundJoin
+                                        startX: 1.8; startY: 5.2
+                                        PathLine { x: 4.2; y: 7.8 }
+                                        PathLine { x: 8.4; y: 2.5 }
+                                    }
+                                }
+                            }
+
+                            // Hover wash for image tiles
+                            Rectangle {
+                                visible: !wpTile.isTouchGrid
+                                anchors.fill: parent
+                                radius: parent.radius
+                                color: Qt.rgba(1, 1, 1, wpArea.containsMouse && !wpTile.isSelected ? 0.08 : 0.0)
+                                antialiasing: true
+                                Behavior on color {
+                                    ColorAnimation { duration: Theme.scaledDuration(120); easing.type: Easing.OutCubic }
+                                }
+                            }
+
+                            // Outer crisp border (active accent border when selected)
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: parent.radius
+                                color: "transparent"
+                                border.width: wpTile.isSelected ? 2 : 1
+                                border.color: wpTile.isSelected
+                                    ? Theme.systemAccent
+                                    : ((!wpTile.isTouchGrid && wpArea.containsMouse) ? Qt.rgba(1, 1, 1, 0.26) : Qt.rgba(1, 1, 1, 0.12))
+                                antialiasing: true
+
+                                Behavior on border.color {
+                                    ColorAnimation { duration: Theme.scaledDuration(130); easing.type: Easing.OutCubic }
+                                }
+                            }
+
+                            MouseArea {
+                                id: wpArea
+                                enabled: !wpTile.isTouchGrid
+                                visible: !wpTile.isTouchGrid
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: WallpaperService.setWallpaper(wpTile.modelData.path, true)
                             }
                         }
                     }
 
-                    // Bottom-left title + style readout
-                    RowLayout {
+                    // Left scroll chevron pill
+                    Rectangle {
+                        visible: wpCarouselList.contentX > 4
                         anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.bottom: parent.bottom
-                        anchors.leftMargin: 10
-                        anchors.rightMargin: 10
-                        anchors.bottomMargin: 8
-                        spacing: 8
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.leftMargin: 4
+                        width: 26
+                        height: 26
+                        radius: 13
+                        color: Qt.rgba(0, 0, 0, leftScrollArea.containsMouse ? 0.85 : 0.65)
+                        antialiasing: true
 
                         Text {
-                            text: "Interactive: TouchGrid"
-                            color: touchGridCard.isLightBg ? "#121212" : "#F5F5F7"
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 12
+                            anchors.centerIn: parent
+                            text: "‹"
+                            color: "#FFFFFF"
+                            font.pixelSize: 16
                             font.weight: Font.DemiBold
-                            textFormat: Text.PlainText
                         }
 
-                        Item { Layout.fillWidth: true }
-
-                        Text {
-                            text: touchGridCard.isSelected
-                                ? ("Active · " + page.activeTouchGridStyleLabel)
-                                : "Tap or drag to activate"
-                            color: touchGridCard.isLightBg ? Qt.rgba(0.07, 0.07, 0.08, 0.62) : Qt.rgba(1, 1, 1, 0.64)
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 10
-                            font.weight: Font.Medium
-                            textFormat: Text.PlainText
+                        MouseArea {
+                            id: leftScrollArea
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: wpCarouselList.contentX = Math.max(0, wpCarouselList.contentX - 220)
                         }
                     }
 
-                    // Outer crisp concentric border
+                    // Right scroll chevron pill
                     Rectangle {
-                        anchors.fill: parent
-                        radius: parent.radius
-                        color: "transparent"
-                        border.width: touchGridCard.isSelected ? 2 : 1
-                        border.color: touchGridCard.isSelected
-                            ? Theme.systemAccent
-                            : Qt.rgba(1, 1, 1, 0.12)
+                        visible: wpCarouselList.contentWidth > wpCarouselList.width + 4
+                            && wpCarouselList.contentX < (wpCarouselList.contentWidth - wpCarouselList.width - 4)
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.rightMargin: 4
+                        width: 26
+                        height: 26
+                        radius: 13
+                        color: Qt.rgba(0, 0, 0, rightScrollArea.containsMouse ? 0.85 : 0.65)
                         antialiasing: true
 
-                        Behavior on border.color {
-                            ColorAnimation { duration: Theme.scaledDuration(130); easing.type: Easing.OutCubic }
+                        Text {
+                            anchors.centerIn: parent
+                            text: "›"
+                            color: "#FFFFFF"
+                            font.pixelSize: 16
+                            font.weight: Font.DemiBold
+                        }
+
+                        MouseArea {
+                            id: rightScrollArea
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                const maxX = Math.max(0, wpCarouselList.contentWidth - wpCarouselList.width);
+                                wpCarouselList.contentX = Math.min(maxX, wpCarouselList.contentX + 220);
+                            }
                         }
                     }
                 }
 
-                // Compact inline customization bar (revealed smoothly when TouchGrid is active)
+                // Compact inline customization bar (revealed smoothly right below the carousel when TouchGrid is active)
                 ColumnLayout {
                     id: touchGridConfigBar
                     visible: WallpaperService.isTouchGrid
@@ -711,237 +937,12 @@ ColumnLayout {
                     }
                 }
 
-                // Whisper-thin divider separating TouchGrid from static/GIF wallpaper grid
-                Rectangle {
-                    visible: WallpaperService.wallpapers.length > 0
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 1
-                    color: Qt.rgba(1, 1, 1, 0.07)
-                }
-
-                // Responsive 3-column cached thumbnail grid (NEVER decodes raw .gif in QML)
-                Grid {
-                    id: wpGrid
-                    visible: WallpaperService.wallpapers.length > 0
-                    Layout.fillWidth: true
-                    columns: wallpaperGalleryRow.cols
-                    columnSpacing: wallpaperGalleryRow.gridGap
-                    rowSpacing: wallpaperGalleryRow.gridGap
-
-                    Repeater {
-                        model: WallpaperService.wallpapers
-
-                        delegate: Rectangle {
-                            id: wpTile
-                            required property var modelData
-                            readonly property bool isSelected: !WallpaperService.isTouchGrid && WallpaperService.wallpaperPath === modelData.path
-                            readonly property string thumbUrl: {
-                                const _rev = WallpaperService.thumbnailRevision;
-                                return WallpaperService.thumbnailUrlFor(modelData.path);
-                            }
-
-                            width: wallpaperGalleryRow.tileW
-                            height: wallpaperGalleryRow.tileH
-                            radius: 9
-                            color: "#090A0E"
-                            scale: wpArea.pressed ? 0.97 : 1.0
-                            clip: true
-                            antialiasing: true
-
-                            Behavior on scale {
-                                NumberAnimation { duration: Theme.scaledDuration(90); easing.type: Easing.OutCubic }
-                            }
-
-                            // Cached static PNG thumbnail ONLY (strictly never pass raw GIFs to Image)
-                            Image {
-                                id: thumbImg
-                                anchors.fill: parent
-                                anchors.margins: wpTile.isSelected ? 2 : 1
-                                source: wpTile.thumbUrl
-                                asynchronous: true
-                                smooth: true
-                                mipmap: true
-                                cache: true
-                                fillMode: Image.PreserveAspectCrop
-                                sourceSize: Qt.size(320, 180)
-                                visible: status === Image.Ready
-                            }
-
-                            // Subtle placeholder surface while thumbnail warms
-                            Item {
-                                anchors.fill: parent
-                                visible: thumbImg.status !== Image.Ready
-
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: wpTile.modelData.isGif ? "GIF" : "…"
-                                    color: Qt.rgba(1, 1, 1, 0.28)
-                                    font.family: Theme.monoFontFamily
-                                    font.pixelSize: 11
-                                    font.weight: Font.DemiBold
-                                    textFormat: Text.PlainText
-                                }
-                            }
-
-                            // Soft bottom legibility scrim
-                            Rectangle {
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.bottom: parent.bottom
-                                height: 28
-                                gradient: Gradient {
-                                    GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0.0) }
-                                    GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.72) }
-                                }
-                            }
-
-                            // Filename micro-caption
-                            Text {
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.bottom: parent.bottom
-                                anchors.leftMargin: 7
-                                anchors.rightMargin: 7
-                                anchors.bottomMargin: 5
-                                text: wpTile.modelData.name
-                                color: Qt.rgba(1, 1, 1, 0.88)
-                                font.family: Theme.fontFamily
-                                font.pixelSize: 10
-                                font.weight: wpTile.isSelected ? Font.DemiBold : Font.Medium
-                                elide: Text.ElideRight
-                                textFormat: Text.PlainText
-                            }
-
-                            // Top-left GIF & Stock micro-badges
-                            Row {
-                                anchors.top: parent.top
-                                anchors.left: parent.left
-                                anchors.topMargin: 6
-                                anchors.leftMargin: 6
-                                spacing: 4
-
-                                Rectangle {
-                                    visible: wpTile.modelData.isGif === true
-                                    width: gifTagTxt.implicitWidth + 10
-                                    height: 16
-                                    radius: 8
-                                    color: Qt.rgba(0, 0, 0, 0.72)
-                                    border.width: 1
-                                    border.color: Theme.accentSurface(Theme.systemAccent, 0.70)
-                                    antialiasing: true
-
-                                    Text {
-                                        id: gifTagTxt
-                                        anchors.centerIn: parent
-                                        text: "GIF"
-                                        color: "#FFFFFF"
-                                        font.family: Theme.monoFontFamily
-                                        font.pixelSize: 9
-                                        font.weight: Font.Bold
-                                        textFormat: Text.PlainText
-                                    }
-                                }
-
-                                Rectangle {
-                                    visible: wpTile.modelData.isStock === true
-                                    width: stockTagTxt.implicitWidth + 10
-                                    height: 16
-                                    radius: 8
-                                    color: Qt.rgba(0, 0, 0, 0.62)
-                                    border.width: 1
-                                    border.color: Qt.rgba(1, 1, 1, 0.16)
-                                    antialiasing: true
-
-                                    Text {
-                                        id: stockTagTxt
-                                        anchors.centerIn: parent
-                                        text: "Stock"
-                                        color: Qt.rgba(1, 1, 1, 0.78)
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: 9
-                                        font.weight: Font.Medium
-                                        textFormat: Text.PlainText
-                                    }
-                                }
-                            }
-
-                            // Top-right active selection checkmark badge
-                            Rectangle {
-                                visible: wpTile.isSelected
-                                anchors.top: parent.top
-                                anchors.right: parent.right
-                                anchors.topMargin: 6
-                                anchors.rightMargin: 6
-                                width: 18
-                                height: 18
-                                radius: 9
-                                color: Theme.systemAccent
-                                antialiasing: true
-
-                                Shape {
-                                    anchors.centerIn: parent
-                                    width: 10
-                                    height: 10
-                                    preferredRendererType: Shape.CurveRenderer
-                                    antialiasing: true
-
-                                    ShapePath {
-                                        fillColor: "transparent"
-                                        strokeColor: "#FFFFFF"
-                                        strokeWidth: 1.9
-                                        capStyle: ShapePath.RoundCap
-                                        joinStyle: ShapePath.RoundJoin
-                                        startX: 1.8; startY: 5.2
-                                        PathLine { x: 4.2; y: 7.8 }
-                                        PathLine { x: 8.4; y: 2.5 }
-                                    }
-                                }
-                            }
-
-                            // Hover wash
-                            Rectangle {
-                                anchors.fill: parent
-                                radius: parent.radius
-                                color: Qt.rgba(1, 1, 1, wpArea.containsMouse && !wpTile.isSelected ? 0.08 : 0.0)
-                                antialiasing: true
-                                Behavior on color {
-                                    ColorAnimation { duration: Theme.scaledDuration(120); easing.type: Easing.OutCubic }
-                                }
-                            }
-
-                            // Outer crisp border (active accent border when selected)
-                            Rectangle {
-                                anchors.fill: parent
-                                radius: parent.radius
-                                color: "transparent"
-                                border.width: wpTile.isSelected ? 2 : 1
-                                border.color: wpTile.isSelected
-                                    ? Theme.systemAccent
-                                    : (wpArea.containsMouse ? Qt.rgba(1, 1, 1, 0.26) : Qt.rgba(1, 1, 1, 0.10))
-                                antialiasing: true
-
-                                Behavior on border.color {
-                                    ColorAnimation { duration: Theme.scaledDuration(130); easing.type: Easing.OutCubic }
-                                }
-                            }
-
-                            MouseArea {
-                                id: wpArea
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: WallpaperService.setWallpaper(wpTile.modelData.path, true)
-                            }
-                        }
-                    }
-                }
-
-                // Quiet empty state
+                // Quiet empty state when no static/GIF wallpapers are scanned
                 Text {
                     visible: WallpaperService.wallpapers.length === 0
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignHCenter
-                    text: WallpaperService.scanning ? "Scanning wallpaper folders..." : "No wallpapers found"
+                    text: WallpaperService.scanning ? "Scanning wallpaper folders..." : "No image wallpapers found"
                     color: Qt.rgba(1, 1, 1, 0.45)
                     font.family: Theme.fontFamily
                     font.pixelSize: 12

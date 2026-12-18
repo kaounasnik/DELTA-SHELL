@@ -21,8 +21,23 @@ PanelWindow {
     readonly property int pillHeight: 296
     readonly property int cardSlotWidth: 272
 
-    readonly property var wallItems: WallpaperService.wallpapers
-    readonly property int wallCount: Array.isArray(wallItems) ? wallItems.length : 0
+    readonly property var wallItems: {
+        const items = [{
+            isTouchGrid: true,
+            path: "__touchgrid__",
+            name: "Interactive: TouchGrid",
+            isGif: false,
+            isStock: true
+        }];
+        const list = WallpaperService.wallpapers;
+        if (Array.isArray(list)) {
+            for (let i = 0; i < list.length; ++i) {
+                items.push(list[i]);
+            }
+        }
+        return items;
+    }
+    readonly property int wallCount: wallItems.length
 
     // Obeys the empty Region {} click-through rule: strictly invisible once closed
     visible: ShellState.wallpaperCarouselOpen || openAnim.running || openProgress > 0.001
@@ -59,16 +74,19 @@ PanelWindow {
 
     function indexForCurrentWallpaper() {
         const list = wallItems;
-        const curr = WallpaperService.wallpaperPath;
-        if (!curr || curr.length === 0 || !Array.isArray(list)) {
+        if (WallpaperService.isTouchGrid) {
             return 0;
         }
-        for (let i = 0; i < list.length; ++i) {
+        const curr = WallpaperService.wallpaperPath;
+        if (!curr || curr.length === 0 || !Array.isArray(list)) {
+            return (Array.isArray(list) && list.length > 1) ? 1 : 0;
+        }
+        for (let i = 1; i < list.length; ++i) {
             if (list[i].path === curr) {
                 return i;
             }
         }
-        return 0;
+        return list.length > 1 ? 1 : 0;
     }
 
     function syncInitialSelection() {
@@ -84,7 +102,7 @@ PanelWindow {
         syncedOnOpen = true;
         autoApplyArmed = true;
 
-        if (WallpaperService.wallpaperPath.length === 0) {
+        if (!WallpaperService.isTouchGrid && WallpaperService.wallpaperPath.length === 0 && list.length > 1 && !list[idx].isTouchGrid) {
             WallpaperService.setWallpaper(list[idx].path, true);
         }
     }
@@ -271,6 +289,7 @@ PanelWindow {
                         text: {
                             const item = carouselWindow.wallItems[carouselList.currentIndex];
                             if (!item) return "";
+                            if (item.isTouchGrid) return "Interactive · Live";
                             const tag = item.isStock ? "Stock" : "Library";
                             return item.isGif ? (tag + " · Animated GIF") : tag;
                         }
@@ -342,7 +361,12 @@ PanelWindow {
                             }
                             const list = carouselWindow.wallItems;
                             if (Array.isArray(list) && currentIndex >= 0 && currentIndex < list.length) {
-                                WallpaperService.setWallpaper(list[currentIndex].path, true);
+                                const entry = list[currentIndex];
+                                if (entry && entry.isTouchGrid) {
+                                    WallpaperService.activateTouchGrid();
+                                } else if (entry && entry.path) {
+                                    WallpaperService.setWallpaper(entry.path, true);
+                                }
                             }
                         }
 
@@ -351,11 +375,15 @@ PanelWindow {
                             required property var modelData
                             required property int index
 
+                            readonly property bool isTouchGrid: modelData.isTouchGrid === true
                             readonly property bool isCurrent: carouselList.currentIndex === index
-                            readonly property bool isApplied: WallpaperService.wallpaperPath === modelData.path
-                            readonly property bool isGif: modelData.isGif === true
+                            readonly property bool isApplied: isTouchGrid
+                                ? WallpaperService.isTouchGrid
+                                : (!WallpaperService.isTouchGrid && WallpaperService.wallpaperPath === modelData.path)
+                            readonly property bool isGif: !isTouchGrid && modelData.isGif === true
                             readonly property bool isStock: modelData.isStock === true
                             readonly property string thumbUrl: {
+                                if (isTouchGrid) return "";
                                 const _rev = WallpaperService.thumbnailRevision;
                                 return WallpaperService.thumbnailUrlFor(modelData.path);
                             }
@@ -412,8 +440,31 @@ PanelWindow {
                                             ColorAnimation { duration: Theme.animFast }
                                         }
 
+                                        // Live TouchGrid mini-preview (index 0)
+                                        Loader {
+                                            id: touchGridLoader
+                                            active: cardItem.isTouchGrid
+                                            anchors.fill: parent
+                                            anchors.margins: cardItem.isCurrent ? 2 : 1
+                                            sourceComponent: TouchGridWallpaper {
+                                                spacing: 14
+                                                dotSize: 2.6
+                                                radius: 68
+                                                baseOpacity: WallpaperService.touchGridBaseOpacity
+                                                ripplesEnabled: WallpaperService.touchGridRipplesEnabled
+                                                hoverReactive: WallpaperService.touchGridHoverReactive
+                                                reduceMotion: SettingsService.reduceMotion
+                                                styleId: WallpaperService.touchGridStyleId
+                                                darkMode: ThemeEngineService.themeMode !== "light"
+                                                interactive: false
+                                                preventPointerStealing: false
+                                                activeWindow: ShellState.wallpaperCarouselOpen && carouselWindow.visible
+                                            }
+                                        }
+
                                         // Cached 320x180 static PNG thumbnail (zero QML GIF decoding)
                                         Image {
+                                            visible: !cardItem.isTouchGrid
                                             anchors.fill: parent
                                             anchors.margins: cardItem.isCurrent ? 2 : 1
                                             source: cardItem.thumbUrl
@@ -423,6 +474,42 @@ PanelWindow {
                                             mipmap: true
                                             fillMode: Image.PreserveAspectCrop
                                             sourceSize: Qt.size(320, 180)
+                                        }
+
+                                        // Subtle LIVE pill badge on TouchGrid item
+                                        Rectangle {
+                                            visible: cardItem.isTouchGrid
+                                            anchors.top: parent.top
+                                            anchors.left: parent.left
+                                            anchors.margins: 8
+                                            width: liveBadgeRow.implicitWidth + 12
+                                            height: 18
+                                            radius: height / 2
+                                            color: Qt.rgba(0, 0, 0, 0.72)
+
+                                            Row {
+                                                id: liveBadgeRow
+                                                anchors.centerIn: parent
+                                                spacing: 4
+
+                                                Rectangle {
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    width: 5
+                                                    height: 5
+                                                    radius: 2.5
+                                                    color: Theme.systemAccent
+                                                }
+
+                                                Text {
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    text: "LIVE"
+                                                    color: "#FFFFFF"
+                                                    font.family: Theme.monoFontFamily
+                                                    font.pixelSize: 9
+                                                    font.weight: Font.DemiBold
+                                                    textFormat: Text.PlainText
+                                                }
+                                            }
                                         }
 
                                         // Clean frosted pill GIF badge on animated items
@@ -488,9 +575,40 @@ PanelWindow {
                                     anchors.fill: parent
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
+                                    onPressed: mouse => {
+                                        if (cardItem.isTouchGrid && touchGridLoader.item) {
+                                            const pt = cardArea.mapToItem(touchGridLoader.item, mouse.x, mouse.y);
+                                            touchGridLoader.item._beginPointer("carousel", pt.x, pt.y);
+                                        }
+                                    }
+                                    onPositionChanged: mouse => {
+                                        if (cardItem.isTouchGrid && touchGridLoader.item) {
+                                            const pt = cardArea.mapToItem(touchGridLoader.item, mouse.x, mouse.y);
+                                            if (pressed) {
+                                                touchGridLoader.item._movePointer("carousel", pt.x, pt.y);
+                                            } else {
+                                                touchGridLoader.item._updateHover(pt.x, pt.y);
+                                            }
+                                        }
+                                    }
+                                    onReleased: mouse => {
+                                        if (cardItem.isTouchGrid && touchGridLoader.item) {
+                                            const pt = cardArea.mapToItem(touchGridLoader.item, mouse.x, mouse.y);
+                                            touchGridLoader.item._endPointer("carousel", pt.x, pt.y, true);
+                                        }
+                                    }
+                                    onExited: {
+                                        if (cardItem.isTouchGrid && touchGridLoader.item) {
+                                            touchGridLoader.item._releaseHover();
+                                        }
+                                    }
                                     onClicked: {
                                         if (carouselList.currentIndex === cardItem.index) {
-                                            WallpaperService.setWallpaper(cardItem.modelData.path, true);
+                                            if (cardItem.isTouchGrid) {
+                                                WallpaperService.activateTouchGrid();
+                                            } else {
+                                                WallpaperService.setWallpaper(cardItem.modelData.path, true);
+                                            }
                                         } else {
                                             carouselList.currentIndex = cardItem.index;
                                         }

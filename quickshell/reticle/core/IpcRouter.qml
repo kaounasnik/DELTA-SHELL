@@ -531,4 +531,146 @@ Scope {
             return EmojiService.toggle();
         }
     }
+
+    // Phase 10 Batch 1: On-Screen Keyboard & 2-in-1 Tablet Mode IPC targets
+    IpcHandler {
+        target: "osk"
+
+        function show(): bool {
+            return TabletService.showOsk();
+        }
+
+        function hide(): void {
+            TabletService.hideOsk();
+        }
+
+        function toggle(): bool {
+            return TabletService.toggleOsk();
+        }
+
+        function status(): string {
+            return JSON.stringify({
+                visible: TabletService.oskVisible,
+                layout: TabletService.oskLayout,
+                uinputWritable: TabletService.uinputWritable,
+                wvkbdBin: TabletService.wvkbdBin
+            });
+        }
+    }
+
+    IpcHandler {
+        target: "tablet"
+
+        function toggle(): bool {
+            return TabletService.toggleTabletMode();
+        }
+
+        function setMode(active: bool): bool {
+            return TabletService.setTabletModeManual(active);
+        }
+
+        function toggleRotationLock(): bool {
+            return TabletService.toggleRotationLock();
+        }
+
+        function rotate(transform: int): bool {
+            return TabletService.rotateTo(transform);
+        }
+
+        function status(): string {
+            return JSON.stringify({
+                tabletMode: TabletService.tabletMode,
+                hardwareTabletMode: TabletService.hardwareTabletMode,
+                tabletModeManual: TabletService.tabletModeManual,
+                rotationLocked: TabletService.rotationLocked,
+                autoRotatePolicy: TabletService.autoRotatePolicy,
+                autoRotateActive: TabletService.autoRotateActive,
+                orientation: TabletService.orientation,
+                transform: TabletService.transform,
+                homePillMode: TabletService.homePillMode,
+                homePillVisible: TabletService.homePillVisible,
+                hasAccelerometer: TabletService.hasAccelerometer,
+                evdevAvailable: TabletService.evdevAvailable,
+                panelName: TabletService.panelName
+            });
+        }
+    }
+
+    // Phase 10 Batch 2: Floating Stylus Radial Menu, Stylus & Touch Gesture IPC targets
+    IpcHandler {
+        target: "stylusmenu"
+
+        function toggleAt(x: real, y: real): bool {
+            return TabletService.toggleStylusMenuAt(x, y);
+        }
+
+        function toggle(): bool {
+            return TabletService.toggleStylusMenu();
+        }
+
+        function open(): bool {
+            return TabletService.openStylusMenu();
+        }
+
+        function close(): void {
+            TabletService.closeStylusMenu();
+        }
+    }
+
+    IpcHandler {
+        target: "stylus"
+
+        function status(): string {
+            return JSON.stringify({
+                deviceName: TabletService.stylusDeviceName,
+                menuOpen: TabletService.stylusMenuOpen,
+                passthroughOverride: TabletService.stylusPassthroughOverride,
+                diagnosticActive: TabletService.stylusDiagnosticActive,
+                lowerShort: SettingsService.stylusLowerShort,
+                lowerLong: SettingsService.stylusLowerLong,
+                upperShort: SettingsService.stylusUpperShort,
+                upperLong: SettingsService.stylusUpperLong,
+                leftHanded: SettingsService.stylusLeftHanded,
+                disableTouchNearPen: SettingsService.stylusDisableTouchNearPen,
+                mapToInternal: SettingsService.stylusMapToInternal,
+                passthroughApps: SettingsService.stylusPassthroughApps,
+                uinputWritable: TabletService.uinputWritable
+            });
+        }
+
+        function togglePassthrough(): bool {
+            return TabletService.toggleStylusPassthrough();
+        }
+
+        function setDiagnostic(active: bool): bool {
+            return TabletService.setStylusDiagnostic(active);
+        }
+
+        function reloadConfig(): bool {
+            return TabletService.reloadStylusDaemon();
+        }
+    }
+
+    IpcHandler {
+        target: "touch"
+
+        function status(): string {
+            return JSON.stringify({
+                enabled: SettingsService.touchGesturesEnabled,
+                sensitivity: SettingsService.touchGestureSensitivity,
+                topRightAction: SettingsService.touchTopRightAction,
+                topLeftAction: SettingsService.touchTopLeftAction,
+                bottomAction: SettingsService.touchBottomAction,
+                threeFingerSwipe: SettingsService.touchThreeFingerSwipe,
+                threeFingerVertical: SettingsService.touchThreeFingerVertical,
+                fourFingerTap: SettingsService.touchFourFingerTap,
+                orientation: TabletService.orientation,
+                transform: TabletService.transform
+            });
+        }
+
+        function reloadConfig(): bool {
+            return TabletService.reloadTouchDaemon();
+        }
+    }
 }

@@ -62,6 +62,14 @@ FloatingWindow {
             external: false
         },
         {
+            id: "tablet-stylus",
+            group: "INPUT & DEVICES",
+            label: "Tablet & Stylus",
+            title: "Tablet, Touch & Stylus",
+            icon: "tablet-stylus",
+            external: false
+        },
+        {
             id: "audio-defaults",
             group: "INPUT & DEVICES",
             label: "Audio & Default Apps",
@@ -182,6 +190,14 @@ FloatingWindow {
         { categoryId: "input", categoryLabel: "Input & Pointer", section: "Keyboard", title: "Layout Switch Shortcut", settingKey: "input-kb-shortcut", keywords: "input keyboard layout switch shortcut alt shift ctrl space" },
         { categoryId: "input", categoryLabel: "Input & Pointer", section: "Keyboard", title: "Caps Lock Behavior", settingKey: "input-capslock", keywords: "input keyboard caps lock escape ctrl swap xkb" },
         { categoryId: "input", categoryLabel: "Input & Pointer", section: "Keyboard", title: "Key Repeat Rate, Delay & NumLock", settingKey: "input-repeat-rate", keywords: "input keyboard repeat rate delay speed numlock" },
+
+        // Tablet & Stylus (2-in-1, iPad Touch Gestures, OSK, ThinkPad Wacom Stylus & Radial Menu)
+        { categoryId: "tablet-stylus", categoryLabel: "Tablet & Stylus", section: "2-in-1 & Auto-Rotation", title: "Tablet Mode & Auto-Rotation Policy", settingKey: "tablet-rotate-policy", keywords: "tablet ipad rotate rotation auto rotate hinge sw_tablet_mode edp-1" },
+        { categoryId: "tablet-stylus", categoryLabel: "Tablet & Stylus", section: "2-in-1 & Auto-Rotation", title: "Home Indicator Pill & Window Mode", settingKey: "tablet-home-pill", keywords: "tablet ipad home pill bottom bar maximize gesture" },
+        { categoryId: "tablet-stylus", categoryLabel: "Tablet & Stylus", section: "iPad Touch Gestures", title: "Touch Gestures, Edge Swipes & Sensitivity", settingKey: "touch-gestures-enabled", keywords: "touch gesture edge swipe three finger four finger palm rejection ipad" },
+        { categoryId: "tablet-stylus", categoryLabel: "Tablet & Stylus", section: "On-Screen Keyboard", title: "On-Screen Keyboard (OSK / wvkbd)", settingKey: "tablet-osk-backend", keywords: "keyboard osk wvkbd virtual uinput greek english" },
+        { categoryId: "tablet-stylus", categoryLabel: "Tablet & Stylus", section: "ThinkPad Stylus Buttons", title: "Stylus Barrel Buttons, Radial Menu & Pass-Through", settingKey: "stylus-upper-short", keywords: "stylus pen wacom barrel button radial menu palm rejection passthrough krita xournal rnote left handed" },
+        { categoryId: "tablet-stylus", categoryLabel: "Tablet & Stylus", section: "Live Stylus Diagnostic Tester", title: "Live Stylus Diagnostic & Pressure Tester", settingKey: "stylus-pressure-bar", keywords: "stylus pen wacom diagnostic pressure proximity eraser tip" },
 
         // Audio & Default Apps
         { categoryId: "audio-defaults", categoryLabel: "Audio & Default Apps", section: "Audio Devices", title: "Default Output Device & Speaker Volume", settingKey: "audio-output-device", keywords: "audio speaker output volume mute sink pipewire wpctl" },
@@ -1105,6 +1121,7 @@ FloatingWindow {
                                             case "display": return displaysPageComp;
                                             case "accessibility": return accessibilityPageComp;
                                             case "input": return inputPageComp;
+                                            case "tablet-stylus": return tabletStylusPageComp;
                                             case "audio-defaults":
                                             case "default-apps": return audioDefaultsPageComp;
                                             case "power": return powerPageComp;
@@ -1174,6 +1191,7 @@ FloatingWindow {
     Component { id: displaysPageComp; DisplaysPage {} }
     Component { id: accessibilityPageComp; AccessibilityPage {} }
     Component { id: inputPageComp; InputPage {} }
+    Component { id: tabletStylusPageComp; TabletStylusPage {} }
     Component { id: audioDefaultsPageComp; AudioDefaultsPage {} }
     Component { id: powerPageComp; PowerPage {} }
     Component { id: defaultAppsPageComp; DefaultAppsPage {} }

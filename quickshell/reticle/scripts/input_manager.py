@@ -26,7 +26,7 @@ DEFAULT_INPUT_CONFIG: dict[str, Any] = {
     "disableWhileTyping": True,
     "touchpadSensitivity": 0.0,
     "touchpadScrollFactor": 1.0,
-    "swipe3FingerWorkspace": False,
+    "swipe3FingerWorkspace": True,
     "mouseSensitivity": 0.0,
     "accelProfile": "flat",
     "leftHanded": False,
@@ -127,10 +127,27 @@ def _query_devices() -> dict[str, Any]:
         return {}
 
 
+def _detect_internal_panel() -> str:
+    rc, out, _ = _run_hyprctl(["monitors", "all", "-j"])
+    if rc == 0 and out:
+        try:
+            mons = json.loads(out)
+            if isinstance(mons, list):
+                for m in mons:
+                    if isinstance(m, dict):
+                        name = str(m.get("name", "")).strip()
+                        if name.startswith("eDP"):
+                            return name
+        except json.JSONDecodeError:
+            pass
+    return "eDP-1"
+
+
 def _extract_device_info(devices: dict[str, Any]) -> dict[str, Any]:
     mice_raw = devices.get("mice", [])
     touchpads: list[str] = []
     mice: list[str] = []
+    tablets: list[str] = []
     first_tp_speed: float | None = None
 
     if isinstance(mice_raw, list):
@@ -149,6 +166,15 @@ def _extract_device_info(devices: dict[str, Any]) -> dict[str, Any]:
                 if name not in mice:
                     mice.append(name)
 
+    tablets_raw = devices.get("tablets", [])
+    if isinstance(tablets_raw, list):
+        for entry in tablets_raw:
+            if not isinstance(entry, dict):
+                continue
+            name = str(entry.get("name", "")).strip()
+            if name and name not in tablets:
+                tablets.append(name)
+
     keyboards_raw = devices.get("keyboards", [])
     main_kb: dict[str, Any] = {}
     if isinstance(keyboards_raw, list):
@@ -166,6 +192,8 @@ def _extract_device_info(devices: dict[str, Any]) -> dict[str, Any]:
         "hasTouchpad": len(touchpads) > 0,
         "touchpads": touchpads,
         "mice": mice,
+        "tablets": tablets,
+        "internalPanel": _detect_internal_panel(),
         "firstTouchpadSpeed": first_tp_speed,
         "activeLayout": str(main_kb.get("layout", "")).strip(),
         "activeKeymap": str(main_kb.get("active_keymap", "")).strip(),
@@ -353,7 +381,7 @@ def validate_input_config(raw: dict[str, Any] | None, base: dict[str, Any] | Non
         "disableWhileTyping": _as_bool(seed.get("disableWhileTyping"), True),
         "touchpadSensitivity": _as_float(seed.get("touchpadSensitivity"), 0.0, -1.0, 1.0, 2),
         "touchpadScrollFactor": _as_float(seed.get("touchpadScrollFactor"), 1.0, 0.3, 2.0, 2),
-        "swipe3FingerWorkspace": _as_bool(seed.get("swipe3FingerWorkspace"), False),
+        "swipe3FingerWorkspace": _as_bool(seed.get("swipe3FingerWorkspace"), True),
         "mouseSensitivity": _as_float(seed.get("mouseSensitivity"), 0.0, -1.0, 1.0, 2),
         "accelProfile": accel,
         "leftHanded": _as_bool(seed.get("leftHanded"), False),
@@ -480,7 +508,16 @@ def build_hl_config_expr(cfg: dict[str, Any], kb_options: str, multiline: bool =
     )
 
 
-def render_reticle_input_lua(cfg: dict[str, Any], kb_options: str, touchpads: list[str]) -> str:
+def render_reticle_input_lua(
+    cfg: dict[str, Any],
+    kb_options: str,
+    touchpads: list[str],
+    tablets: list[str] | None = None,
+    stylus_map_internal: bool = True,
+    stylus_left_handed: bool = False,
+    internal_panel: str = "eDP-1",
+    preserve_gesture: bool = False,
+) -> str:
     lines: list[str] = [
         "-- Managed by Reticle Settings — Input & Pointer",
         "-- Do not edit manually; changes are overwritten by input_manager.py.",
@@ -492,7 +529,14 @@ def render_reticle_input_lua(cfg: dict[str, Any], kb_options: str, touchpads: li
         lines.append(
             f"hl.device({{ name = {_lua_str(tp)}, sensitivity = {_lua_float(cfg['touchpadSensitivity'])} }})"
         )
-    if cfg["swipe3FingerWorkspace"]:
+    for tb in (tablets or []):
+        lines.append("")
+        fields = [f"name = {_lua_str(tb)}"]
+        if stylus_map_internal and internal_panel:
+            fields.append(f"output = {_lua_str(internal_panel)}")
+        fields.append(f"left_handed = {_lua_bool(stylus_left_handed)}")
+        lines.append(f"hl.device({{ {', '.join(fields)} }})")
+    if cfg["swipe3FingerWorkspace"] or preserve_gesture:
         lines.append("")
         lines.append('hl.gesture({ fingers = 3, direction = "horizontal", action = "workspace" })')
     lines.append("")
@@ -520,8 +564,28 @@ def perform_write_lua(payload: dict[str, Any] | None, dev_info: dict[str, Any]) 
         doc["input"] = cfg
         _atomic_write_text(settings_json_path(), json.dumps(doc, indent=4, sort_keys=False) + "\n")
 
+    stylus_map_internal = bool(doc.get("stylusMapToInternal", True))
+    stylus_left_handed = bool(doc.get("stylusLeftHanded", False))
+    preserve_gesture = False
+    if payload is None and reticle_input_lua_path().is_file():
+        try:
+            existing_lua = reticle_input_lua_path().read_text(encoding="utf-8", errors="replace")
+            if "hl.gesture(" in existing_lua:
+                preserve_gesture = True
+        except OSError:
+            pass
+
     kb_options = compose_kb_options(cfg)
-    lua_content = render_reticle_input_lua(cfg, kb_options, dev_info.get("touchpads", []))
+    lua_content = render_reticle_input_lua(
+        cfg,
+        kb_options,
+        dev_info.get("touchpads", []),
+        tablets=dev_info.get("tablets", []),
+        stylus_map_internal=stylus_map_internal,
+        stylus_left_handed=stylus_left_handed,
+        internal_panel=str(dev_info.get("internalPanel") or "eDP-1"),
+        preserve_gesture=preserve_gesture,
+    )
     _atomic_write_text(reticle_input_lua_path(), lua_content)
     return cfg, kb_options
 
@@ -589,6 +653,11 @@ def cmd_apply(raw_json: str | None) -> dict[str, Any]:
 
     cfg, kb_options = perform_write_lua(payload, dev_info)
     touchpads: list[str] = dev_info["touchpads"]
+    tablets: list[str] = dev_info.get("tablets", [])
+    internal_panel: str = str(dev_info.get("internalPanel") or "eDP-1")
+    doc_after = load_settings_doc()
+    stylus_map_internal = bool(doc_after.get("stylusMapToInternal", True))
+    stylus_left_handed = bool(doc_after.get("stylusLeftHanded", False))
     swipe_changed = bool(cfg["swipe3FingerWorkspace"]) != prev_swipe
     reloaded = False
 
@@ -601,6 +670,14 @@ def cmd_apply(raw_json: str | None) -> dict[str, Any]:
                 f"sensitivity = {_lua_float(cfg['touchpadSensitivity'])} }})"
             )
             _run_hyprctl(["eval", tp_expr])
+        for tb in tablets:
+            tb_fields = [f"name = {_lua_str(tb)}"]
+            if stylus_map_internal and internal_panel:
+                tb_fields.append(f"output = {_lua_str(internal_panel)}")
+            else:
+                tb_fields.append('output = ""')
+            tb_fields.append(f"left_handed = {_lua_bool(stylus_left_handed)}")
+            _run_hyprctl(["eval", f"hl.device({{ {', '.join(tb_fields)} }})"])
         if swipe_changed:
             rc, _, _ = _run_hyprctl(["reload"], timeout=5.0)
             reloaded = rc == 0

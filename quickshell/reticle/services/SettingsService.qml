@@ -51,6 +51,30 @@ Singleton {
     readonly property bool focusRing: !!(Settings.accessibility && Settings.accessibility.focusRing === true)
     readonly property bool highContrastBorders: !!(Settings.accessibility && Settings.accessibility.highContrastBorders === true)
     readonly property string themeMode: ThemeEngineService.themeMode
+    readonly property bool tabletModeManual: Settings.tabletModeManual
+    readonly property bool rotationLocked: Settings.rotationLocked
+    readonly property string autoRotatePolicy: Settings.autoRotatePolicy
+    readonly property bool invertRotation: Settings.invertRotation
+    readonly property string tabletWindowMode: Settings.tabletWindowMode
+    readonly property string homePillMode: Settings.homePillMode
+    readonly property string oskLayout: Settings.oskLayout
+    readonly property bool touchGesturesEnabled: Settings.touchGesturesEnabled
+    readonly property string touchGestureSensitivity: Settings.touchGestureSensitivity
+    readonly property string touchTopRightAction: Settings.touchTopRightAction
+    readonly property string touchTopLeftAction: Settings.touchTopLeftAction
+    readonly property string touchBottomAction: Settings.touchBottomAction
+    readonly property string touchThreeFingerSwipe: Settings.touchThreeFingerSwipe
+    readonly property string touchThreeFingerVertical: Settings.touchThreeFingerVertical
+    readonly property string touchFourFingerTap: Settings.touchFourFingerTap
+    readonly property string stylusLowerShort: Settings.stylusLowerShort
+    readonly property string stylusLowerLong: Settings.stylusLowerLong
+    readonly property string stylusUpperShort: Settings.stylusUpperShort
+    readonly property string stylusUpperLong: Settings.stylusUpperLong
+    readonly property bool stylusLeftHanded: Settings.stylusLeftHanded
+    readonly property bool stylusDisableTouchNearPen: Settings.stylusDisableTouchNearPen
+    readonly property bool stylusMapToInternal: Settings.stylusMapToInternal
+    readonly property var stylusPassthroughApps: Settings.stylusPassthroughApps
+    readonly property bool stylusDiagnosticActive: Settings.stylusDiagnosticActive
 
     // =========================================================================
     // 2. WINDOW LIFECYCLE & NAVIGATION STATE
@@ -354,6 +378,223 @@ Singleton {
         Settings.save();
     }
 
+    function setTabletModeManual(val) {
+        const next = !!val;
+        if (Settings.tabletModeManual === next) {
+            return next;
+        }
+        Settings.tabletModeManual = next;
+        Settings.save();
+        return next;
+    }
+
+    function setRotationLocked(val) {
+        const next = !!val;
+        if (Settings.rotationLocked === next) {
+            return next;
+        }
+        Settings.rotationLocked = next;
+        Settings.save();
+        return next;
+    }
+
+    function setAutoRotatePolicy(policy) {
+        const p = String(policy || "tablet_only").trim().toLowerCase();
+        const next = (p === "tablet_only" || p === "always" || p === "locked") ? p : "tablet_only";
+        if (Settings.autoRotatePolicy === next) {
+            return next;
+        }
+        Settings.autoRotatePolicy = next;
+        Settings.save();
+        return next;
+    }
+
+    function setInvertRotation(val) {
+        const next = !!val;
+        if (Settings.invertRotation === next) {
+            return next;
+        }
+        Settings.invertRotation = next;
+        Settings.save();
+        return next;
+    }
+
+    function setTabletWindowMode(mode) {
+        const m = String(mode || "keep").trim().toLowerCase();
+        const next = (m === "maximize") ? "maximize" : "keep";
+        if (Settings.tabletWindowMode === next) {
+            return next;
+        }
+        Settings.tabletWindowMode = next;
+        Settings.save();
+        return next;
+    }
+
+    function setHomePillMode(mode) {
+        const m = String(mode || "tablet_only").trim().toLowerCase();
+        const next = (m === "always" || m === "off" || m === "tablet_only") ? m : "tablet_only";
+        if (Settings.homePillMode === next) {
+            return next;
+        }
+        Settings.homePillMode = next;
+        Settings.save();
+        return next;
+    }
+
+    function setOskLayout(lang) {
+        const l = String(lang || "en").trim().toLowerCase();
+        const next = (l === "gr") ? "gr" : "en";
+        if (Settings.oskLayout === next) {
+            return next;
+        }
+        Settings.oskLayout = next;
+        Settings.save();
+        return next;
+    }
+
+    function setTouchGesturesEnabled(val) {
+        const next = !!val;
+        if (Settings.touchGesturesEnabled === next) {
+            return next;
+        }
+        Settings.touchGesturesEnabled = next;
+        Settings.save();
+        return next;
+    }
+
+    function setTouchGestureSensitivity(val) {
+        const s = String(val || "balanced").trim().toLowerCase();
+        const next = (s === "low" || s === "balanced" || s === "high") ? s : "balanced";
+        if (Settings.touchGestureSensitivity === next) {
+            return next;
+        }
+        Settings.touchGestureSensitivity = next;
+        Settings.save();
+        return next;
+    }
+
+    function _setTouchAction(propName, val, fallback) {
+        const valid = ["controlcenter", "notifications", "launcher", "osk", "clipboard", "screenshot_region", "radial_menu", "workspace", "maximize_dismiss", "none"];
+        const v = String(val || fallback).trim().toLowerCase();
+        const next = (valid.indexOf(v) !== -1) ? v : fallback;
+        if (Settings[propName] === next) {
+            return next;
+        }
+        Settings[propName] = next;
+        Settings.save();
+        return next;
+    }
+
+    function setTouchTopRightAction(val) {
+        return _setTouchAction("touchTopRightAction", val, "controlcenter");
+    }
+
+    function setTouchTopLeftAction(val) {
+        return _setTouchAction("touchTopLeftAction", val, "notifications");
+    }
+
+    function setTouchBottomAction(val) {
+        return _setTouchAction("touchBottomAction", val, "launcher");
+    }
+
+    function setTouchThreeFingerSwipe(val) {
+        return _setTouchAction("touchThreeFingerSwipe", val, "workspace");
+    }
+
+    function setTouchThreeFingerVertical(val) {
+        return _setTouchAction("touchThreeFingerVertical", val, "maximize_dismiss");
+    }
+
+    function setTouchFourFingerTap(val) {
+        return _setTouchAction("touchFourFingerTap", val, "osk");
+    }
+
+    function _setStylusAction(propName, val, fallback) {
+        const valid = ["radial_menu", "right_click", "middle_click", "undo", "redo", "screenshot_region", "toggle_osk", "open_launcher", "open_controlcenter", "passthrough"];
+        const v = String(val || fallback).trim().toLowerCase();
+        const next = (valid.indexOf(v) !== -1) ? v : fallback;
+        if (Settings[propName] === next) {
+            return next;
+        }
+        Settings[propName] = next;
+        Settings.save();
+        return next;
+    }
+
+    function setStylusLowerShort(val) {
+        return _setStylusAction("stylusLowerShort", val, "right_click");
+    }
+
+    function setStylusLowerLong(val) {
+        return _setStylusAction("stylusLowerLong", val, "passthrough");
+    }
+
+    function setStylusUpperShort(val) {
+        return _setStylusAction("stylusUpperShort", val, "radial_menu");
+    }
+
+    function setStylusUpperLong(val) {
+        return _setStylusAction("stylusUpperLong", val, "screenshot_region");
+    }
+
+    function setStylusLeftHanded(val) {
+        const next = !!val;
+        if (Settings.stylusLeftHanded === next) {
+            return next;
+        }
+        Settings.stylusLeftHanded = next;
+        Settings.save();
+        return next;
+    }
+
+    function setStylusDisableTouchNearPen(val) {
+        const next = !!val;
+        if (Settings.stylusDisableTouchNearPen === next) {
+            return next;
+        }
+        Settings.stylusDisableTouchNearPen = next;
+        Settings.save();
+        return next;
+    }
+
+    function setStylusMapToInternal(val) {
+        const next = !!val;
+        if (Settings.stylusMapToInternal === next) {
+            return next;
+        }
+        Settings.stylusMapToInternal = next;
+        Settings.save();
+        return next;
+    }
+
+    function setStylusPassthroughApps(appsList) {
+        const cleaned = [];
+        const seen = ({});
+        if (Array.isArray(appsList)) {
+            for (let i = 0; i < appsList.length; ++i) {
+                const s = String(appsList[i] || "").trim();
+                const k = s.toLowerCase();
+                if (s.length > 0 && !seen[k]) {
+                    seen[k] = true;
+                    cleaned.push(s);
+                }
+            }
+        }
+        Settings.stylusPassthroughApps = cleaned;
+        Settings.save();
+        return cleaned;
+    }
+
+    function setStylusDiagnosticActive(val) {
+        const next = !!val;
+        if (Settings.stylusDiagnosticActive === next) {
+            return next;
+        }
+        Settings.stylusDiagnosticActive = next;
+        Settings.save();
+        return next;
+    }
+
     function refreshFonts() {
         if (fontListProc.running) {
             return;
@@ -623,6 +864,9 @@ Singleton {
         if (c === "input" || c === "trackpad" || c === "touchpad" || c === "mouse" || c === "pointer" || c === "keyboard") {
             return "input";
         }
+        if (c === "tablet-stylus" || c === "tablet" || c === "stylus" || c === "pen" || c === "touch" || c === "gestures" || c === "osk" || c === "wacom" || c === "ipad" || c === "rotate" || c === "rotation" || c === "radial") {
+            return "tablet-stylus";
+        }
         if (c === "audio-defaults" || c === "audio" || c === "sound" || c === "default-apps" || c === "defaults") {
             return "audio-defaults";
         }
@@ -638,7 +882,7 @@ Singleton {
         if (c === "power" || c === "battery" || c === "sleep" || c === "idle" || c === "energy" || c === "power-management") {
             return "power";
         }
-        if (c === "about" || c === "wifi" || c === "bluetooth" || c === "islands" || c === "appearance" || c === "displays" || c === "accessibility" || c === "input" || c === "audio-defaults" || c === "power" || c === "app-shortcuts" || c === "keybinds" || c === "language-region") {
+        if (c === "about" || c === "wifi" || c === "bluetooth" || c === "islands" || c === "appearance" || c === "displays" || c === "accessibility" || c === "input" || c === "tablet-stylus" || c === "audio-defaults" || c === "power" || c === "app-shortcuts" || c === "keybinds" || c === "language-region") {
             return c;
         }
         return "";

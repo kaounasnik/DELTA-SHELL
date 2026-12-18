@@ -41,3 +41,4 @@ singleton ScreensaverService 1.0 ScreensaverService.qml
 singleton ClipboardService 1.0 ClipboardService.qml
 singleton ScreenshotService 1.0 ScreenshotService.qml
 singleton EmojiService 1.0 EmojiService.qml
+singleton TabletService 1.0 TabletService.qml

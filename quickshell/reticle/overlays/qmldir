@@ -3,3 +3,6 @@ ScreenshotOverlay 1.0 ScreenshotOverlay.qml
 EmojiOverlay 1.0 EmojiOverlay.qml
 ScreensaverOverlay 1.0 ScreensaverOverlay.qml
 InteractiveWallpaperLayer 1.0 InteractiveWallpaperLayer.qml
+HomeIndicatorPill 1.0 HomeIndicatorPill.qml
+TouchKeyboardOverlay 1.0 TouchKeyboardOverlay.qml
+StylusMenuOverlay 1.0 StylusMenuOverlay.qml

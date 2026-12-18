@@ -964,6 +964,19 @@ def cmd_sync(manifest: dict[str, Any], *, action: str, force: bool, no_reload: b
                         hypr_changed = True
                         print(f"PATCH [{eid}] preserved custom theme + ensured {', '.join(patched_notes)}")
                         continue
+                elif eid == "hypr-reticle-monitors":
+                    text = dst_bytes.decode("utf-8", errors="replace")
+                    if "reticle-tablet-orientation" not in text:
+                        updated_text = (
+                            text.rstrip()
+                            + '\n\n-- Source live tablet orientation override written by reticle_tablet_daemon.py\n'
+                            + 'pcall(require, "reticle-tablet-orientation")\n'
+                        )
+                        backup_file(dst, backup_root, run_stamp)
+                        dst.write_text(updated_text, encoding="utf-8")
+                        hypr_changed = True
+                        print(f"PATCH [{eid}] preserved custom monitors + ensured reticle-tablet-orientation require")
+                        continue
                 print(f"KEEP  [{eid}] (preserve_if_modified) user-modified file preserved: {dst}")
                 continue
 
@@ -1012,18 +1025,124 @@ def _sync_system_directory(src_dir: Path, dst_dir: Path, entry: dict[str, Any]) 
     return count
 
 
+def _resolve_target_user() -> str | None:
+    """Resolve the invoking regular non-root user safely (never returns 'root')."""
+    import pwd
+
+    candidates: list[str] = []
+    for env_key in ("RETICLE_TARGET_USER", "SUDO_USER", "USER"):
+        val = os.environ.get(env_key, "").strip()
+        if val and val != "root":
+            candidates.append(val)
+
+    try:
+        out = subprocess.run(["logname"], capture_output=True, text=True, check=False)
+        if out.returncode == 0:
+            ln = out.stdout.strip()
+            if ln and ln != "root":
+                candidates.append(ln)
+    except OSError:
+        pass
+
+    for name in candidates:
+        try:
+            pw = pwd.getpwnam(name)
+            if 1000 <= pw.pw_uid <= 60000:
+                return pw.pw_name
+        except KeyError:
+            continue
+
+    # Fallback: first regular user UID 1000..60000 with an interactive login shell
+    bad_shells = ("/nologin", "/false", "/bin/sync")
+    for pw in sorted(pwd.getpwall(), key=lambda p: p.pw_uid):
+        if 1000 <= pw.pw_uid <= 60000 and not any(pw.pw_shell.endswith(s) for s in bad_shells):
+            return pw.pw_name
+    return None
+
+
+def _bootstrap_tablet_system_deps(*, no_reload: bool) -> None:
+    """Install missing Phase 10 system deps, enable iio-sensor-proxy, add user to input, load uinput."""
+    if shutil.which("pacman"):
+        required_pkgs = ["iio-sensor-proxy", "python-evdev", "python-dbus", "libwacom"]
+        missing_pkgs: list[str] = []
+        for pkg in required_pkgs:
+            chk = subprocess.run(
+                ["pacman", "-Q", pkg],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if chk.returncode != 0:
+                missing_pkgs.append(pkg)
+        if missing_pkgs:
+            if Path("/var/lib/pacman/db.lck").exists():
+                print(
+                    f"WARN  pacman db.lck busy; skipping install of {', '.join(missing_pkgs)}"
+                )
+            else:
+                res = subprocess.run(
+                    ["pacman", "-S", "--needed", "--noconfirm", *missing_pkgs],
+                    check=False,
+                )
+                if res.returncode == 0:
+                    print(f"PKG   installed Phase 10 dependencies: {', '.join(missing_pkgs)}")
+                else:
+                    print(f"WARN  pacman exited {res.returncode} installing {', '.join(missing_pkgs)}")
+        else:
+            print("OK    Phase 10 system packages already installed")
+
+    if shutil.which("systemctl") and not no_reload:
+        chk_iio = subprocess.run(
+            ["systemctl", "is-active", "iio-sensor-proxy"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if chk_iio.returncode != 0:
+            subprocess.run(["systemctl", "enable", "--now", "iio-sensor-proxy"], check=False)
+            print("SVC   enabled & started iio-sensor-proxy")
+        else:
+            subprocess.run(["systemctl", "enable", "iio-sensor-proxy"], capture_output=True, check=False)
+            print("OK    iio-sensor-proxy already active")
+
+    target_user = _resolve_target_user()
+    if target_user and shutil.which("usermod"):
+        chk_grp = subprocess.run(
+            ["id", "-nG", target_user],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        groups = chk_grp.stdout.split() if chk_grp.returncode == 0 else []
+        if "input" not in groups:
+            res = subprocess.run(["usermod", "-aG", "input", target_user], check=False)
+            if res.returncode == 0:
+                print(f"GROUP added {target_user} to input group (takes effect on next login/reboot)")
+            else:
+                print(f"WARN  usermod -aG input {target_user} failed (exit {res.returncode})")
+        else:
+            print(f"OK    {target_user} already in input group")
+
+    if shutil.which("modprobe"):
+        res = subprocess.run(["modprobe", "uinput"], check=False)
+        if res.returncode == 0:
+            print("KMOD  modprobe uinput -> ok")
+        else:
+            print(f"WARN  modprobe uinput failed (exit {res.returncode})")
+
+
 def _run_greeter_seed_as_root() -> None:
     """Seed /var/lib/reticle-greeter and /usr/share/reticle-greeter from invoking user's state."""
     sync_bin = REPO_ROOT / "scripts" / "reticle-greeter-sync"
     if not sync_bin.is_file():
         return
     env = os.environ.copy()
-    sudo_user = env.get("SUDO_USER", "").strip()
-    if sudo_user and sudo_user != "root":
+    target_user = _resolve_target_user()
+    if target_user:
         try:
             import pwd
 
-            pw = pwd.getpwnam(sudo_user)
+            pw = pwd.getpwnam(target_user)
             env["RETICLE_SOURCE_HOME"] = pw.pw_dir
         except KeyError:
             pass
@@ -1113,9 +1232,30 @@ def cmd_install_system(
             need_greetd = True
 
     if not pending:
-        if os.geteuid() == 0 and not no_reload:
-            _run_greeter_seed_as_root()
-            _enable_greetd_safely()
+        if os.geteuid() == 0:
+            _bootstrap_tablet_system_deps(no_reload=no_reload)
+            if not no_reload:
+                uinput_dev = Path("/dev/uinput")
+                if shutil.which("udevadm") and uinput_dev.exists():
+                    import grp
+                    st = uinput_dev.stat()
+                    try:
+                        input_gid = grp.getgrnam("input").gr_gid
+                    except KeyError:
+                        input_gid = -1
+                    if (st.st_mode & 0o777) != 0o660 or st.st_gid != input_gid:
+                        subprocess.run(["udevadm", "control", "--reload-rules"], check=False)
+                        subprocess.run(
+                            ["udevadm", "trigger", "--subsystem-match=misc", "--sysname-match=uinput"],
+                            check=False,
+                        )
+                        subprocess.run(
+                            ["udevadm", "trigger", "--subsystem-match=power_supply"],
+                            check=False,
+                        )
+                        print("RELOAD udev rules reloaded & uinput/power_supply triggered")
+                _run_greeter_seed_as_root()
+                _enable_greetd_safely()
         return 0
 
     self_cmd = f"sudo {shlex.quote(str(Path(__file__).resolve()))} --install-system"
@@ -1127,6 +1267,7 @@ def cmd_install_system(
         return 0
 
     if os.geteuid() == 0:
+        _bootstrap_tablet_system_deps(no_reload=no_reload)
         for entry, src, dst in pending:
             eid = entry.get("id", entry["source"])
             mode = entry.get("mode", "managed")
@@ -1148,14 +1289,18 @@ def cmd_install_system(
                 print("RELOAD systemd-tmpfiles --create applied")
             if need_udev_reload and shutil.which("udevadm"):
                 subprocess.run(["udevadm", "control", "--reload-rules"], check=False)
+                subprocess.run(
+                    ["udevadm", "trigger", "--subsystem-match=misc", "--sysname-match=uinput"],
+                    check=False,
+                )
                 subprocess.run(["udevadm", "trigger", "--subsystem-match=power_supply"], check=False)
-                print("RELOAD udev rules reloaded & power_supply triggered")
+                print("RELOAD udev rules reloaded & uinput/power_supply triggered")
             if need_greetd or need_tmpfiles:
                 _run_greeter_seed_as_root()
                 _enable_greetd_safely()
         return 0
 
-    # Non-root invocation: use passwordless sudo if available, interactive sudo on a tty, or print exact command
+    # Non-root invocation: use passwordless sudo, interactive sudo on a tty, or pkexec on Wayland/X11
     if shutil.which("sudo"):
         if subprocess.run(["sudo", "-n", "true"], capture_output=True, check=False).returncode == 0:
             argv_elev = ["sudo", str(Path(__file__).resolve()), "--install-system"]
@@ -1167,6 +1312,19 @@ def cmd_install_system(
             if no_reload:
                 argv_elev.append("--no-reload")
             return subprocess.run(argv_elev, check=False).returncode
+
+    if shutil.which("pkexec") and (os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY")):
+        target_user = _resolve_target_user() or os.environ.get("USER", "")
+        argv_elev = [
+            "pkexec",
+            "env",
+            f"RETICLE_TARGET_USER={target_user}",
+            str(Path(__file__).resolve()),
+            "--install-system",
+        ]
+        if no_reload:
+            argv_elev.append("--no-reload")
+        return subprocess.run(argv_elev, check=False).returncode
 
     print(
         f"INFO  Elevation required to deploy {len(pending)} system target(s). Run:\n  {self_cmd}",

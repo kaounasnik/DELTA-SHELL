@@ -98,7 +98,7 @@ Singleton {
         if (target === activeWorkspaceId) {
             return;
         }
-        Hyprland.dispatch("workspace " + target);
+        Hyprland.dispatch('hl.dsp.focus({ workspace = ' + target + ' })');
     }
 
     function stepWorkspace(delta) {
@@ -108,7 +108,7 @@ Singleton {
         }
         const target = Math.max(1, activeWorkspaceId + step);
         if (target !== activeWorkspaceId) {
-            Hyprland.dispatch("workspace " + target);
+            Hyprland.dispatch('hl.dsp.focus({ workspace = ' + target + ' })');
         }
     }
 

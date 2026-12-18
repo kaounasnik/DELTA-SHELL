@@ -329,6 +329,9 @@ def render_monitors_lua(displays_cfg: dict[str, Any]) -> str:
         "    },",
         "})",
         "",
+        "-- Source live tablet orientation override written by reticle_tablet_daemon.py",
+        'pcall(require, "reticle-tablet-orientation")',
+        "",
     ])
     return "\n".join(lines)
 

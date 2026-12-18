@@ -30,6 +30,8 @@ Item {
     readonly property bool isScreenshotTile: islandMeta.id === "screenshot"
     readonly property bool isAirplaneTile: islandMeta.id === "airplane"
     readonly property bool isAutoRotateTile: islandMeta.id === "autorotate"
+    readonly property bool isTabletModeTile: islandMeta.id === "tablet-mode"
+    readonly property bool isTouchKeyboardTile: islandMeta.id === "touch-keyboard"
     readonly property bool isAutoHideBarTile: islandMeta.id === "auto-hide-bar"
     readonly property bool isColorPickerTile: islandMeta.id === "colorpicker"
     readonly property bool isGaugeTile: islandMeta.id === "timer" || islandMeta.id === "countdown"
@@ -284,6 +286,104 @@ Item {
                             duration: Theme.scaledDuration(140)
                             easing.type: Easing.OutCubic
                         }
+                    }
+                }
+
+                // SF-style Tablet silhouette + home indicator pill
+                Shape {
+                    id: tabletTileShape
+                    visible: tile.isTabletModeTile
+                    anchors.centerIn: parent
+                    width: 22
+                    height: 22
+                    preferredRendererType: Shape.CurveRenderer
+                    antialiasing: true
+
+                    property color glyphColor: tile.isActive
+                        ? "#FFFFFF"
+                        : (tileArea.containsMouse ? Theme.textPrimary : Qt.rgba(1, 1, 1, 0.72))
+
+                    Behavior on glyphColor {
+                        ColorAnimation { duration: Theme.scaledDuration(140); easing.type: Easing.OutCubic }
+                    }
+
+                    ShapePath {
+                        fillColor: "transparent"
+                        strokeColor: tabletTileShape.glyphColor
+                        strokeWidth: 2.0
+                        capStyle: ShapePath.RoundCap
+                        joinStyle: ShapePath.RoundJoin
+
+                        startX: 5.5; startY: 3.0
+                        PathLine { x: 16.5; y: 3.0 }
+                        PathQuad { x: 18.5; y: 5.0; controlX: 18.5; controlY: 3.0 }
+                        PathLine { x: 18.5; y: 17.0 }
+                        PathQuad { x: 16.5; y: 19.0; controlX: 18.5; controlY: 19.0 }
+                        PathLine { x: 5.5; y: 19.0 }
+                        PathQuad { x: 3.5; y: 17.0; controlX: 3.5; controlY: 19.0 }
+                        PathLine { x: 3.5; y: 5.0 }
+                        PathQuad { x: 5.5; y: 3.0; controlX: 3.5; controlY: 3.0 }
+                    }
+
+                    ShapePath {
+                        fillColor: "transparent"
+                        strokeColor: tabletTileShape.glyphColor
+                        strokeWidth: 2.0
+                        capStyle: ShapePath.RoundCap
+                        startX: 8.5; startY: 16.0
+                        PathLine { x: 13.5; y: 16.0 }
+                    }
+                }
+
+                // SF-style Touch Keyboard icon (rounded frame + keycap dots + spacebar)
+                Shape {
+                    id: touchKbTileShape
+                    visible: tile.isTouchKeyboardTile
+                    anchors.centerIn: parent
+                    width: 22
+                    height: 22
+                    preferredRendererType: Shape.CurveRenderer
+                    antialiasing: true
+
+                    property color glyphColor: tile.isActive
+                        ? "#FFFFFF"
+                        : (tileArea.containsMouse ? Theme.textPrimary : Qt.rgba(1, 1, 1, 0.72))
+
+                    Behavior on glyphColor {
+                        ColorAnimation { duration: Theme.scaledDuration(140); easing.type: Easing.OutCubic }
+                    }
+
+                    ShapePath {
+                        fillColor: "transparent"
+                        strokeColor: touchKbTileShape.glyphColor
+                        strokeWidth: 2.0
+                        capStyle: ShapePath.RoundCap
+                        joinStyle: ShapePath.RoundJoin
+
+                        startX: 4.0; startY: 5.0
+                        PathLine { x: 18.0; y: 5.0 }
+                        PathQuad { x: 20.0; y: 7.0; controlX: 20.0; controlY: 5.0 }
+                        PathLine { x: 20.0; y: 15.0 }
+                        PathQuad { x: 18.0; y: 17.0; controlX: 20.0; controlY: 17.0 }
+                        PathLine { x: 4.0; y: 17.0 }
+                        PathQuad { x: 2.0; y: 15.0; controlX: 2.0; controlY: 17.0 }
+                        PathLine { x: 2.0; y: 7.0 }
+                        PathQuad { x: 4.0; y: 5.0; controlX: 2.0; controlY: 5.0 }
+                    }
+
+                    ShapePath {
+                        fillColor: "transparent"
+                        strokeColor: touchKbTileShape.glyphColor
+                        strokeWidth: 2.0
+                        capStyle: ShapePath.RoundCap
+                        startX: 5.5; startY: 9.0
+                        PathLine { x: 6.5; y: 9.0 }
+                        PathMove { x: 9.5; y: 9.0 }
+                        PathLine { x: 10.5; y: 9.0 }
+                        PathMove { x: 13.5; y: 9.0 }
+                        PathLine { x: 15.5; y: 9.0 }
+                        PathMove { x: 7.0; y: 13.2 }
+                        PathLine { x: 15.0; y: 13.2 }
                     }
                 }
 
@@ -1146,6 +1246,8 @@ Item {
                         && !tile.isScreenshotTile
                         && !tile.isAirplaneTile
                         && !tile.isAutoRotateTile
+                        && !tile.isTabletModeTile
+                        && !tile.isTouchKeyboardTile
                         && !tile.isAutoHideBarTile
                         && !tile.isColorPickerTile
                         && !tile.isGaugeTile
@@ -1277,7 +1379,12 @@ Item {
 
             if (tile.isToggleTile) {
                 if (tile.islandMeta.id === "autorotate") {
-                    AutoRotateService.toggle();
+                    TabletService.toggleRotationLock();
+                } else if (tile.islandMeta.id === "tablet-mode") {
+                    TabletService.toggleTabletMode();
+                } else if (tile.islandMeta.id === "touch-keyboard") {
+                    ShellState.controlCenterOpen = false;
+                    TabletService.toggleOsk();
                 } else if (tile.islandMeta.id === "tray") {
                     ShellState.toggleTray();
                 } else if (tile.islandMeta.id === "auto-hide-bar") {

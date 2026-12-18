@@ -6,6 +6,7 @@ import "./core"
 import "./services"
 import "./controlcenter"
 import "./launcher"
+import "./overlays"
 
 ShellRoot {
     id: root
@@ -54,6 +55,7 @@ ShellRoot {
     readonly property bool _powerReady: PowerService.hasBattery || PowerService.hasKeyboardBacklight
     readonly property bool _airplaneReady: AirplaneService.enabled || !AirplaneService.enabled
     readonly property bool _autoRotateReady: AutoRotateService.available || AutoRotateService.enabled
+    readonly property bool _tabletReady: TabletService.tabletMode || !TabletService.tabletMode
     readonly property bool _bluetoothReady: BluetoothService.hasAdapter || BluetoothService.enabled
     readonly property int _productivityReady: ProductivityService.dataRevision
     readonly property bool _downloadsReady: DownloadService.hasActiveDownloads || !DownloadService.hasActiveDownloads
@@ -110,6 +112,19 @@ ShellRoot {
     // Native Apple-style Wayland Session Lock Screen (WlSessionLock + local PamContext)
     LockScreen {
         id: lockScreen
+    }
+
+    // Phase 10 Batch 1: Bottom-center Tablet Home Indicator Pill & Built-In Touch OSK (never behind LazyLoader)
+    HomeIndicatorPill {
+        id: homeIndicatorPill
+    }
+
+    TouchKeyboardOverlay {
+        id: touchKeyboardOverlay
+    }
+
+    StylusMenuOverlay {
+        id: stylusMenuOverlay
     }
 
     DetachedHost {

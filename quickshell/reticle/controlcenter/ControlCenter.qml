@@ -616,7 +616,9 @@ PanelWindow {
                                         || (modelData.id === "text-extractor" && CaptureToolsService.busy && CaptureToolsService.activeMode === "ocr")
                                         || (modelData.id === "clipboard" && ShellState.clipboardOverlayOpen)
                                         || (modelData.id === "screenshot" && (ShellState.screenshotHudOpen || ScreenshotService.busy))
-                                    toggleActive: (modelData.id === "autorotate" && AutoRotateService.enabled)
+                                    toggleActive: (modelData.id === "autorotate" && TabletService.autoRotateActive)
+                                        || (modelData.id === "tablet-mode" && TabletService.tabletMode)
+                                        || (modelData.id === "touch-keyboard" && TabletService.oskVisible)
                                         || (modelData.id === "tray" && ShellState.trayEnabled)
                                         || (modelData.id === "auto-hide-bar" && ShellState.autoHideBar)
                                     isHome: ShellState.homeIds.indexOf(modelData.id) !== -1

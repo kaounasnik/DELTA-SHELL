@@ -68,6 +68,7 @@ Item {
     // Interaction & lifecycle gating (allows Settings preview to stay at 0% idle CPU)
     property bool interactive: true
     property bool activeWindow: true
+    property bool preventPointerStealing: true
 
     signal pointerPressed(real x, real y)
     signal tapped(real x, real y)
@@ -897,7 +898,7 @@ Item {
         enabled: root.interactive && root.activeWindow
         hoverEnabled: root.hoverReactive
         acceptedButtons: Qt.LeftButton
-        preventStealing: true
+        preventStealing: root.preventPointerStealing
 
         onPressed: mouse => {
             root._beginPointer("mouse", mouse.x, mouse.y);
@@ -927,7 +928,7 @@ Item {
     MultiPointTouchArea {
         id: touchArea
         anchors.fill: parent
-        enabled: root.interactive && root.activeWindow
+        enabled: root.interactive && root.activeWindow && root.preventPointerStealing
         mouseEnabled: false
 
         onPressed: touchPoints => {

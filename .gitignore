@@ -11,6 +11,10 @@ state.json
 .cache/
 .local/
 
+# Python bytecode caches
+__pycache__/
+*.pyc
+
 # Editor & OS artifacts
 *.swp
 *.swo

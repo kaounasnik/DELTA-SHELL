@@ -60,6 +60,7 @@ local reticleGlassLayers = {
     { name = "reticle-layer-screenshot-hud",     ns = "^reticle-screenshot-hud$",     ignore_alpha = 0.2 },
     { name = "reticle-layer-screenshot-preview", ns = "^reticle-screenshot-preview$", ignore_alpha = 0.2 },
     { name = "reticle-layer-emoji",              ns = "^reticle-emoji$",              ignore_alpha = 0.2 },
+    { name = "reticle-layer-touch-osk",          ns = "^reticle-touch-osk$",          ignore_alpha = 0.2 },
     { name = "reticle-layer-power-overlay",      ns = "^reticle-power-overlay$",      ignore_alpha = 0.0 },
     { name = "reticle-layer-polkit-prompt",      ns = "^reticle-polkit-prompt$",      ignore_alpha = 0.0 },
 }
@@ -79,6 +80,7 @@ local reticleOpaqueLayers = {
     { name = "reticle-layer-brightness-overlay", ns = "^reticle-brightness-overlay$" },
     { name = "reticle-layer-screensaver",        ns = "^reticle-screensaver$" },
     { name = "reticle-layer-wallpaper",          ns = "^reticle-wallpaper$" },
+    { name = "reticle-layer-home-pill",          ns = "^reticle-home-pill$" },
 }
 
 for _, rule in ipairs(reticleOpaqueLayers) do

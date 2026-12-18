@@ -70,6 +70,34 @@ Singleton {
     property bool touchGridRipplesEnabled: true
     property bool touchGridHoverReactive: true
 
+    // Phase 10 Batch 1: 2-in-1 Tablet Mode, Auto-Rotate, Home Pill & OSK persistent schema
+    property bool tabletModeManual: false
+    property bool rotationLocked: false
+    property string autoRotatePolicy: "tablet_only"
+    property bool invertRotation: false
+    property string tabletWindowMode: "keep"
+    property string homePillMode: "tablet_only"
+    property string oskLayout: "en"
+
+    // Phase 10 Batch 2: iPad Touch Gestures & ThinkPad Stylus persistent schema
+    property bool touchGesturesEnabled: true
+    property string touchGestureSensitivity: "balanced"
+    property string touchTopRightAction: "controlcenter"
+    property string touchTopLeftAction: "notifications"
+    property string touchBottomAction: "launcher"
+    property string touchThreeFingerSwipe: "workspace"
+    property string touchThreeFingerVertical: "maximize_dismiss"
+    property string touchFourFingerTap: "osk"
+    property string stylusLowerShort: "right_click"
+    property string stylusLowerLong: "passthrough"
+    property string stylusUpperShort: "radial_menu"
+    property string stylusUpperLong: "screenshot_region"
+    property bool stylusLeftHanded: false
+    property bool stylusDisableTouchNearPen: true
+    property bool stylusMapToInternal: true
+    property var stylusPassthroughApps: ["krita", "org.xournalpp.xournalpp", "com.github.flxzt.rnote", "blender", "gimp"]
+    property bool stylusDiagnosticActive: false
+
     // Phase 9: Power Management, Hypridle Timers, Screensaver Grace & Battery Charge Thresholds
     property var power: defaultPowerConfig()
 
@@ -85,7 +113,7 @@ Singleton {
             disableWhileTyping: true,
             touchpadSensitivity: 0.0,
             touchpadScrollFactor: 1.0,
-            swipe3FingerWorkspace: false,
+            swipe3FingerWorkspace: true,
             mouseSensitivity: 0.0,
             accelProfile: "flat",
             leftHanded: false,
@@ -416,6 +444,71 @@ Singleton {
         settings.touchGridRipplesEnabled = settingsAdapter.touchGridRipplesEnabled !== false;
         settings.touchGridHoverReactive = settingsAdapter.touchGridHoverReactive !== false;
 
+        // Phase 10 Batch 1 hydration
+        settings.tabletModeManual = settingsAdapter.tabletModeManual === true;
+        settings.rotationLocked = settingsAdapter.rotationLocked === true;
+        const rawArPol = String(settingsAdapter.autoRotatePolicy || "tablet_only").trim().toLowerCase();
+        settings.autoRotatePolicy = (rawArPol === "tablet_only" || rawArPol === "always" || rawArPol === "locked")
+            ? rawArPol
+            : "tablet_only";
+        settings.invertRotation = settingsAdapter.invertRotation === true;
+        const rawWinMode = String(settingsAdapter.tabletWindowMode || "keep").trim().toLowerCase();
+        settings.tabletWindowMode = (rawWinMode === "maximize") ? "maximize" : "keep";
+        const rawPillMode = String(settingsAdapter.homePillMode || "tablet_only").trim().toLowerCase();
+        settings.homePillMode = (rawPillMode === "always" || rawPillMode === "off" || rawPillMode === "tablet_only")
+            ? rawPillMode
+            : "tablet_only";
+        const rawOskLang = String(settingsAdapter.oskLayout || "en").trim().toLowerCase();
+        settings.oskLayout = (rawOskLang === "gr") ? "gr" : "en";
+
+        // Phase 10 Batch 2 hydration
+        settings.touchGesturesEnabled = settingsAdapter.touchGesturesEnabled !== false;
+        const rawSens = String(settingsAdapter.touchGestureSensitivity || "balanced").trim().toLowerCase();
+        settings.touchGestureSensitivity = (rawSens === "low" || rawSens === "balanced" || rawSens === "high")
+            ? rawSens
+            : "balanced";
+
+        const validTouchActions = ["controlcenter", "notifications", "launcher", "osk", "clipboard", "screenshot_region", "radial_menu", "workspace", "maximize_dismiss", "none"];
+        function normTouchAction(rawVal, defVal) {
+            const v = String(rawVal || defVal).trim().toLowerCase();
+            return (validTouchActions.indexOf(v) !== -1) ? v : defVal;
+        }
+        settings.touchTopRightAction = normTouchAction(settingsAdapter.touchTopRightAction, "controlcenter");
+        settings.touchTopLeftAction = normTouchAction(settingsAdapter.touchTopLeftAction, "notifications");
+        settings.touchBottomAction = normTouchAction(settingsAdapter.touchBottomAction, "launcher");
+        settings.touchThreeFingerSwipe = normTouchAction(settingsAdapter.touchThreeFingerSwipe, "workspace");
+        settings.touchThreeFingerVertical = normTouchAction(settingsAdapter.touchThreeFingerVertical, "maximize_dismiss");
+        settings.touchFourFingerTap = normTouchAction(settingsAdapter.touchFourFingerTap, "osk");
+
+        const validStylusActions = ["radial_menu", "right_click", "middle_click", "undo", "redo", "screenshot_region", "toggle_osk", "open_launcher", "open_controlcenter", "passthrough"];
+        function normStylusAction(rawVal, defVal) {
+            const v = String(rawVal || defVal).trim().toLowerCase();
+            return (validStylusActions.indexOf(v) !== -1) ? v : defVal;
+        }
+        settings.stylusLowerShort = normStylusAction(settingsAdapter.stylusLowerShort, "right_click");
+        settings.stylusLowerLong = normStylusAction(settingsAdapter.stylusLowerLong, "passthrough");
+        settings.stylusUpperShort = normStylusAction(settingsAdapter.stylusUpperShort, "radial_menu");
+        settings.stylusUpperLong = normStylusAction(settingsAdapter.stylusUpperLong, "screenshot_region");
+        settings.stylusLeftHanded = settingsAdapter.stylusLeftHanded === true;
+        settings.stylusDisableTouchNearPen = settingsAdapter.stylusDisableTouchNearPen !== false;
+        settings.stylusMapToInternal = settingsAdapter.stylusMapToInternal !== false;
+        if (Array.isArray(settingsAdapter.stylusPassthroughApps)) {
+            const seenApps = ({});
+            const cleanedApps = [];
+            for (let a = 0; a < settingsAdapter.stylusPassthroughApps.length; ++a) {
+                const appId = String(settingsAdapter.stylusPassthroughApps[a] || "").trim();
+                const key = appId.toLowerCase();
+                if (appId.length > 0 && !seenApps[key]) {
+                    seenApps[key] = true;
+                    cleanedApps.push(appId);
+                }
+            }
+            settings.stylusPassthroughApps = cleanedApps;
+        } else {
+            settings.stylusPassthroughApps = ["krita", "org.xournalpp.xournalpp", "com.github.flxzt.rnote", "blender", "gimp"];
+        }
+        settings.stylusDiagnosticActive = settingsAdapter.stylusDiagnosticActive === true;
+
         // Phase 9 schema hydration (fresh installs inherit recommended defaults)
         settings.power = normalizePowerConfig(settingsAdapter.power);
 
@@ -506,6 +599,30 @@ Singleton {
         settingsAdapter.touchGridBaseOpacity = settings.touchGridBaseOpacity;
         settingsAdapter.touchGridRipplesEnabled = settings.touchGridRipplesEnabled;
         settingsAdapter.touchGridHoverReactive = settings.touchGridHoverReactive;
+        settingsAdapter.tabletModeManual = settings.tabletModeManual;
+        settingsAdapter.rotationLocked = settings.rotationLocked;
+        settingsAdapter.autoRotatePolicy = settings.autoRotatePolicy;
+        settingsAdapter.invertRotation = settings.invertRotation;
+        settingsAdapter.tabletWindowMode = settings.tabletWindowMode;
+        settingsAdapter.homePillMode = settings.homePillMode;
+        settingsAdapter.oskLayout = settings.oskLayout;
+        settingsAdapter.touchGesturesEnabled = settings.touchGesturesEnabled;
+        settingsAdapter.touchGestureSensitivity = settings.touchGestureSensitivity;
+        settingsAdapter.touchTopRightAction = settings.touchTopRightAction;
+        settingsAdapter.touchTopLeftAction = settings.touchTopLeftAction;
+        settingsAdapter.touchBottomAction = settings.touchBottomAction;
+        settingsAdapter.touchThreeFingerSwipe = settings.touchThreeFingerSwipe;
+        settingsAdapter.touchThreeFingerVertical = settings.touchThreeFingerVertical;
+        settingsAdapter.touchFourFingerTap = settings.touchFourFingerTap;
+        settingsAdapter.stylusLowerShort = settings.stylusLowerShort;
+        settingsAdapter.stylusLowerLong = settings.stylusLowerLong;
+        settingsAdapter.stylusUpperShort = settings.stylusUpperShort;
+        settingsAdapter.stylusUpperLong = settings.stylusUpperLong;
+        settingsAdapter.stylusLeftHanded = settings.stylusLeftHanded;
+        settingsAdapter.stylusDisableTouchNearPen = settings.stylusDisableTouchNearPen;
+        settingsAdapter.stylusMapToInternal = settings.stylusMapToInternal;
+        settingsAdapter.stylusPassthroughApps = Array.isArray(settings.stylusPassthroughApps) ? settings.stylusPassthroughApps.slice() : [];
+        settingsAdapter.stylusDiagnosticActive = settings.stylusDiagnosticActive;
         settingsAdapter.power = normalizePowerConfig(settings.power);
         settingsAdapter.input = normalizeInputConfig(settings.input);
         settingsAdapter.displays = normalizeDisplaysConfig(settings.displays);
@@ -614,6 +731,30 @@ Singleton {
             property real touchGridBaseOpacity: 0.18
             property bool touchGridRipplesEnabled: true
             property bool touchGridHoverReactive: true
+            property bool tabletModeManual: false
+            property bool rotationLocked: false
+            property string autoRotatePolicy: "tablet_only"
+            property bool invertRotation: false
+            property string tabletWindowMode: "keep"
+            property string homePillMode: "tablet_only"
+            property string oskLayout: "en"
+            property bool touchGesturesEnabled: true
+            property string touchGestureSensitivity: "balanced"
+            property string touchTopRightAction: "controlcenter"
+            property string touchTopLeftAction: "notifications"
+            property string touchBottomAction: "launcher"
+            property string touchThreeFingerSwipe: "workspace"
+            property string touchThreeFingerVertical: "maximize_dismiss"
+            property string touchFourFingerTap: "osk"
+            property string stylusLowerShort: "right_click"
+            property string stylusLowerLong: "passthrough"
+            property string stylusUpperShort: "radial_menu"
+            property string stylusUpperLong: "screenshot_region"
+            property bool stylusLeftHanded: false
+            property bool stylusDisableTouchNearPen: true
+            property bool stylusMapToInternal: true
+            property var stylusPassthroughApps: ["krita", "org.xournalpp.xournalpp", "com.github.flxzt.rnote", "blender", "gimp"]
+            property bool stylusDiagnosticActive: false
             property var power: ({})
             property var input: ({})
             property var displays: ({})

@@ -288,6 +288,26 @@
       "requires_root": true,
       "reload": "udev",
       "description": "Grants wheel group 0664 write permissions on ThinkPad/sysfs battery charge thresholds for passwordless limits and 1-click Top-Up."
+    },
+    {
+      "id": "modules-load-uinput",
+      "source": "assets/modules-load/uinput.conf",
+      "target": "/etc/modules-load.d/uinput.conf",
+      "mode": "managed",
+      "file_mode": "0644",
+      "requires_root": true,
+      "reload": "modprobe-uinput",
+      "description": "Ensures kernel uinput module is loaded on boot for Reticle OSK and virtual stylus actions."
+    },
+    {
+      "id": "udev-reticle-input",
+      "source": "assets/udev/99-reticle-input.rules",
+      "target": "/etc/udev/rules.d/99-reticle-input.rules",
+      "mode": "managed",
+      "file_mode": "0644",
+      "requires_root": true,
+      "reload": "udev",
+      "description": "Grants input group 0660 read/write permissions on /dev/uinput for passwordless OSK, touch, and stylus input."
     }
   ]
 }
