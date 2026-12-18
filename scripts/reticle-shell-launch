@@ -200,25 +200,31 @@ fi
 
 SCALE_VAL="$(read_scale_env)"
 
+export XDG_CURRENT_DESKTOP="${XDG_CURRENT_DESKTOP:-Hyprland}"
+export XDG_SESSION_TYPE="${XDG_SESSION_TYPE:-wayland}"
+export QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-wayland;xcb}"
+if [[ -f /usr/lib/qt6/plugins/platformthemes/libKDEPlasmaPlatformTheme6.so ]]; then
+    export QT_QPA_PLATFORMTHEME="kde"
+elif [[ -f /usr/lib/qt6/plugins/platformthemes/libqt6ct.so ]] || command -v qt6ct >/dev/null 2>&1; then
+    export QT_QPA_PLATFORMTHEME="qt6ct"
+fi
 export QT_ENABLE_HIGHDPI_SCALING=1
 export QT_SCALE_FACTOR_ROUNDING_POLICY=PassThrough
 export QT_SCALE_FACTOR="$SCALE_VAL"
 
 # Phase 7: Ensure wallpaper daemon (swww-daemon or awww-daemon) is running detached once
-# so WallpaperService can re-apply the persisted wallpaper immediately at startup.
+# Checks pgrep first (instant kernel lookup) instead of blocking on slow IPC queries.
 ensure_wallpaper_daemon() {
-    local cli_bin="" daemon_bin=""
-    if command -v swww >/dev/null 2>&1 && command -v swww-daemon >/dev/null 2>&1; then
-        cli_bin="swww"
+    local daemon_bin=""
+    if command -v swww-daemon >/dev/null 2>&1; then
         daemon_bin="swww-daemon"
-    elif command -v awww >/dev/null 2>&1 && command -v awww-daemon >/dev/null 2>&1; then
-        cli_bin="awww"
+    elif command -v awww-daemon >/dev/null 2>&1; then
         daemon_bin="awww-daemon"
     else
         return 0
     fi
 
-    if ! "$cli_bin" query >/dev/null 2>&1 && ! pgrep -x "$daemon_bin" >/dev/null 2>&1; then
+    if ! pgrep -x "$daemon_bin" >/dev/null 2>&1; then
         if command -v setsid >/dev/null 2>&1; then
             setsid -f "$daemon_bin" </dev/null >/dev/null 2>&1 || true
         else
@@ -227,8 +233,6 @@ ensure_wallpaper_daemon() {
         fi
     fi
 }
-
-ensure_wallpaper_daemon
 
 # Phase 8: Ensure Wayland clipboard history watchers run once per session
 # Guarded via pgrep -f "cliphist store" so reloads never spawn duplicate watchers.
@@ -249,8 +253,6 @@ ensure_clipboard_watchers() {
         fi
     fi
 }
-
-ensure_clipboard_watchers
 
 # Phase 9: Ensure hypridle runs cleanly with ~/.config/hypr/reticle-idle.conf
 # ONLY when power management is enabled with at least one active timer (guarded against duplicates).
@@ -284,7 +286,17 @@ ensure_hypridle_daemon() {
     fi
 }
 
-ensure_hypridle_daemon
+# Launch auxiliary session daemons asynchronously so `qs -c reticle` starts with 0ms blocking overhead
+spawn_session_daemons_async() {
+    (
+        ensure_wallpaper_daemon
+        ensure_clipboard_watchers
+        ensure_hypridle_daemon
+    ) </dev/null >/dev/null 2>&1 &
+    disown || true
+}
+
+spawn_session_daemons_async
 
 if [[ "$DO_RELOAD" -eq 1 ]]; then
     # Give FileView.writeAdapter() a brief beat to flush ~/.config/reticle/settings.json before SIGTERM
@@ -336,11 +348,14 @@ fi
 
 # Non-reload invocation (e.g. Hyprland autostart or manual launch)
 if [[ "$REOPEN_SETTINGS" -eq 1 ]]; then
-    if command -v setsid >/dev/null 2>&1; then
-        setsid -f qs -c reticle </dev/null >/dev/null 2>&1
-    else
-        nohup qs -c reticle </dev/null >/dev/null 2>&1 &
-        disown || true
+    mapfile -t EXISTING_PIDS < <(find_reticle_qs_pids)
+    if [[ ${#EXISTING_PIDS[@]} -eq 0 ]]; then
+        if command -v setsid >/dev/null 2>&1; then
+            setsid -f qs -c reticle </dev/null >/dev/null 2>&1
+        else
+            nohup qs -c reticle </dev/null >/dev/null 2>&1 &
+            disown || true
+        fi
     fi
     for _ in $(seq 1 60); do
         sleep 0.12
@@ -351,41 +366,30 @@ if [[ "$REOPEN_SETTINGS" -eq 1 ]]; then
     exit 0
 fi
 
-# Phase 6 Startup Hook: on normal session launch (NOT --reload / --reopen-settings),
-# check ~/.config/reticle/settings.json for launchWelcomeOnStartup (missing -> true).
-should_launch_welcome() {
-    if [[ ! -r "$SETTINGS_JSON_FILE" ]]; then
-        return 0
-    fi
-    if command -v python3 >/dev/null 2>&1; then
-        python3 - "$SETTINGS_JSON_FILE" <<'PYEOF'
-import json, sys
-try:
-    with open(sys.argv[1], "r", encoding="utf-8") as fh:
-        data = json.load(fh)
-    val = data.get("launchWelcomeOnStartup", True) if isinstance(data, dict) else True
-    sys.exit(0 if val is not False else 1)
-except Exception:
-    sys.exit(0)
-PYEOF
-        return $?
-    fi
-    if grep -Eq '"launchWelcomeOnStartup"[[:space:]]*:[[:space:]]*false' "$SETTINGS_JSON_FILE"; then
-        return 1
-    fi
-    return 0
-}
+# Prevent duplicate `qs -c reticle` instances on normal launch / autostart
+mapfile -t EXISTING_PIDS < <(find_reticle_qs_pids)
+if [[ ${#EXISTING_PIDS[@]} -gt 0 ]]; then
+    exit 0
+fi
 
-if should_launch_welcome; then
-    (
+# Phase 6 Startup Hook: on normal session launch (NOT --reload / --reopen-settings),
+# check ~/.config/reticle/settings.json asynchronously (never blocks `exec qs -c reticle`).
+(
+    launch_welcome=0
+    if [[ ! -r "$SETTINGS_JSON_FILE" ]]; then
+        launch_welcome=1
+    elif ! grep -Eq '"launchWelcomeOnStartup"[[:space:]]*:[[:space:]]*false' "$SETTINGS_JSON_FILE"; then
+        launch_welcome=1
+    fi
+    if [[ "$launch_welcome" -eq 1 ]]; then
         for _ in $(seq 1 60); do
             sleep 0.15
             if qs -c reticle ipc call center open >/dev/null 2>&1; then
                 exit 0
             fi
         done
-    ) </dev/null >/dev/null 2>&1 &
-    disown || true
-fi
+    fi
+) </dev/null >/dev/null 2>&1 &
+disown || true
 
 exec qs -c reticle

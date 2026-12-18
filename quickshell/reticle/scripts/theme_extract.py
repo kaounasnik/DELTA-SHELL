@@ -712,17 +712,102 @@ def _ensure_line_in_file(path: Path, pattern: str, line_to_append: str, header_c
         atomic_write_text(path, block)
 
 
+def _detect_qt_platform_theme() -> str:
+    if Path("/usr/lib/qt6/plugins/platformthemes/libKDEPlasmaPlatformTheme6.so").is_file():
+        return "kde"
+    return "qt6ct"
+
+
+def _detect_gtk_theme_name(is_light: bool) -> str:
+    if is_light:
+        if Path("/usr/share/themes/adw-gtk3/index.theme").is_file():
+            return "adw-gtk3"
+        return "Adwaita"
+    if Path("/usr/share/themes/adw-gtk3-dark/index.theme").is_file():
+        return "adw-gtk3-dark"
+    return "Adwaita:dark"
+
+
+def _detect_icon_theme_name(is_light: bool) -> str:
+    if is_light:
+        if Path("/usr/share/icons/breeze/index.theme").is_file():
+            return "breeze"
+        return "Adwaita"
+    if Path("/usr/share/icons/breeze-dark/index.theme").is_file():
+        return "breeze-dark"
+    return "Adwaita"
+
+
+def _update_ini_section_keys(path: Path, section: str, updates: dict[str, str]) -> None:
+    """Idempotently set key=value pairs inside an INI [section] while preserving all other lines."""
+    if path.is_file():
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    else:
+        lines = [f"[{section}]"]
+
+    target_header = f"[{section.lower()}]"
+    out: list[str] = []
+    in_section = False
+    found_section = False
+    seen_keys: set[str] = set()
+
+    for line in lines:
+        stripped = line.strip()
+        if stripped.startswith("[") and stripped.endswith("]"):
+            if in_section:
+                for k, v in updates.items():
+                    if k not in seen_keys:
+                        out.append(f"{k}={v}")
+                        seen_keys.add(k)
+            in_section = stripped.lower() == target_header
+            if in_section:
+                found_section = True
+            out.append(line)
+            continue
+
+        if in_section and "=" in line and not stripped.startswith(("#", ";")):
+            key = line.split("=", 1)[0].strip()
+            if key in updates:
+                out.append(f"{key}={updates[key]}")
+                seen_keys.add(key)
+                continue
+        out.append(line)
+
+    if in_section:
+        for k, v in updates.items():
+            if k not in seen_keys:
+                out.append(f"{k}={v}")
+                seen_keys.add(k)
+
+    if not found_section:
+        if out and out[-1].strip():
+            out.append("")
+        out.append(f"[{section}]")
+        for k, v in updates.items():
+            out.append(f"{k}={v}")
+
+    atomic_write_text(path, "\n".join(out) + "\n")
+
+
 def propagate_hyprland(tokens: dict[str, Any], is_light: bool) -> dict[str, Any]:
     cfg_dir = config_base_dir() / "hypr"
     active_hex = hex_strip(tokens["borderActive"])
     accent_hex = hex_strip(tokens["accent"])
     inactive_hex = hex_strip(tokens["borderInactive"])
     inactive_alpha = "66" if not is_light else "88"
+    qt_platform_theme = _detect_qt_platform_theme()
+    gtk_theme_env = _detect_gtk_theme_name(is_light)
 
     # Always write Hyprlang drop-in (~/.config/hypr/reticle-theme.conf) including pure #000000 canvas
     conf_path = cfg_dir / "reticle-theme.conf"
     conf_content = (
         "# Managed by Reticle Theme Engine\n"
+        "env = XDG_CURRENT_DESKTOP,Hyprland\n"
+        "env = XDG_SESSION_TYPE,wayland\n"
+        "env = QT_QPA_PLATFORM,wayland;xcb\n"
+        f"env = QT_QPA_PLATFORMTHEME,{qt_platform_theme}\n"
+        f"env = GTK_THEME,{gtk_theme_env}\n"
+        "env = ELECTRON_OZONE_PLATFORM_HINT,auto\n"
         "general {\n"
         "    resize_on_border = false\n"
         f"    col.active_border = rgb({active_hex}) rgb({accent_hex}) 45deg\n"
@@ -745,6 +830,14 @@ def propagate_hyprland(tokens: dict[str, Any], is_light: bool) -> dict[str, Any]
     if is_lua:
         lua_content = (
             "-- Managed by Reticle Theme Engine\n"
+            "-- Canonical Reticle theme session environment (persists across greetd / non-UWSM logins)\n"
+            'hl.env("XDG_CURRENT_DESKTOP", "Hyprland")\n'
+            'hl.env("XDG_SESSION_TYPE", "wayland")\n'
+            'hl.env("QT_QPA_PLATFORM", "wayland;xcb")\n'
+            f'hl.env("QT_QPA_PLATFORMTHEME", "{qt_platform_theme}")\n'
+            f'hl.env("GTK_THEME", "{gtk_theme_env}")\n'
+            'hl.env("ELECTRON_OZONE_PLATFORM_HINT", "auto")\n'
+            "\n"
             "hl.config({\n"
             "    general = {\n"
             "        resize_on_border = false,\n"
@@ -756,6 +849,14 @@ def propagate_hyprland(tokens: dict[str, Any], is_light: bool) -> dict[str, Any]
             f'            inactive_border = "rgba({inactive_hex}{inactive_alpha})",\n'
             "        },\n"
             "    },\n"
+            "    decoration = {\n"
+            "        blur = {\n"
+            "            enabled = true,\n"
+            "            size = 5,\n"
+            "            passes = 2,\n"
+            "            new_optimizations = true,\n"
+            "        },\n"
+            "    },\n"
             "    misc = {\n"
             "        disable_hyprland_logo = true,\n"
             "        disable_splash_rendering = true,\n"
@@ -763,6 +864,47 @@ def propagate_hyprland(tokens: dict[str, Any], is_light: bool) -> dict[str, Any]
             '        background_color = "rgb(000000)",\n'
             "    },\n"
             "})\n"
+            "\n"
+            "-- Reticle Shell Quickshell layer rules:\n"
+            "-- Disable compositor animations on QML-animated surfaces so Hyprland never fights QML GPU transforms,\n"
+            "-- and use Hyprland's hardware compositor blur (2 passes + new_optimizations) for obsidian glass overlays.\n"
+            "local reticleGlassLayers = {\n"
+            '    { name = "reticle-layer-control-center",     ns = "^reticle-control-center$",     ignore_alpha = 0.2 },\n'
+            '    { name = "reticle-layer-launcher",           ns = "^reticle-launcher$",           ignore_alpha = 0.2 },\n'
+            '    { name = "reticle-layer-wallpaper-carousel", ns = "^reticle-wallpaper-carousel$", ignore_alpha = 0.2 },\n'
+            '    { name = "reticle-layer-clipboard",          ns = "^reticle-clipboard$",          ignore_alpha = 0.2 },\n'
+            '    { name = "reticle-layer-screenshot-hud",     ns = "^reticle-screenshot-hud$",     ignore_alpha = 0.2 },\n'
+            '    { name = "reticle-layer-screenshot-preview", ns = "^reticle-screenshot-preview$", ignore_alpha = 0.2 },\n'
+            '    { name = "reticle-layer-emoji",              ns = "^reticle-emoji$",              ignore_alpha = 0.2 },\n'
+            '    { name = "reticle-layer-power-overlay",      ns = "^reticle-power-overlay$",      ignore_alpha = 0.0 },\n'
+            '    { name = "reticle-layer-polkit-prompt",      ns = "^reticle-polkit-prompt$",      ignore_alpha = 0.0 },\n'
+            "}\n"
+            "\n"
+            "for _, rule in ipairs(reticleGlassLayers) do\n"
+            "    hl.layer_rule({\n"
+            "        name = rule.name,\n"
+            "        match = { namespace = rule.ns },\n"
+            "        blur = true,\n"
+            "        ignore_alpha = rule.ignore_alpha,\n"
+            "        no_anim = true,\n"
+            "    })\n"
+            "end\n"
+            "\n"
+            "local reticleOpaqueLayers = {\n"
+            '    { name = "reticle-layer-island",             ns = "^reticle-island$" },\n'
+            '    { name = "reticle-layer-brightness-overlay", ns = "^reticle-brightness-overlay$" },\n'
+            '    { name = "reticle-layer-screensaver",        ns = "^reticle-screensaver$" },\n'
+            '    { name = "reticle-layer-wallpaper",          ns = "^reticle-wallpaper$" },\n'
+            "}\n"
+            "\n"
+            "for _, rule in ipairs(reticleOpaqueLayers) do\n"
+            "    hl.layer_rule({\n"
+            "        name = rule.name,\n"
+            "        match = { namespace = rule.ns },\n"
+            "        blur = false,\n"
+            "        no_anim = true,\n"
+            "    })\n"
+            "end\n"
         )
         atomic_write_text(lua_path, lua_content)
         _ensure_line_in_file(
@@ -775,7 +917,7 @@ def propagate_hyprland(tokens: dict[str, Any], is_light: bool) -> dict[str, Any]
             "hl.config({ general = { resize_on_border = false, col = { "
             f'active_border = {{ colors = {{ "rgba({active_hex}ff)", "rgba({accent_hex}ff)" }}, angle = 45 }}, '
             f'inactive_border = "rgba({inactive_hex}{inactive_alpha})" '
-            "} }, misc = { "
+            "} }, decoration = { blur = { enabled = true, size = 5, passes = 2, new_optimizations = true } }, misc = { "
             "disable_hyprland_logo = true, "
             "disable_splash_rendering = true, "
             "force_default_wallpaper = 0, "
@@ -872,6 +1014,10 @@ def propagate_gtk(tokens: dict[str, Any], theme_mode: str) -> dict[str, Any]:
     )
 
     written: list[str] = []
+    gtk_theme_setting = "adw-gtk3" if is_light else ("adw-gtk3-dark" if Path("/usr/share/themes/adw-gtk3-dark/index.theme").is_file() else "Adwaita")
+    icon_theme = _detect_icon_theme_name(is_light)
+    prefer_dark_val = "0" if is_light else "1"
+
     for ver in ("gtk-3.0", "gtk-4.0"):
         gdir = config_base_dir() / ver
         colors_file = gdir / "reticle-colors.css"
@@ -881,18 +1027,35 @@ def propagate_gtk(tokens: dict[str, Any], theme_mode: str) -> dict[str, Any]:
             r"""^\s*@import\s+url\s*\(\s*['"]reticle-colors\.css['"]\s*\)\s*;""",
             '@import url("reticle-colors.css");',
         )
+        _update_ini_section_keys(
+            gdir / "settings.ini",
+            "Settings",
+            {
+                "gtk-theme-name": gtk_theme_setting,
+                "gtk-icon-theme-name": icon_theme,
+                "gtk-application-prefer-dark-theme": prefer_dark_val,
+            },
+        )
         written.append(str(colors_file))
 
     scheme = "prefer-light" if is_light else "prefer-dark"
     gsettings_ok = False
     if shutil.which("gsettings"):
-        rc, _, _ = run_cmd(
+        rc1, _, _ = run_cmd(
             ["gsettings", "set", "org.gnome.desktop.interface", "color-scheme", scheme],
             timeout=3.0,
         )
-        gsettings_ok = rc == 0
+        run_cmd(
+            ["gsettings", "set", "org.gnome.desktop.interface", "gtk-theme", gtk_theme_setting],
+            timeout=3.0,
+        )
+        run_cmd(
+            ["gsettings", "set", "org.gnome.desktop.interface", "icon-theme", icon_theme],
+            timeout=3.0,
+        )
+        gsettings_ok = rc1 == 0
 
-    return {"files": written, "colorScheme": scheme, "gsettingsApplied": gsettings_ok}
+    return {"files": written, "colorScheme": scheme, "gtkTheme": gtk_theme_setting, "gsettingsApplied": gsettings_ok}
 
 
 def propagate_terminal_and_qt6ct(tokens: dict[str, Any], theme_mode: str) -> dict[str, Any]:
@@ -947,106 +1110,185 @@ def propagate_terminal_and_qt6ct(tokens: dict[str, Any], theme_mode: str) -> dic
     term_path = reticle_config_dir() / "terminal-colors.conf"
     atomic_write_text(term_path, "\n".join(term_lines))
 
-    # Qt6ct color palette update if ~/.config/qt6ct exists
+    # Qt6ct color palette update (create ~/.config/qt6ct cleanly if missing)
     qt6ct_dir = config_base_dir() / "qt6ct"
     qt6ct_updated = False
     qt6ct_scheme_path = qt6ct_dir / "colors" / "reticle.conf"
+    icon_theme = _detect_icon_theme_name(is_light)
 
-    if qt6ct_dir.is_dir():
-        fg_rgb = parse_hex(fg)
-        bg_rgb = parse_hex(bg)
-        card_rgb = parse_hex(card)
-        muted_rgb = parse_hex(tokens.get("textMuted", "#8E8E93"))
-        light_rgb = mix_rgb(card_rgb, (255, 255, 255), 0.25 if not is_light else 0.65)
-        midlight_rgb = mix_rgb(card_rgb, (255, 255, 255), 0.14 if not is_light else 0.40)
-        dark_rgb = mix_rgb(bg_rgb, (0, 0, 0), 0.35 if not is_light else 0.14)
-        mid_rgb = mix_rgb(bg_rgb, card_rgb, 0.50)
+    fg_rgb = parse_hex(fg)
+    bg_rgb = parse_hex(bg)
+    card_rgb = parse_hex(card)
+    muted_rgb = parse_hex(tokens.get("textMuted", "#8E8E93"))
+    accent_rgb = parse_hex(accent)
+    accent_soft_rgb = parse_hex(accent_soft)
+    light_rgb = mix_rgb(card_rgb, (255, 255, 255), 0.25 if not is_light else 0.65)
+    midlight_rgb = mix_rgb(card_rgb, (255, 255, 255), 0.14 if not is_light else 0.40)
+    dark_rgb = mix_rgb(bg_rgb, (0, 0, 0), 0.35 if not is_light else 0.14)
+    mid_rgb = mix_rgb(bg_rgb, card_rgb, 0.50)
 
-        # 22 Qt6 QPalette roles:
-        # windowText, button, light, midlight, dark, mid, text, brightText, buttonText,
-        # base, window, shadow, highlight, highlightedText, link, linkVisited,
-        # alternateBase, noRole, toolTipBase, toolTipText, placeholderText, accent
-        active_22 = [
-            fg,
-            card,
-            to_hex(light_rgb),
-            to_hex(midlight_rgb),
-            to_hex(dark_rgb),
-            to_hex(mid_rgb),
-            fg,
-            "#FFFFFF" if not is_light else "#000000",
-            fg,
-            bg,
-            card,
-            "#000000",
-            accent_soft if not is_light else accent,
-            fg if not is_light else accent_text,
-            accent,
-            accent,
-            card,
-            bg,
-            card,
-            fg,
-            to_hex(muted_rgb),
-            accent,
-        ]
-        disabled_22 = list(active_22)
-        disabled_22[0] = to_hex(muted_rgb)
-        disabled_22[6] = to_hex(muted_rgb)
-        disabled_22[8] = to_hex(muted_rgb)
+    # 22 Qt6 QPalette roles:
+    # windowText, button, light, midlight, dark, mid, text, brightText, buttonText,
+    # base, window, shadow, highlight, highlightedText, link, linkVisited,
+    # alternateBase, noRole, toolTipBase, toolTipText, placeholderText, accent
+    active_22 = [
+        fg,
+        card,
+        to_hex(light_rgb),
+        to_hex(midlight_rgb),
+        to_hex(dark_rgb),
+        to_hex(mid_rgb),
+        fg,
+        "#FFFFFF" if not is_light else "#000000",
+        fg,
+        bg,
+        card,
+        "#000000",
+        accent_soft if not is_light else accent,
+        fg if not is_light else accent_text,
+        accent,
+        accent,
+        card,
+        bg,
+        card,
+        fg,
+        to_hex(muted_rgb),
+        accent,
+    ]
+    disabled_22 = list(active_22)
+    disabled_22[0] = to_hex(muted_rgb)
+    disabled_22[6] = to_hex(muted_rgb)
+    disabled_22[8] = to_hex(muted_rgb)
 
-        qt_conf = (
-            "[ColorScheme]\n"
-            "# Managed by Reticle Theme Engine\n"
-            f"active_colors={', '.join(active_22)}\n"
-            f"disabled_colors={', '.join(disabled_22)}\n"
-            f"inactive_colors={', '.join(active_22)}\n"
+    qt_conf = (
+        "[ColorScheme]\n"
+        "# Managed by Reticle Theme Engine\n"
+        f"active_colors={', '.join(active_22)}\n"
+        f"disabled_colors={', '.join(disabled_22)}\n"
+        f"inactive_colors={', '.join(active_22)}\n"
+    )
+    atomic_write_text(qt6ct_scheme_path, qt_conf)
+
+    qt6ct_ini = qt6ct_dir / "qt6ct.conf"
+    if not qt6ct_ini.is_file():
+        atomic_write_text(
+            qt6ct_ini,
+            (
+                "[Appearance]\n"
+                f"color_scheme_path={qt6ct_scheme_path}\n"
+                "custom_palette=true\n"
+                f"icon_theme={icon_theme}\n"
+                "standard_dialogs=gtk3\n"
+                "style=Fusion\n"
+                "\n"
+                "[Fonts]\n"
+            ),
         )
-        atomic_write_text(qt6ct_scheme_path, qt_conf)
+    else:
+        _update_ini_section_keys(
+            qt6ct_ini,
+            "Appearance",
+            {
+                "color_scheme_path": str(qt6ct_scheme_path),
+                "custom_palette": "true",
+                "icon_theme": icon_theme,
+            },
+        )
+    qt6ct_updated = True
 
-        # Update color_scheme_path in ~/.config/qt6ct/qt6ct.conf cleanly if present
-        qt6ct_ini = qt6ct_dir / "qt6ct.conf"
-        if qt6ct_ini.is_file():
-            text = qt6ct_ini.read_text(encoding="utf-8", errors="replace")
-            lines = text.splitlines()
-            out_lines: list[str] = []
-            in_appearance = False
-            saw_scheme = False
-            saw_custom = False
-            for line in lines:
-                stripped = line.strip()
-                if stripped.startswith("[") and stripped.endswith("]"):
-                    if in_appearance:
-                        if not saw_scheme:
-                            out_lines.append(f"color_scheme_path={qt6ct_scheme_path}")
-                            saw_scheme = True
-                        if not saw_custom:
-                            out_lines.append("custom_palette=true")
-                            saw_custom = True
-                    in_appearance = stripped.lower() == "[appearance]"
-                    out_lines.append(line)
-                    continue
-                if in_appearance and stripped.startswith("color_scheme_path="):
-                    out_lines.append(f"color_scheme_path={qt6ct_scheme_path}")
-                    saw_scheme = True
-                elif in_appearance and stripped.startswith("custom_palette="):
-                    out_lines.append("custom_palette=true")
-                    saw_custom = True
-                else:
-                    out_lines.append(line)
-            if in_appearance:
-                if not saw_scheme:
-                    out_lines.append(f"color_scheme_path={qt6ct_scheme_path}")
-                if not saw_custom:
-                    out_lines.append("custom_palette=true")
-            atomic_write_text(qt6ct_ini, "\n".join(out_lines) + "\n")
-        qt6ct_updated = True
+    # KDE / Dolphin KColorScheme propagation (~/.config/kdeglobals & ~/.local/share/color-schemes/ReticleDark.colors)
+    def _rgb_csv(rgb: tuple[int, int, int]) -> str:
+        return f"{rgb[0]},{rgb[1]},{rgb[2]}"
+
+    kde_scheme_name = "ReticleLight" if is_light else "ReticleDark"
+    win_bg_rgb = parse_hex(tokens.get("surface", "#0B0C10" if not is_light else "#F5F5F7"))
+    btn_bg_rgb = mix_rgb(card_rgb, (255, 255, 255) if not is_light else (0, 0, 0), 0.06)
+    sel_bg_rgb = accent_soft_rgb if not is_light else accent_rgb
+    sel_fg_rgb = fg_rgb if not is_light else parse_hex(accent_text)
+    neg_rgb = (255, 69, 58) if not is_light else (215, 0, 21)
+    neu_rgb = (255, 159, 10) if not is_light else (180, 96, 0)
+    pos_rgb = (48, 209, 88) if not is_light else (36, 138, 61)
+
+    def _kde_color_block(bg_norm: tuple[int, int, int], bg_alt: tuple[int, int, int], fg_norm: tuple[int, int, int] = fg_rgb) -> dict[str, str]:
+        return {
+            "BackgroundAlternate": _rgb_csv(bg_alt),
+            "BackgroundNormal": _rgb_csv(bg_norm),
+            "DecorationFocus": _rgb_csv(accent_rgb),
+            "DecorationHover": _rgb_csv(accent_rgb),
+            "ForegroundActive": _rgb_csv(accent_rgb),
+            "ForegroundInactive": _rgb_csv(muted_rgb),
+            "ForegroundLink": _rgb_csv(accent_rgb),
+            "ForegroundNegative": _rgb_csv(neg_rgb),
+            "ForegroundNeutral": _rgb_csv(neu_rgb),
+            "ForegroundNormal": _rgb_csv(fg_norm),
+            "ForegroundPositive": _rgb_csv(pos_rgb),
+            "ForegroundVisited": _rgb_csv(accent_rgb),
+        }
+
+    kde_sections: dict[str, dict[str, str]] = {
+        "General": {"ColorScheme": kde_scheme_name, "Name": kde_scheme_name},
+        "Icons": {"Theme": icon_theme},
+        "Colors:Button": _kde_color_block(btn_bg_rgb, card_rgb),
+        "Colors:Complementary": _kde_color_block(win_bg_rgb, bg_rgb),
+        "Colors:Header": _kde_color_block(card_rgb, win_bg_rgb),
+        "Colors:Header][Inactive": _kde_color_block(bg_rgb, win_bg_rgb, mix_rgb(fg_rgb, muted_rgb, 0.35)),
+        "Colors:Selection": _kde_color_block(sel_bg_rgb, sel_bg_rgb, sel_fg_rgb),
+        "Colors:Tooltip": _kde_color_block(card_rgb, card_rgb),
+        "Colors:View": _kde_color_block(bg_rgb, win_bg_rgb),
+        "Colors:Window": _kde_color_block(win_bg_rgb, card_rgb),
+        "WM": {
+            "activeBackground": _rgb_csv(card_rgb),
+            "activeBlend": _rgb_csv(fg_rgb),
+            "activeForeground": _rgb_csv(fg_rgb),
+            "inactiveBackground": _rgb_csv(win_bg_rgb),
+            "inactiveBlend": _rgb_csv(muted_rgb),
+            "inactiveForeground": _rgb_csv(muted_rgb),
+        },
+    }
+
+    kdeglobals_path = config_base_dir() / "kdeglobals"
+    for sec_name, kv in kde_sections.items():
+        _update_ini_section_keys(kdeglobals_path, sec_name, kv)
+
+    scheme_dir = Path.home() / ".local" / "share" / "color-schemes"
+    scheme_path = scheme_dir / f"{kde_scheme_name}.colors"
+    scheme_lines = [
+        "[General]",
+        f"ColorScheme={kde_scheme_name}",
+        f"Name={kde_scheme_name}",
+        "shadeSortColumn=true",
+        "",
+    ]
+    for sec_name, kv in kde_sections.items():
+        if sec_name in ("General", "Icons"):
+            continue
+        scheme_lines.append(f"[{sec_name}]")
+        for k, v in kv.items():
+            scheme_lines.append(f"{k}={v}")
+        scheme_lines.append("")
+    atomic_write_text(scheme_path, "\n".join(scheme_lines))
 
     return {
         "terminalColorsPath": str(term_path),
         "qt6ctUpdated": qt6ct_updated,
         "qt6ctSchemePath": str(qt6ct_scheme_path) if qt6ct_updated else "",
+        "kdeGlobalsPath": str(kdeglobals_path),
+        "kdeColorScheme": kde_scheme_name,
     }
+
+
+def propagate_greeter() -> dict[str, Any]:
+    """Trigger reticle-greeter-sync so /var/lib/reticle-greeter/theme.json stays in sync."""
+    script_dir = Path(__file__).resolve().parent
+    candidates = [
+        Path.home() / ".local" / "bin" / "reticle-greeter-sync",
+        script_dir.parent.parent.parent / "scripts" / "reticle-greeter-sync",
+    ]
+    for cand in candidates:
+        if cand.is_file():
+            rc, _, err = run_cmd(["python3", str(cand)], timeout=8.0)
+            return {"synced": rc == 0, "script": str(cand), "detail": err}
+    return {"synced": False, "script": "", "detail": "reticle-greeter-sync not found"}
 
 
 def propagate_system(palette: dict[str, Any], theme_mode: str, dynamic_enabled: bool, manual_accent: str) -> dict[str, Any]:
@@ -1065,6 +1307,7 @@ def propagate_system(palette: dict[str, Any], theme_mode: str, dynamic_enabled: 
         "hyprland": propagate_hyprland(active_tokens, is_light),
         "gtk": propagate_gtk(active_tokens, mode),
         "desktop": propagate_terminal_and_qt6ct(active_tokens, mode),
+        "greeter": propagate_greeter(),
     }
 
 

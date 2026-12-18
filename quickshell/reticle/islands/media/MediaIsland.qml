@@ -1096,12 +1096,12 @@ Item {
             }
         }
 
-        // Rounded mask source for MultiEffect
+        // Rounded mask source for MultiEffect (active strictly while visible to avoid idle FBO allocations)
         Item {
             id: coverMask
             anchors.fill: parent
             visible: false
-            layer.enabled: true
+            layer.enabled: coverRoot.visible
 
             Rectangle {
                 anchors.fill: parent
@@ -1116,7 +1116,7 @@ Item {
             id: coverContent
             anchors.fill: parent
             visible: false
-            layer.enabled: true
+            layer.enabled: coverRoot.visible
 
             Rectangle {
                 anchors.fill: parent

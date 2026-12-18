@@ -1005,12 +1005,24 @@ Singleton {
         }
     }
 
+    Timer {
+        id: startupCavaTimer
+        interval: 1400
+        repeat: false
+        onTriggered: {
+            if (!media._cavaChecked && !cavaCheckProc.running) {
+                cavaCheckProc.running = true;
+            }
+        }
+    }
+
     Component.onCompleted: {
-        cavaCheckProc.running = true;
+        startupCavaTimer.restart();
         syncPositionFromPlayer();
     }
 
     Component.onDestruction: {
+        startupCavaTimer.stop();
         positionTimer.stop();
         fallbackVisualizerTimer.stop();
         cavaProc.running = false;

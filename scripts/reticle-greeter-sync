@@ -1,0 +1,283 @@
+#!/usr/bin/env python3
+"""Reticle Shell — Live Wallpaper & Theme Sync Helper for reticle-greeter.
+
+Flattens the active Reticle wallpaper (or GIF frame [0]) onto an opaque #000000
+sRGB PNG and writes theme.json into /var/lib/reticle-greeter/ (0775 root:wheel,
+files 0644) so the login screen stays synchronized without requiring sudo.
+
+When invoked with --system-seed as root (during `reticle-sync-configs --install-system`),
+it also seeds /usr/share/reticle-greeter/{wallpaper.png,theme.json}.
+
+Usage:
+  reticle-greeter-sync [--wallpaper PATH] [--system-seed] [--verbose]
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import urllib.parse
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+LIVE_DIR = Path("/var/lib/reticle-greeter")
+SHARE_DIR = Path("/usr/share/reticle-greeter")
+HEX_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
+
+
+def resolve_source_home() -> Path:
+    override = os.environ.get("RETICLE_SOURCE_HOME", "").strip()
+    if override:
+        return Path(override).expanduser().resolve()
+    sudo_user = os.environ.get("SUDO_USER", "").strip()
+    if os.geteuid() == 0 and sudo_user and sudo_user != "root":
+        try:
+            import pwd
+
+            return Path(pwd.getpwnam(sudo_user).pw_dir).resolve()
+        except KeyError:
+            pass
+    return Path.home().resolve()
+
+
+def resolve_source_username(source_home: Path) -> str:
+    sudo_user = os.environ.get("SUDO_USER", "").strip()
+    if sudo_user and sudo_user != "root":
+        return sudo_user
+    env_user = os.environ.get("USER", "").strip()
+    if env_user and env_user != "root":
+        return env_user
+    return source_home.name
+
+
+def normalize_path(raw: str) -> Path | None:
+    text = (raw or "").strip()
+    if not text:
+        return None
+    if text.startswith("file://"):
+        text = urllib.parse.unquote(text[7:])
+    p = Path(os.path.expanduser(text))
+    return p.resolve() if p.exists() else None
+
+
+def load_json_safe(path: Path) -> dict[str, Any]:
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def parse_hypr_keyboard(config_home: Path) -> dict[str, str]:
+    kb_file = config_home / "hypr" / "reticle-keyboard.lua"
+    out = {"kbLayout": "", "kbVariant": "", "kbOptions": ""}
+    if not kb_file.is_file():
+        return out
+    try:
+        text = kb_file.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return out
+    for lua_key, json_key in (
+        ("kb_layout", "kbLayout"),
+        ("kb_variant", "kbVariant"),
+        ("kb_options", "kbOptions"),
+    ):
+        m = re.search(rf"""{lua_key}\s*=\s*["']([^"']*)["']""", text)
+        if m:
+            out[json_key] = m.group(1).strip()
+    return out
+
+
+def atomic_write_bytes(dest: Path, data: bytes, mode: int = 0o644) -> bool:
+    try:
+        tmp = dest.with_name(f".{dest.name}.tmp.{os.getpid()}")
+        tmp.write_bytes(data)
+        os.chmod(tmp, mode)
+        os.replace(tmp, dest)
+        return True
+    except OSError:
+        return False
+
+
+def flatten_wallpaper_to_png(src: Path, dest: Path) -> bool:
+    """Flatten static image or GIF frame [0] onto opaque #000000 sRGB PNG atomically (0644)."""
+    if not src.is_file():
+        return False
+    tmp = dest.with_name(f".{dest.name}.tmp.{os.getpid()}.png")
+    magick_bin = shutil.which("magick") or shutil.which("convert")
+    try:
+        if magick_bin:
+            proc = subprocess.run(
+                [
+                    magick_bin,
+                    f"{src}[0]",
+                    "-auto-orient",
+                    "-background",
+                    "#000000",
+                    "-alpha",
+                    "remove",
+                    "-alpha",
+                    "off",
+                    "-colorspace",
+                    "sRGB",
+                    f"PNG24:{tmp}",
+                ],
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                timeout=15.0,
+                check=False,
+            )
+            if proc.returncode == 0 and tmp.is_file() and tmp.stat().st_size > 0:
+                os.chmod(tmp, 0o644)
+                os.replace(tmp, dest)
+                return True
+            if tmp.exists():
+                tmp.unlink(missing_ok=True)
+        # Fallback: direct copy for PNG inputs if ImageMagick is absent
+        if src.suffix.lower() == ".png":
+            return atomic_write_bytes(dest, src.read_bytes(), mode=0o644)
+    except (OSError, subprocess.SubprocessError):
+        tmp.unlink(missing_ok=True)
+    return False
+
+
+def build_theme_payload(
+    settings: dict[str, Any],
+    palette: dict[str, Any],
+    kb_info: dict[str, str],
+    username: str,
+    wallpaper_src: Path | None,
+) -> dict[str, Any]:
+    mode = str(settings.get("themeMode") or "obsidian").strip().lower()
+    if mode not in ("obsidian", "slate", "light"):
+        mode = "obsidian"
+    dynamic_enabled = settings.get("dynamicThemeEnabled", True) is not False
+    manual_accent = str(settings.get("manualAccent") or settings.get("systemAccent") or "#0A84FF").strip().upper()
+    if not HEX_RE.match(manual_accent):
+        manual_accent = "#0A84FF"
+
+    dark_tokens = palette.get("dark") if isinstance(palette.get("dark"), dict) else {}
+    if dynamic_enabled and dark_tokens and HEX_RE.match(str(dark_tokens.get("accent") or "")):
+        accent = str(dark_tokens["accent"]).upper()
+        accent_soft = str(dark_tokens.get("accentSoft") or "#16243A")
+        accent_text = str(dark_tokens.get("accentText") or "#FFFFFF")
+        surface_tint = str(dark_tokens.get("surfaceTint") or "#07080B")
+        border_active = str(dark_tokens.get("borderActive") or accent)
+    else:
+        accent = manual_accent
+        accent_soft = "#16243A"
+        accent_text = "#FFFFFF"
+        surface_tint = "#07080B"
+        border_active = accent
+
+    wp_sig = ""
+    if wallpaper_src and wallpaper_src.is_file():
+        try:
+            st = wallpaper_src.stat()
+            wp_sig = hashlib.sha256(f"{wallpaper_src}|{st.st_mtime_ns}|{st.st_size}".encode()).hexdigest()[:16]
+        except OSError:
+            wp_sig = ""
+
+    return {
+        "accent": accent,
+        "accentSoft": accent_soft,
+        "accentText": accent_text,
+        "surfaceTint": surface_tint,
+        "borderActive": border_active,
+        "mode": mode,
+        "dynamicThemeEnabled": dynamic_enabled,
+        "lastUser": username,
+        "kbLayout": kb_info.get("kbLayout", ""),
+        "kbVariant": kb_info.get("kbVariant", ""),
+        "kbOptions": kb_info.get("kbOptions", ""),
+        "wallpaperSignature": wp_sig,
+        "updatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    }
+
+
+def sync_target_dir(
+    target_dir: Path,
+    wallpaper_src: Path | None,
+    theme_payload: dict[str, Any],
+    *,
+    verbose: bool,
+) -> bool:
+    if not target_dir.is_dir() or not os.access(target_dir, os.W_OK):
+        if verbose:
+            print(f"SKIP  [greeter-sync] directory not writable: {target_dir}")
+        return False
+
+    theme_dest = target_dir / "theme.json"
+    wp_dest = target_dir / "wallpaper.png"
+
+    prev_theme = load_json_safe(theme_dest)
+    need_wp = False
+    if wallpaper_src and wallpaper_src.is_file():
+        prev_sig = str(prev_theme.get("wallpaperSignature") or "")
+        next_sig = str(theme_payload.get("wallpaperSignature") or "")
+        if not wp_dest.is_file() or wp_dest.stat().st_size == 0 or not next_sig or prev_sig != next_sig:
+            need_wp = True
+
+    wp_ok = True
+    if need_wp and wallpaper_src:
+        wp_ok = flatten_wallpaper_to_png(wallpaper_src, wp_dest)
+        if verbose:
+            status = "SYNC" if wp_ok else "WARN"
+            print(f"{status:5s} [greeter-sync] wallpaper -> {wp_dest}")
+
+    theme_bytes = (json.dumps(theme_payload, indent=2) + "\n").encode("utf-8")
+    theme_ok = atomic_write_bytes(theme_dest, theme_bytes, mode=0o644)
+    if verbose:
+        status = "SYNC" if theme_ok else "WARN"
+        print(f"{status:5s} [greeter-sync] theme -> {theme_dest}")
+
+    return wp_ok and theme_ok
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(description="Sync Reticle wallpaper & theme to reticle-greeter.")
+    parser.add_argument("--wallpaper", default="", help="Optional explicit wallpaper path override.")
+    parser.add_argument("--system-seed", action="store_true", help="Also seed /usr/share/reticle-greeter (when run as root).")
+    parser.add_argument("--verbose", action="store_true", help="Print status lines.")
+    args = parser.parse_args(argv)
+
+    source_home = resolve_source_home()
+    config_home = source_home / ".config"
+    reticle_cfg = config_home / "reticle"
+
+    settings = load_json_safe(reticle_cfg / "settings.json")
+    palette = load_json_safe(reticle_cfg / "theme_palette.json")
+    kb_info = parse_hypr_keyboard(config_home)
+    username = resolve_source_username(source_home)
+
+    wp_src = (
+        normalize_path(args.wallpaper)
+        or normalize_path(str(settings.get("wallpaperPath") or ""))
+        or normalize_path(str(palette.get("wallpaper") or ""))
+        or normalize_path(str(REPO_ROOT / "quickshell" / "reticle-greeter" / "assets" / "01-obsidian-reticle.png"))
+    )
+
+    theme_payload = build_theme_payload(settings, palette, kb_info, username, wp_src)
+
+    targets: list[Path] = [LIVE_DIR]
+    if args.system_seed and os.geteuid() == 0:
+        targets.append(SHARE_DIR)
+
+    for target_dir in targets:
+        sync_target_dir(target_dir, wp_src, theme_payload, verbose=args.verbose or args.system_seed)
+
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

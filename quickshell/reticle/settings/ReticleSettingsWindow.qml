@@ -130,7 +130,7 @@ FloatingWindow {
         // Appearance (Wallpapers, Dynamic Theme, Fonts, Screensaver, Display Scale & Glass)
         { categoryId: "appearance", categoryLabel: "Appearance", section: "Wallpaper & GIFs", title: "Wallpaper & Playable GIF Gallery", settingKey: "appearance-wallpaper", keywords: "appearance wallpaper background gif animated gallery image picture swww awww" },
         { categoryId: "appearance", categoryLabel: "Appearance", section: "Dynamic Theme & Colors", title: "Sync Colors with Wallpaper (Matugen)", settingKey: "appearance-dynamic-theme", keywords: "appearance theme matugen dynamic wallpaper color palette sync material you" },
-        { categoryId: "appearance", categoryLabel: "Appearance", section: "Dynamic Theme & Colors", title: "Theme Mode (Obsidian / Slate / Light)", settingKey: "appearance-theme-mode", keywords: "appearance theme mode dark light obsidian slate color" },
+        { categoryId: "appearance", categoryLabel: "Appearance", section: "System Theme", title: "System Theme (Dark / Light)", settingKey: "appearance-theme-mode", keywords: "appearance system theme mode dark light dolphin qt gtk portal color accent" },
         { categoryId: "appearance", categoryLabel: "Appearance", section: "Dynamic Theme & Colors", title: "Accent Color & Custom Hex", settingKey: "appearance-accent", keywords: "appearance accent color hex cobalt cyan emerald amber crimson titanium" },
         { categoryId: "appearance", categoryLabel: "Appearance", section: "System-Wide Fonts", title: "Interface Font (Shell, GTK & Qt)", settingKey: "appearance-ui-font", keywords: "appearance font typeface sans ui gtk qt fontconfig" },
         { categoryId: "appearance", categoryLabel: "Appearance", section: "System-Wide Fonts", title: "Monospace Font", settingKey: "appearance-mono-font", keywords: "appearance font typeface monospace code terminal nerd font" },
@@ -236,6 +236,15 @@ FloatingWindow {
     onSearchQueryChanged: selectedSearchIndex = 0
 
     onVisibleChanged: {
+        if (visible) {
+            searchInput.text = "";
+            searchQuery = "";
+            detailFlick.contentY = 0;
+            Qt.callLater(() => rootFocusScope.forceActiveFocus());
+        }
+    }
+
+    Component.onCompleted: {
         if (visible) {
             searchInput.text = "";
             searchQuery = "";

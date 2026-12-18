@@ -46,7 +46,7 @@ Scope {
             property real _anchorY: 0
             property real _fadeAlpha: 0.0
 
-            onVisibleChanged: {
+            function _syncVisibleState() {
                 if (visible) {
                     _inputArmed = false;
                     _hasAnchor = false;
@@ -67,6 +67,17 @@ Scope {
                     _hasAnchor = false;
                     _fadeAlpha = 0.0;
                 }
+            }
+
+            onVisibleChanged: _syncVisibleState()
+            Component.onCompleted: {
+                if (visible) {
+                    _syncVisibleState();
+                }
+            }
+            Component.onDestruction: {
+                armTimer.stop();
+                fadeInAnim.stop();
             }
 
             // Brief arming delay so the click/key that invoked Preview/Start doesn't immediately dismiss

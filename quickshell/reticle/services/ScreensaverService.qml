@@ -489,14 +489,22 @@ Singleton {
     // =========================================================================
     // LIFECYCLE & PROCESSES
     // =========================================================================
+    Timer {
+        id: startupScanTimer
+        interval: 2100
+        repeat: false
+        onTriggered: svc.scanScreensavers()
+    }
+
     Component.onCompleted: {
         if (Settings.screensaverStyle && Settings.screensaverStyle.length > 0) {
             selectedId = Settings.screensaverStyle;
         }
-        scanScreensavers();
+        startupScanTimer.restart();
     }
 
     Component.onDestruction: {
+        startupScanTimer.stop();
         if (scanProc.running) scanProc.running = false;
         if (importProc.running) importProc.running = false;
         if (templateProc.running) templateProc.running = false;

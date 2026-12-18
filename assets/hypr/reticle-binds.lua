@@ -105,7 +105,7 @@ local colliding = {
     "Print",
     "SUPER + SHIFT + S",
     "SUPER + SHIFT + C",
-    -- Legacy Noctalia bindings (evicted cleanly even if upstream defaults reload)
+    -- Legacy CachyOS shell bindings (evicted cleanly even if upstream defaults reload)
     "SUPER + Tab",
     "SUPER + ALT + C",
     "SUPER + Print",

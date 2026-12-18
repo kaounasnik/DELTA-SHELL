@@ -136,28 +136,38 @@ Scope {
                 property: "hudProgress"
             }
 
+            function _handleHudOpenChanged() {
+                hudAnim.stop();
+                if (ShellState.screenshotHudOpen) {
+                    hudAnim.to = 1.0;
+                    hudAnim.duration = Theme.scaledDuration(180);
+                    hudAnim.easing.type = Easing.OutCubic;
+                    hudAnim.start();
+                    if (hudWin.isTargetScreen) {
+                        Qt.callLater(() => {
+                            if (ShellState.screenshotHudOpen && hudWin.isTargetScreen) {
+                                hudKeyScope.forceActiveFocus();
+                            }
+                        });
+                    }
+                } else {
+                    hudAnim.to = 0.0;
+                    hudAnim.duration = Theme.scaledDuration(120);
+                    hudAnim.easing.type = Easing.InCubic;
+                    hudAnim.start();
+                }
+            }
+
+            Component.onCompleted: {
+                if (ShellState.screenshotHudOpen) {
+                    _handleHudOpenChanged();
+                }
+            }
+
             Connections {
                 target: ShellState
                 function onScreenshotHudOpenChanged() {
-                    hudAnim.stop();
-                    if (ShellState.screenshotHudOpen) {
-                        hudAnim.to = 1.0;
-                        hudAnim.duration = Theme.scaledDuration(220);
-                        hudAnim.easing.type = Easing.OutExpo;
-                        hudAnim.start();
-                        if (hudWin.isTargetScreen) {
-                            Qt.callLater(() => {
-                                if (ShellState.screenshotHudOpen && hudWin.isTargetScreen) {
-                                    hudKeyScope.forceActiveFocus();
-                                }
-                            });
-                        }
-                    } else {
-                        hudAnim.to = 0.0;
-                        hudAnim.duration = Theme.scaledDuration(120);
-                        hudAnim.easing.type = Easing.InCubic;
-                        hudAnim.start();
-                    }
+                    hudWin._handleHudOpenChanged();
                 }
             }
 
@@ -388,12 +398,13 @@ Scope {
                 property: "previewProgress"
             }
 
-            // 6-second auto-dismiss timer that pauses cleanly while hovered
+            // 6-second auto-dismiss timer that pauses cleanly while hovered (4Hz low-overhead tick)
             Timer {
                 id: autoDismissTimer
-                interval: 50
+                interval: 250
                 repeat: true
-                running: previewWin.isTargetScreen
+                running: previewWin.visible
+                    && previewWin.isTargetScreen
                     && ScreenshotService.previewOpen
                     && !cardHover.hovered
                 onTriggered: {
@@ -404,23 +415,33 @@ Scope {
                 }
             }
 
+            function _handlePreviewOpenChanged() {
+                previewAnim.stop();
+                if (ScreenshotService.previewOpen) {
+                    previewWin.remainingMs = previewWin.dismissDurationMs;
+                    previewAnim.to = 1.0;
+                    previewAnim.duration = Theme.scaledDuration(180);
+                    previewAnim.easing.type = Easing.OutCubic;
+                    previewAnim.start();
+                } else {
+                    previewAnim.to = 0.0;
+                    previewAnim.duration = Theme.scaledDuration(130);
+                    previewAnim.easing.type = Easing.InCubic;
+                    previewAnim.start();
+                }
+            }
+
+            Component.onCompleted: {
+                if (ScreenshotService.previewOpen) {
+                    _handlePreviewOpenChanged();
+                }
+            }
+
             Connections {
                 target: ScreenshotService
 
                 function onPreviewOpenChanged() {
-                    previewAnim.stop();
-                    if (ScreenshotService.previewOpen) {
-                        previewWin.remainingMs = previewWin.dismissDurationMs;
-                        previewAnim.to = 1.0;
-                        previewAnim.duration = Theme.scaledDuration(240);
-                        previewAnim.easing.type = Easing.OutExpo;
-                        previewAnim.start();
-                    } else {
-                        previewAnim.to = 0.0;
-                        previewAnim.duration = Theme.scaledDuration(140);
-                        previewAnim.easing.type = Easing.InCubic;
-                        previewAnim.start();
-                    }
+                    previewWin._handlePreviewOpenChanged();
                 }
 
                 function onLastCaptureRevisionChanged() {
@@ -470,7 +491,7 @@ Scope {
                             id: shotThumbMask
                             anchors.fill: parent
                             visible: false
-                            layer.enabled: true
+                            layer.enabled: previewWin.visible && shotThumbImg.status === Image.Ready
                             Rectangle {
                                 anchors.fill: parent
                                 radius: 10

@@ -228,9 +228,18 @@ Singleton {
         }
     }
 
+    Timer {
+        id: startupProbeTimer
+        interval: 1600
+        repeat: false
+        onTriggered: {
+            autoRotate.probeSensorBinary();
+            autoRotate.refreshMonitorInfo();
+        }
+    }
+
     Component.onCompleted: {
-        probeSensorBinary();
-        refreshMonitorInfo();
+        startupProbeTimer.restart();
     }
 
     Process {
@@ -291,6 +300,7 @@ Singleton {
     }
 
     Component.onDestruction: {
+        startupProbeTimer.stop();
         sensorProc.running = false;
         detectSensorProc.running = false;
         detectMonitorProc.running = false;

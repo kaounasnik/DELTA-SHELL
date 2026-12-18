@@ -15,6 +15,7 @@ PanelWindow {
     property string searchQuery: ""
     property real swipeUpOffset: 0
     property real slideProgress: 0.0
+    property bool probesActive: false
 
     readonly property int baseShadeWidth: 540
     readonly property int screenW: ccWindow.screen ? ccWindow.screen.width : 1280
@@ -33,7 +34,7 @@ PanelWindow {
     readonly property int activeCount: ShellState.dockedIds.length + ShellState.detachedIds.length
     readonly property bool isSearching: searchQuery.trim().length > 0
     readonly property bool inHomeMode: selectedCategory === "Home" && !isSearching
-    readonly property bool homeBoardActive: ShellState.controlCenterOpen && inHomeMode
+    readonly property bool homeProbesActive: ShellState.controlCenterOpen && probesActive && inHomeMode
 
     property real measuredHomeW: 0
     property real measuredHomeH: 0
@@ -69,24 +70,24 @@ PanelWindow {
     readonly property real resolvedHomeBoardW: measuredHomeW > 0 ? measuredHomeW : homeEstBounds.width
     readonly property real resolvedHomeBoardH: measuredHomeH > 0 ? measuredHomeH : homeEstBounds.height
 
-    readonly property int targetShadeWidth: {
-        if (!inHomeMode || homeItemCount === 0) {
+    // Single locked shade width wide enough for the widest tab (zero horizontal resize across tab switches)
+    readonly property int fixedShadeWidth: {
+        if (homeItemCount === 0) {
             return baseShadeWidth;
         }
-        return Math.max(baseShadeWidth, Math.min(maxHomeShadeWidth, Math.ceil(resolvedHomeBoardW) + 32));
+        return Math.max(baseShadeWidth, Math.min(maxHomeShadeWidth, Math.ceil(homeEstBounds.width) + 32));
     }
 
-    property real animatedShadeWidth: targetShadeWidth
-    Behavior on animatedShadeWidth {
-        NumberAnimation {
-            duration: Theme.scaledDuration(220)
-            easing.type: Easing.OutCubic
+    onHomeProbesActiveChanged: HomeProfilesService.setControlCenterBoardVisible(homeProbesActive)
+
+    Component.onCompleted: {
+        if (ShellState.controlCenterOpen) {
+            _handleOpenStateChanged();
         }
     }
 
-    onHomeBoardActiveChanged: HomeProfilesService.setControlCenterBoardVisible(homeBoardActive)
-
     Component.onDestruction: {
+        probeDeferTimer.stop();
         HomeProfilesService.setControlCenterBoardVisible(false);
     }
 
@@ -97,7 +98,7 @@ PanelWindow {
             ccWindow.measuredHomeH = 0;
         }
         function onProfilesChanged() {
-            if (!ccWindow.homeBoardActive || (HomeProfilesService.activeItems || []).length === 0) {
+            if ((HomeProfilesService.activeItems || []).length === 0) {
                 ccWindow.measuredHomeW = 0;
                 ccWindow.measuredHomeH = 0;
             }
@@ -151,16 +152,8 @@ PanelWindow {
             : Math.min(rowCount * cellHeight, maxGridHeight);
     }
 
-    property real animatedGridHeight: targetGridHeight
-    Behavior on animatedGridHeight {
-        NumberAnimation {
-            duration: Theme.scaledDuration(220)
-            easing.type: Easing.OutCubic
-        }
-    }
-
     readonly property int chromeOverhead: topClearance + 28 + 10 + 26 + 10 + 1 + 10 + 6 + 22 + 6
-    readonly property real shadeHeight: chromeOverhead + animatedGridHeight
+    readonly property int shadeHeight: chromeOverhead + targetGridHeight
 
     visible: ShellState.controlCenterOpen || slideAnim.running || slideProgress > 0.001
     color: "transparent"
@@ -168,8 +161,8 @@ PanelWindow {
     anchors.top: true
     margins.top: 0
 
-    implicitWidth: maxHomeShadeWidth
-    implicitHeight: chromeOverhead + Math.max(maxGridHeight, homeHeaderHeight + homeHeaderSpacing + maxHomeBoardHeight) + 12
+    implicitWidth: fixedShadeWidth
+    implicitHeight: Math.max(1, shadeHeight)
 
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.namespace: "reticle-control-center"
@@ -177,11 +170,6 @@ PanelWindow {
     WlrLayershell.keyboardFocus: ShellState.controlCenterOpen
         ? WlrKeyboardFocus.OnDemand
         : WlrKeyboardFocus.None
-
-    mask: Region {
-        id: shadeMask
-        item: shadeClip
-    }
 
     HyprlandFocusGrab {
         id: ccGrab
@@ -191,6 +179,63 @@ PanelWindow {
             if (ShellState.controlCenterOpen) {
                 ShellState.controlCenterOpen = false;
             }
+        }
+    }
+
+    // Defer background refresh probes until 200ms after open (0ms main-thread stall on Super press)
+    Timer {
+        id: probeDeferTimer
+        interval: 200
+        repeat: false
+        onTriggered: {
+            if (ShellState.controlCenterOpen) {
+                ccWindow.probesActive = true;
+            }
+        }
+    }
+
+    function _handleOpenStateChanged() {
+        slideAnim.stop();
+
+        if (ShellState.controlCenterOpen) {
+            probeDeferTimer.stop();
+            tabFadeAnim.stop();
+            gridHost.opacity = 1.0;
+            ccWindow.probesActive = false;
+            ccWindow.swipeUpOffset = 0;
+            ccWindow.selectedCategory = "Home";
+            ccWindow.searchQuery = "";
+            searchInput.text = "";
+            searchInput.focus = false;
+
+            slideAnim.to = 1.0;
+            slideAnim.duration = Theme.scaledDuration(140);
+            slideAnim.easing.type = Easing.OutCubic;
+            slideAnim.start();
+
+            probeDeferTimer.restart();
+            keyScope.forceActiveFocus();
+        } else {
+            probeDeferTimer.stop();
+            ccWindow.probesActive = false;
+            searchInput.focus = false;
+
+            const h = Math.max(1, ccWindow.shadeHeight);
+            if (ccWindow.swipeUpOffset < 0) {
+                ccWindow.slideProgress = Math.max(
+                    0.0,
+                    Math.min(1.0, ccWindow.slideProgress + (ccWindow.swipeUpOffset / h))
+                );
+                ccWindow.swipeUpOffset = 0;
+            }
+
+            slideAnim.to = 0.0;
+            slideAnim.duration = Math.max(
+                80,
+                Math.round(Theme.scaledDuration(140) * ccWindow.slideProgress)
+            );
+            slideAnim.easing.type = Easing.OutCubic;
+            slideAnim.start();
         }
     }
 
@@ -208,73 +253,49 @@ PanelWindow {
         }
     }
 
+    onSelectedCategoryChanged: {
+        if (ShellState.controlCenterOpen && slideProgress > 0.1) {
+            tabFadeAnim.restart();
+        }
+    }
+
+    NumberAnimation {
+        id: tabFadeAnim
+        target: gridHost
+        property: "opacity"
+        from: 0.0
+        to: 1.0
+        duration: 110
+        easing.type: Easing.OutCubic
+    }
+
     Connections {
         target: ShellState
         function onControlCenterOpenChanged() {
-            slideAnim.stop();
-
-            if (ShellState.controlCenterOpen) {
-                ccWindow.swipeUpOffset = 0;
-                ccWindow.selectedCategory = "Home";
-                ccWindow.searchQuery = "";
-                searchInput.text = "";
-                searchInput.focus = false;
-
-                slideAnim.to = 1.0;
-                slideAnim.duration = Theme.scaledDuration(260);
-                slideAnim.easing.type = Easing.OutCubic;
-                slideAnim.start();
-
-                keyScope.forceActiveFocus();
-            } else {
-                searchInput.focus = false;
-
-                const h = Math.max(1, ccWindow.shadeHeight);
-                if (ccWindow.swipeUpOffset < 0) {
-                    ccWindow.slideProgress = Math.max(
-                        0.0,
-                        Math.min(1.0, ccWindow.slideProgress + (ccWindow.swipeUpOffset / h))
-                    );
-                    ccWindow.swipeUpOffset = 0;
+            ccWindow._handleOpenStateChanged();
+        }
+        function onControlCenterTabRequested(tab) {
+            if (tab && tab.length > 0) {
+                ccWindow.selectedCategory = tab;
+                if (ccWindow.isSearching) {
+                    searchInput.text = "";
+                    keyScope.forceActiveFocus();
                 }
-
-                slideAnim.to = 0.0;
-                slideAnim.duration = Math.max(
-                    80,
-                    Math.round(Theme.scaledDuration(200) * ccWindow.slideProgress)
-                );
-                slideAnim.easing.type = Easing.InCubic;
-                slideAnim.start();
             }
         }
     }
 
+    // Single unified GPU-composited root card container (no mask churn, no child state jumps)
     Item {
-        id: shadeClip
+        id: shadeContainer
 
-        anchors.top: parent.top
-        anchors.horizontalCenter: parent.horizontalCenter
-        width: Math.ceil(ccWindow.animatedShadeWidth)
-        height: Math.max(1, Math.ceil(shadeContainer.height + shadeContainer.y))
-        clip: true
-
-        onXChanged: shadeMask.changed()
-        onYChanged: shadeMask.changed()
-        onWidthChanged: shadeMask.changed()
-        onHeightChanged: shadeMask.changed()
-
-        Item {
-            id: shadeContainer
-
-            anchors.left: parent.left
-            anchors.right: parent.right
-            height: Math.ceil(ccWindow.shadeHeight)
-            y: Math.round(-(1.0 - ccWindow.slideProgress) * height + ccWindow.swipeUpOffset)
-
-            opacity: Math.min(1.0, ccWindow.slideProgress * 3.5)
-
-            onYChanged: shadeMask.changed()
-            onHeightChanged: shadeMask.changed()
+        anchors.fill: parent
+        opacity: ccWindow.slideProgress
+        scale: 0.96 + 0.04 * ccWindow.slideProgress
+        transformOrigin: Item.Top
+        transform: Translate {
+            y: Math.round(-10 * (1.0 - ccWindow.slideProgress) + ccWindow.swipeUpOffset)
+        }
 
             Item {
                 id: roundedBottomClip
@@ -482,7 +503,15 @@ PanelWindow {
                                     required property string modelData
                                     readonly property bool selected: !ccWindow.isSearching && ccWindow.selectedCategory === modelData
 
-                                    width: tabLabel.implicitWidth + 12
+                                    TextMetrics {
+                                        id: tabLabelMetrics
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontXs
+                                        font.weight: Font.DemiBold
+                                        text: modelData
+                                    }
+
+                                    width: Math.ceil(tabLabelMetrics.width) + 12
                                     height: 26
                                     radius: 13
                                     color: selected
@@ -537,17 +566,15 @@ PanelWindow {
                     Item {
                         id: gridHost
                         Layout.fillWidth: true
-                        Layout.preferredHeight: Math.ceil(ccWindow.animatedGridHeight)
+                        Layout.preferredHeight: ccWindow.targetGridHeight
                         clip: true
 
-                        // Live Interactive Home Profile Dashboard (0% idle CPU when closed or on another tab)
+                        // Pre-laid-out Home Profile Dashboard (stays mounted so tiles never pop-in or vanish on open/close)
                         Loader {
                             id: homeBoardLoader
                             anchors.fill: parent
                             visible: ccWindow.inHomeMode
-                            active: ShellState.controlCenterOpen
-                                && ccWindow.selectedCategory === "Home"
-                                && !ccWindow.isSearching
+                            active: true
                             sourceComponent: homeDashboardComponent
                         }
 
@@ -555,13 +582,13 @@ PanelWindow {
                             id: tileGrid
                             visible: !ccWindow.inHomeMode
                             anchors.fill: parent
-                            anchors.rightMargin: ccWindow.gridOverflows ? 6 : 0
+                            anchors.rightMargin: 8
                             clip: true
                             interactive: ccWindow.gridOverflows
                             boundsBehavior: Flickable.StopAtBounds
                             cellWidth: Math.floor(width / ccWindow.columns)
                             cellHeight: ccWindow.cellHeight
-                            model: ccWindow.filteredIslands
+                            model: (ccWindow.visible && !ccWindow.inHomeMode) ? ccWindow.filteredIslands : []
 
                             delegate: Item {
                                 required property var modelData
@@ -673,7 +700,6 @@ PanelWindow {
                     }
                 }
             }
-        }
     }
 
     // =========================================================================
@@ -991,7 +1017,7 @@ PanelWindow {
                                 islandId: islandKey
                                 forcedStage: ccHomeRoot.effectiveStageFor(uid, stage)
                                 itemScale: cardScale
-                                boardActive: ccWindow.homeBoardActive
+                                boardActive: true
                                 editMode: false
                                 canvasRef: null
                                 hostWindowRef: ccWindow
@@ -999,13 +1025,6 @@ PanelWindow {
 
                                 x: Math.round(posX - ccHomeRoot.originX + 8)
                                 y: Math.round(posY - ccHomeRoot.originY + 8)
-
-                                Behavior on x {
-                                    NumberAnimation { duration: Theme.scaledDuration(200); easing.type: Easing.OutExpo }
-                                }
-                                Behavior on y {
-                                    NumberAnimation { duration: Theme.scaledDuration(200); easing.type: Easing.OutExpo }
-                                }
 
                                 onWidthChanged: Qt.callLater(ccHomeRoot.recomputeBounds)
                                 onHeightChanged: Qt.callLater(ccHomeRoot.recomputeBounds)

@@ -106,32 +106,43 @@ PanelWindow {
         property: "openProgress"
     }
 
+    function _handleOpenStateChanged() {
+        openAnim.stop();
+
+        if (ShellState.wallpaperCarouselOpen) {
+            WallpaperService.ensureCatalogReady();
+            carouselWindow.wheelAccum = 0;
+            carouselWindow.syncedOnOpen = false;
+            carouselWindow.syncInitialSelection();
+
+            openAnim.to = 1.0;
+            openAnim.duration = Theme.scaledDuration(180);
+            openAnim.easing.type = Easing.OutCubic;
+            openAnim.start();
+
+            keyScope.forceActiveFocus();
+        } else {
+            carouselWindow.autoApplyArmed = false;
+            carouselWindow.wheelAccum = 0;
+
+            openAnim.to = 0.0;
+            openAnim.duration = Theme.scaledDuration(130);
+            openAnim.easing.type = Easing.InCubic;
+            openAnim.start();
+        }
+    }
+
+    Component.onCompleted: {
+        if (ShellState.wallpaperCarouselOpen) {
+            _handleOpenStateChanged();
+        }
+    }
+
     Connections {
         target: ShellState
 
         function onWallpaperCarouselOpenChanged() {
-            openAnim.stop();
-
-            if (ShellState.wallpaperCarouselOpen) {
-                carouselWindow.wheelAccum = 0;
-                carouselWindow.syncedOnOpen = false;
-                carouselWindow.syncInitialSelection();
-
-                openAnim.to = 1.0;
-                openAnim.duration = Theme.scaledDuration(220);
-                openAnim.easing.type = Easing.OutExpo;
-                openAnim.start();
-
-                keyScope.forceActiveFocus();
-            } else {
-                carouselWindow.autoApplyArmed = false;
-                carouselWindow.wheelAccum = 0;
-
-                openAnim.to = 0.0;
-                openAnim.duration = Theme.scaledDuration(130);
-                openAnim.easing.type = Easing.InCubic;
-                openAnim.start();
-            }
+            carouselWindow._handleOpenStateChanged();
         }
     }
 
@@ -149,7 +160,7 @@ PanelWindow {
         id: carouselPill
 
         anchors.horizontalCenter: parent.horizontalCenter
-        y: Math.round(14 + 12 * (1.0 - carouselWindow.openProgress))
+        y: 14
         width: carouselWindow.pillWidth
         height: carouselWindow.pillHeight
 
@@ -161,11 +172,13 @@ PanelWindow {
         antialiasing: true
 
         opacity: carouselWindow.openProgress
-        scale: 0.94 + 0.06 * carouselWindow.openProgress
+        scale: 0.96 + 0.04 * carouselWindow.openProgress
         transformOrigin: Item.Center
+        transform: Translate {
+            y: Math.round(12 * (1.0 - carouselWindow.openProgress))
+        }
 
         onXChanged: carouselMask.changed()
-        onYChanged: carouselMask.changed()
         onWidthChanged: carouselMask.changed()
         onHeightChanged: carouselMask.changed()
 

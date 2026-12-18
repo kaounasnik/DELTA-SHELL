@@ -147,12 +147,12 @@ Item {
     z: (editMode && (dragging || resizing)) ? 120 : (hoveredAny ? 80 : (isTopMost ? 40 : 10))
 
     Behavior on width {
-        enabled: !card.dragging && !card.resizing && !scaleAnim.running
-        NumberAnimation { duration: Theme.scaledDuration(220); easing.type: Easing.OutExpo }
+        enabled: card.editMode && !card.dragging && !card.resizing && !scaleAnim.running
+        NumberAnimation { duration: Theme.scaledDuration(200); easing.type: Easing.OutCubic }
     }
     Behavior on height {
-        enabled: !card.dragging && !card.resizing && !scaleAnim.running
-        NumberAnimation { duration: Theme.scaledDuration(220); easing.type: Easing.OutExpo }
+        enabled: card.editMode && !card.dragging && !card.resizing && !scaleAnim.running
+        NumberAnimation { duration: Theme.scaledDuration(200); easing.type: Easing.OutCubic }
     }
     Behavior on scale {
         NumberAnimation { duration: Theme.scaledDuration(140); easing.type: Easing.OutCubic }

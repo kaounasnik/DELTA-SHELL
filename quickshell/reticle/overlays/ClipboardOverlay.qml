@@ -304,40 +304,50 @@ Scope {
                 }
             }
 
+            function _handleOpenStateChanged() {
+                openAnim.stop();
+                if (ShellState.clipboardOverlayOpen) {
+                    clipWin.searchQuery = "";
+                    searchInput.text = "";
+                    clipWin.selectedIndex = 0;
+                    clipWin.confirmClearArmed = false;
+                    clearArmTimer.stop();
+
+                    openAnim.to = 1.0;
+                    openAnim.duration = Theme.scaledDuration(180);
+                    openAnim.easing.type = Easing.OutCubic;
+                    openAnim.start();
+
+                    if (clipWin.isTargetScreen) {
+                        Qt.callLater(() => {
+                            if (ShellState.clipboardOverlayOpen && clipWin.isTargetScreen) {
+                                searchInput.forceActiveFocus();
+                            }
+                        });
+                    }
+                } else {
+                    searchInput.focus = false;
+                    clipWin.confirmClearArmed = false;
+                    clearArmTimer.stop();
+
+                    openAnim.to = 0.0;
+                    openAnim.duration = Theme.scaledDuration(130);
+                    openAnim.easing.type = Easing.InCubic;
+                    openAnim.start();
+                }
+            }
+
+            Component.onCompleted: {
+                if (ShellState.clipboardOverlayOpen) {
+                    _handleOpenStateChanged();
+                }
+            }
+
             Connections {
                 target: ShellState
 
                 function onClipboardOverlayOpenChanged() {
-                    openAnim.stop();
-                    if (ShellState.clipboardOverlayOpen) {
-                        clipWin.searchQuery = "";
-                        searchInput.text = "";
-                        clipWin.selectedIndex = 0;
-                        clipWin.confirmClearArmed = false;
-                        clearArmTimer.stop();
-
-                        openAnim.to = 1.0;
-                        openAnim.duration = Theme.scaledDuration(220);
-                        openAnim.easing.type = Easing.OutExpo;
-                        openAnim.start();
-
-                        if (clipWin.isTargetScreen) {
-                            Qt.callLater(() => {
-                                if (ShellState.clipboardOverlayOpen && clipWin.isTargetScreen) {
-                                    searchInput.forceActiveFocus();
-                                }
-                            });
-                        }
-                    } else {
-                        searchInput.focus = false;
-                        clipWin.confirmClearArmed = false;
-                        clearArmTimer.stop();
-
-                        openAnim.to = 0.0;
-                        openAnim.duration = Theme.scaledDuration(130);
-                        openAnim.easing.type = Easing.InCubic;
-                        openAnim.start();
-                    }
+                    clipWin._handleOpenStateChanged();
                 }
             }
 
@@ -405,14 +415,10 @@ Scope {
                     clip: true
 
                     opacity: clipWin.enterProgress
-                    scale: 0.94 + 0.06 * clipWin.enterProgress
+                    scale: 0.96 + 0.04 * clipWin.enterProgress
                     transformOrigin: Item.Center
-
-                    Behavior on height {
-                        NumberAnimation {
-                            duration: Theme.scaledDuration(180)
-                            easing.type: Easing.OutCubic
-                        }
+                    transform: Translate {
+                        y: Math.round(-10 * (1.0 - clipWin.enterProgress))
                     }
 
                     // Absorb interior clicks so scrim doesn't dismiss
@@ -789,7 +795,7 @@ Scope {
                                                 id: thumbMask
                                                 anchors.fill: parent
                                                 visible: false
-                                                layer.enabled: true
+                                                layer.enabled: entryRow.isImage && thumbImage.status === Image.Ready
                                                 Rectangle {
                                                     anchors.fill: parent
                                                     radius: 8

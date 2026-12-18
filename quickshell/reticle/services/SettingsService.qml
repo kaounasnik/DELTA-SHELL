@@ -43,6 +43,7 @@ Singleton {
     readonly property string uiFont: Settings.uiFont
     readonly property string monoFont: Settings.monoFont
     readonly property string screensaverStyle: Settings.screensaverStyle
+    readonly property string themeMode: ThemeEngineService.themeMode
 
     // =========================================================================
     // 2. WINDOW LIFECYCLE & NAVIGATION STATE
@@ -285,6 +286,10 @@ Singleton {
         }
         Settings.contactEmail = next;
         Settings.save();
+    }
+
+    function setThemeMode(mode) {
+        return ThemeEngineService.setThemeMode(mode);
     }
 
     function setScreensaverStyle(style) {
@@ -678,6 +683,7 @@ Singleton {
             openBlueman();
         } else if (catId === "appearance") {
             refreshMonitorInfo();
+            WallpaperService.ensureCatalogReady();
             ScreensaverService.scanScreensavers();
             if (availableSansFonts.length === 0 && availableMonoFonts.length === 0) {
                 refreshFonts();

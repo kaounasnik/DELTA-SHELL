@@ -49,13 +49,13 @@ Item {
     }
 
     onLevelChanged: visualLevel = Math.max(0.0, Math.min(1.0, level))
-    onVisualLevelChanged: fluxCanvas.requestPaint()
-    onChargingTierChanged: fluxCanvas.requestPaint()
-    onChargingWattsChanged: fluxCanvas.requestPaint()
-    onIsChargingChanged: fluxCanvas.requestPaint()
-    onBatteryColorChanged: fluxCanvas.requestPaint()
-    onWidthChanged: fluxCanvas.requestPaint()
-    onHeightChanged: fluxCanvas.requestPaint()
+    onVisualLevelChanged: if (visible) fluxCanvas.requestPaint()
+    onChargingTierChanged: if (visible) fluxCanvas.requestPaint()
+    onChargingWattsChanged: if (visible) fluxCanvas.requestPaint()
+    onIsChargingChanged: if (visible) fluxCanvas.requestPaint()
+    onBatteryColorChanged: if (visible) fluxCanvas.requestPaint()
+    onWidthChanged: if (visible) fluxCanvas.requestPaint()
+    onHeightChanged: if (visible) fluxCanvas.requestPaint()
     onVisibleChanged: {
         if (visible) {
             fluxCanvas.requestPaint();

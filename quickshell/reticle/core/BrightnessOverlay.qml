@@ -50,6 +50,20 @@ PanelWindow {
         }
     }
 
+    // Defer brightness refresh probe until after the 180ms open animation completes
+    Timer {
+        id: refreshDelayTimer
+        interval: 220
+        repeat: false
+        onTriggered: {
+            if (ShellState.brightnessOverlayOpen) {
+                PowerService.refreshBrightness();
+            }
+        }
+    }
+
+    Component.onDestruction: refreshDelayTimer.stop()
+
     NumberAnimation {
         id: openAnim
         target: brightnessWin
@@ -62,11 +76,11 @@ PanelWindow {
             openAnim.stop();
 
             if (ShellState.brightnessOverlayOpen) {
-                PowerService.refreshBrightness();
+                refreshDelayTimer.restart();
 
                 openAnim.to = 1.0;
-                openAnim.duration = Theme.scaledDuration(240);
-                openAnim.easing.type = Easing.OutExpo;
+                openAnim.duration = Theme.scaledDuration(180);
+                openAnim.easing.type = Easing.OutCubic;
                 openAnim.start();
 
                 Qt.callLater(() => {
@@ -75,6 +89,7 @@ PanelWindow {
                     }
                 });
             } else {
+                refreshDelayTimer.stop();
                 openAnim.to = 0.0;
                 openAnim.duration = Theme.scaledDuration(130);
                 openAnim.easing.type = Easing.InCubic;
@@ -88,7 +103,7 @@ PanelWindow {
         id: brightnessPill
 
         anchors.horizontalCenter: parent.horizontalCenter
-        y: Math.round(4 - 12 * (1.0 - brightnessWin.openProgress))
+        y: 4
 
         targetWidth: brightnessWin.pillWidth
         targetHeight: Math.min(352, Math.max(56, Math.ceil(brightnessControls.implicitHeight + 24)))
@@ -97,11 +112,13 @@ PanelWindow {
         springMotion: false
 
         opacity: brightnessWin.openProgress
-        scale: 0.92 + 0.08 * brightnessWin.openProgress
+        scale: 0.95 + 0.05 * brightnessWin.openProgress
         transformOrigin: Item.Top
+        transform: Translate {
+            y: Math.round(-12 * (1.0 - brightnessWin.openProgress))
+        }
 
         onXChanged: overlayMask.changed()
-        onYChanged: overlayMask.changed()
         onWidthChanged: overlayMask.changed()
         onHeightChanged: overlayMask.changed()
 

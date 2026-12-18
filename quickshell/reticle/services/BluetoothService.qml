@@ -125,6 +125,17 @@ Singleton {
         "fi"
     ].join("\n")
 
+    Timer {
+        id: bluemanIdleTimer
+        interval: 1800
+        repeat: false
+        onTriggered: {
+            if (!bluemanBootstrapProc.running) {
+                bluemanBootstrapProc.running = true;
+            }
+        }
+    }
+
     Process {
         id: bluemanBootstrapProc
         command: ["sh", "-c", bt._bluemanBootstrapScript]
@@ -134,7 +145,7 @@ Singleton {
 
     Component.onCompleted: {
         _syncConnectedSnapshot(false);
-        bluemanBootstrapProc.running = true;
+        bluemanIdleTimer.restart();
     }
 
     function _deviceKey(device) {
@@ -351,6 +362,7 @@ Singleton {
 
     Component.onDestruction: {
         startupGuardTimer.stop();
+        bluemanIdleTimer.stop();
         if (bluemanBootstrapProc.running) {
             bluemanBootstrapProc.running = false;
         }

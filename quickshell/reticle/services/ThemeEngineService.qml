@@ -12,7 +12,7 @@ Singleton {
     // PUBLIC REACTIVE STATE (PERSISTED VIA Settings / ~/.config/reticle/settings.json)
     // =========================================================================
     readonly property bool dynamicThemeEnabled: Settings.dynamicThemeEnabled
-    readonly property string themeMode: Settings.themeMode || "obsidian"
+    readonly property string themeMode: (Settings.themeMode === "light") ? "light" : "dark"
     readonly property string manualAccent: Settings.manualAccent || "#0A84FF"
 
     // Live normalized palette: { source, wallpaper, dark: {...}, light: {...} }
@@ -31,8 +31,9 @@ Singleton {
     }
 
     readonly property string scriptPath: decodeURIComponent(
-        Qt.resolvedUrl("../scripts/theme_extract.py").toString().replace(/^file:\/\//, "")
+        Qt.resolvedUrl("../scripts/theme_apply.py").toString().replace(/^file:\/\//, "")
     )
+    readonly property string themeFilePath: Settings.configDir + "/theme.json"
     readonly property string paletteFilePath: Settings.configDir + "/theme_palette.json"
 
     property string _queuedWallpaper: ""
@@ -70,16 +71,19 @@ Singleton {
     }
 
     function setThemeMode(mode) {
-        const cleaned = String(mode || "obsidian").trim().toLowerCase();
-        const next = (cleaned === "obsidian" || cleaned === "slate" || cleaned === "light")
-            ? cleaned
-            : "obsidian";
+        const cleaned = String(mode || "dark").trim().toLowerCase();
+        const next = (cleaned === "light") ? "light" : "dark";
         if (Settings.themeMode !== next) {
             Settings.themeMode = next;
             Settings.save();
         }
         _pushToTheme();
-        _schedulePropagateOnly();
+        const wp = WallpaperService.stripFileScheme(WallpaperService.wallpaperPath);
+        if (wp.length > 0) {
+            _scheduleExtract(wp, true);
+        } else {
+            _schedulePropagateOnly();
+        }
         return next;
     }
 
@@ -172,17 +176,17 @@ Singleton {
             return;
         }
 
-        if (_queuedWallpaper.length > 0 && dynamicThemeEnabled) {
+        if (_queuedWallpaper.length > 0) {
             const target = _queuedWallpaper;
             _queuedWallpaper = "";
             _queuedPropagateOnly = false;
             extracting = true;
             lastError = "";
             extractProc.command = [
-                "python3", scriptPath, target,
-                "--apply",
+                "python3", scriptPath,
                 "--mode", themeMode,
-                "--dynamic", "true",
+                "--wallpaper", target,
+                "--dynamic", dynamicThemeEnabled ? "true" : "false",
                 "--manual-accent", manualAccent
             ];
             extractProc.running = true;
@@ -193,13 +197,18 @@ Singleton {
             _queuedPropagateOnly = false;
             extracting = true;
             lastError = "";
-            extractProc.command = [
+            const wp = WallpaperService.stripFileScheme(WallpaperService.wallpaperPath);
+            const cmd = [
                 "python3", scriptPath,
-                "--propagate-only",
                 "--mode", themeMode,
                 "--dynamic", dynamicThemeEnabled ? "true" : "false",
                 "--manual-accent", manualAccent
             ];
+            if (wp.length > 0) {
+                cmd.push("--wallpaper");
+                cmd.push(wp);
+            }
+            extractProc.command = cmd;
             extractProc.running = true;
         }
     }
@@ -237,7 +246,7 @@ Singleton {
     // =========================================================================
     Component.onCompleted: {
         _pushToTheme();
-        _applyBlackCompositorCanvas();
+        startupIdleTimer.restart();
     }
 
     Connections {
@@ -246,11 +255,8 @@ Singleton {
         function onHydratedChanged() {
             if (Settings.hydrated) {
                 svc._pushToTheme();
-                if (svc.dynamicThemeEnabled && WallpaperService.wallpaperPath.length > 0) {
-                    svc._scheduleExtract(WallpaperService.wallpaperPath, false);
-                } else if (!svc._startupPropagated) {
-                    svc._startupPropagated = true;
-                    svc._schedulePropagateOnly();
+                if (!svc._startupPropagated) {
+                    startupIdleTimer.restart();
                 }
             }
         }
@@ -274,6 +280,11 @@ Singleton {
         function onWallpaperPathChanged() {
             const wp = WallpaperService.wallpaperPath;
             if (wp.length > 0) {
+                // If cached palette already matches on initial startup hydration, defer background sync to idle
+                if (!svc._startupPropagated && svc.hydrated && wp === svc._lastExtractedWallpaper && svc.palette && svc.palette.dark) {
+                    startupIdleTimer.restart();
+                    return;
+                }
                 svc._applyBlackCompositorCanvas();
                 if (svc.dynamicThemeEnabled) {
                     svc._scheduleExtract(wp, true);
@@ -286,31 +297,42 @@ Singleton {
 
     FileView {
         id: cachedPaletteFile
-        path: svc.paletteFilePath
+        path: svc.themeFilePath
         blockLoading: false
         watchChanges: false
 
         onLoaded: {
             svc._ingestPaletteJson(cachedPaletteFile.text());
             svc.hydrated = true;
-            if (svc.dynamicThemeEnabled && WallpaperService.wallpaperPath.length > 0
-                && WallpaperService.wallpaperPath !== svc._lastExtractedWallpaper) {
-                svc._startupPropagated = true;
-                svc._scheduleExtract(WallpaperService.wallpaperPath, true);
-            } else if (!svc._startupPropagated) {
-                svc._startupPropagated = true;
-                svc._schedulePropagateOnly();
-            }
+            startupIdleTimer.restart();
         }
 
         onLoadFailed: error => {
+            if (cachedPaletteFile.path !== svc.paletteFilePath) {
+                cachedPaletteFile.path = svc.paletteFilePath;
+                return;
+            }
             svc.hydrated = true;
             svc._pushToTheme();
-            if (svc.dynamicThemeEnabled && WallpaperService.wallpaperPath.length > 0) {
-                svc._startupPropagated = true;
+            startupIdleTimer.restart();
+        }
+    }
+
+    // Defer non-urgent theme_extract.py / hyprctl startup sync until shell is interactive
+    Timer {
+        id: startupIdleTimer
+        interval: 2000
+        repeat: false
+        onTriggered: {
+            if (svc._startupPropagated) {
+                return;
+            }
+            svc._startupPropagated = true;
+            svc._applyBlackCompositorCanvas();
+            if (svc.dynamicThemeEnabled && WallpaperService.wallpaperPath.length > 0
+                && WallpaperService.wallpaperPath !== svc._lastExtractedWallpaper) {
                 svc._scheduleExtract(WallpaperService.wallpaperPath, true);
-            } else if (!svc._startupPropagated) {
-                svc._startupPropagated = true;
+            } else if (!svc.palette || !svc.palette.dark) {
                 svc._schedulePropagateOnly();
             }
         }
@@ -356,6 +378,7 @@ Singleton {
     }
 
     Component.onDestruction: {
+        startupIdleTimer.stop();
         extractDebounce.stop();
         extractProc.running = false;
         canvasProc.running = false;

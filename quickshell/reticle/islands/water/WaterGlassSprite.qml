@@ -32,20 +32,28 @@ Item {
             drinkPopAnim.restart();
         }
         _prevFull = isFull;
-        glassCanvas.requestPaint();
-    }
-
-    onVisibleChanged: {
-        if (visible) {
+        if (visible && glassCanvas) {
             glassCanvas.requestPaint();
         }
     }
-    onWidthChanged: glassCanvas.requestPaint()
-    onHeightChanged: glassCanvas.requestPaint()
+
+    onVisibleChanged: {
+        if (visible && glassCanvas) {
+            glassCanvas.requestPaint();
+        }
+    }
+    onWidthChanged: if (visible && glassCanvas) glassCanvas.requestPaint()
+    onHeightChanged: if (visible && glassCanvas) glassCanvas.requestPaint()
 
     Component.onCompleted: {
         _prevFull = isFull;
-        Qt.callLater(() => glassCanvas.requestPaint());
+        const s = sprite;
+        const c = glassCanvas;
+        Qt.callLater(() => {
+            if (s && s.visible && c) {
+                c.requestPaint();
+            }
+        });
     }
 
     // Subtle tactile pop/bounce (1.0 -> 0.88 -> 1.04 -> 1.0, 180ms) on Full -> Empty

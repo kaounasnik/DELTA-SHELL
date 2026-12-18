@@ -198,32 +198,42 @@ Scope {
                 }
             }
 
+            function _handleOpenStateChanged() {
+                openAnim.stop();
+                if (ShellState.emojiOverlayOpen) {
+                    emojiWin.searchQuery = "";
+                    searchInput.text = "";
+                    emojiWin.selectedCategory = "all";
+                    emojiWin.selectedIndex = 0;
+
+                    openAnim.to = 1.0;
+                    openAnim.duration = Theme.scaledDuration(180);
+                    openAnim.easing.type = Easing.OutCubic;
+                    openAnim.start();
+
+                    if (emojiWin.isTargetScreen) {
+                        Qt.callLater(() => searchInput.forceActiveFocus());
+                    }
+                } else {
+                    searchInput.focus = false;
+                    openAnim.to = 0.0;
+                    openAnim.duration = Theme.scaledDuration(130);
+                    openAnim.easing.type = Easing.InCubic;
+                    openAnim.start();
+                }
+            }
+
+            Component.onCompleted: {
+                if (ShellState.emojiOverlayOpen) {
+                    _handleOpenStateChanged();
+                }
+            }
+
             Connections {
                 target: ShellState
 
                 function onEmojiOverlayOpenChanged() {
-                    openAnim.stop();
-                    if (ShellState.emojiOverlayOpen) {
-                        emojiWin.searchQuery = "";
-                        searchInput.text = "";
-                        emojiWin.selectedCategory = "all";
-                        emojiWin.selectedIndex = 0;
-
-                        openAnim.to = 1.0;
-                        openAnim.duration = Theme.scaledDuration(220);
-                        openAnim.easing.type = Easing.OutExpo;
-                        openAnim.start();
-
-                        if (emojiWin.isTargetScreen) {
-                            Qt.callLater(() => searchInput.forceActiveFocus());
-                        }
-                    } else {
-                        searchInput.focus = false;
-                        openAnim.to = 0.0;
-                        openAnim.duration = Theme.scaledDuration(130);
-                        openAnim.easing.type = Easing.InCubic;
-                        openAnim.start();
-                    }
+                    emojiWin._handleOpenStateChanged();
                 }
             }
 
@@ -239,7 +249,7 @@ Scope {
                 id: emojiCard
                 visible: emojiWin.isTargetScreen
                 anchors.horizontalCenter: parent.horizontalCenter
-                y: Math.round((parent.height - height) * 0.34 - (1.0 - emojiWin.enterProgress) * 14)
+                y: Math.round((parent.height - height) * 0.34)
                 width: emojiRoot.cardWidth
                 height: 396
                 radius: emojiRoot.cardRadius
@@ -247,7 +257,11 @@ Scope {
                 border.width: 1
                 border.color: Qt.rgba(1, 1, 1, 0.12)
                 opacity: emojiWin.enterProgress
-                scale: 0.94 + 0.06 * emojiWin.enterProgress
+                scale: 0.96 + 0.04 * emojiWin.enterProgress
+                transformOrigin: Item.Center
+                transform: Translate {
+                    y: Math.round(-12 * (1.0 - emojiWin.enterProgress))
+                }
                 clip: true
                 antialiasing: true
 

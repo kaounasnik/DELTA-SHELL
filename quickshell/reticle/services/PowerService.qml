@@ -424,15 +424,14 @@ Singleton {
     Component.onCompleted: {
         maybeLogBatteryState();
         _handlePlugStateTransition();
-        // One-shot startup probe so internal displays & keyboard backlight D-Bus listener are ready immediately
+        // Fast sysfs probes for brightness/kbd D-Bus listeners; defer Python power_manager.py to idle
         if (!backlightScanProc.running) {
             backlightScanProc.running = true;
         }
         if (!kbdScanProc.running) {
             kbdScanProc.running = true;
         }
-        // Phase 9: one-shot power manager hardware probe (zero background polling)
-        refreshPowerManagerStatus();
+        startupPmTimer.restart();
         if (topUpOnceActive && isPluggedIn) {
             _topUpSawPluggedIn = true;
         }
@@ -1487,6 +1486,18 @@ Singleton {
                     power._topUpSawPluggedIn = true;
                 }
                 power._checkTopUpAutoRestore();
+                startupPmTimer.restart();
+            }
+        }
+    }
+
+    Timer {
+        id: startupPmTimer
+        interval: 1500
+        repeat: false
+        onTriggered: {
+            power.refreshPowerManagerStatus();
+            if (Settings.hydrated) {
                 power.applyHypridle();
             }
         }
@@ -1598,6 +1609,7 @@ Singleton {
 
     Component.onDestruction: {
         startupGuardTimer.stop();
+        startupPmTimer.stop();
         plugSettleTimer.stop();
         hypridleSyncDebounce.stop();
         wattageProbeProc.running = false;

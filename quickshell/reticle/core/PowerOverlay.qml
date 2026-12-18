@@ -160,36 +160,46 @@ Scope {
                 property: "enterProgress"
             }
 
+            function _handleOpenStateChanged() {
+                openAnim.stop();
+
+                if (ShellState.powerOverlayOpen) {
+                    powerWin.hoveredIndex = -1;
+                    powerWin.focusedIndex = -1;
+
+                    openAnim.to = 1.0;
+                    openAnim.duration = Theme.scaledDuration(180);
+                    openAnim.easing.type = Easing.OutCubic;
+                    openAnim.start();
+
+                    if (powerWin.isTargetScreen) {
+                        Qt.callLater(() => {
+                            if (ShellState.powerOverlayOpen && powerWin.isTargetScreen) {
+                                rootScope.forceActiveFocus();
+                            }
+                        });
+                    }
+                } else {
+                    powerWin.hoveredIndex = -1;
+                    powerWin.focusedIndex = -1;
+
+                    openAnim.to = 0.0;
+                    openAnim.duration = Theme.scaledDuration(130);
+                    openAnim.easing.type = Easing.InCubic;
+                    openAnim.start();
+                }
+            }
+
+            Component.onCompleted: {
+                if (ShellState.powerOverlayOpen) {
+                    _handleOpenStateChanged();
+                }
+            }
+
             Connections {
                 target: ShellState
                 function onPowerOverlayOpenChanged() {
-                    openAnim.stop();
-
-                    if (ShellState.powerOverlayOpen) {
-                        powerWin.hoveredIndex = -1;
-                        powerWin.focusedIndex = -1;
-
-                        openAnim.to = 1.0;
-                        openAnim.duration = Theme.scaledDuration(240);
-                        openAnim.easing.type = Easing.OutExpo;
-                        openAnim.start();
-
-                        if (powerWin.isTargetScreen) {
-                            Qt.callLater(() => {
-                                if (ShellState.powerOverlayOpen && powerWin.isTargetScreen) {
-                                    rootScope.forceActiveFocus();
-                                }
-                            });
-                        }
-                    } else {
-                        powerWin.hoveredIndex = -1;
-                        powerWin.focusedIndex = -1;
-
-                        openAnim.to = 0.0;
-                        openAnim.duration = Theme.scaledDuration(130);
-                        openAnim.easing.type = Easing.InCubic;
-                        openAnim.start();
-                    }
+                    powerWin._handleOpenStateChanged();
                 }
             }
 

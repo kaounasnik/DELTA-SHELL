@@ -84,6 +84,7 @@ Singleton {
     property bool screenshotHudOpen: false
     property bool emojiOverlayOpen: false
     property string launcherInitialQuery: ""
+    property string controlCenterTab: "Home"
 
     // Transient Wayland session lock & Polkit overlay state (never persisted to state.json)
     property bool screenLocked: false
@@ -97,6 +98,9 @@ Singleton {
 
     // Emitted when a caller injects a query (e.g. ">") while launcher is already open
     signal launcherQueryInjected(string query)
+
+    // Emitted when IPC/caller selects a Control Center category tab
+    signal controlCenterTabRequested(string tab)
 
     // Emitted when a capture action ("qr" | "ocr") is triggered via IPC / ShellState
     signal captureActionRequested(string mode)
@@ -663,6 +667,74 @@ Singleton {
         }
 
         return changed;
+    }
+
+    function unpinAllIslands() {
+        clearHotIsland();
+        collapseAll();
+        dockedIds = [];
+        detachedIds = [];
+        detachedMap = ({});
+        persistState();
+    }
+
+    function expandIsland(id) {
+        if (!IslandRegistry.exists(id) || !IslandRegistry.supportsStage(id, "expanded")) {
+            return false;
+        }
+        if (isDetached(id)) {
+            return setDetachedMode(id, "expanded");
+        }
+        if (!isDocked(id) && IslandRegistry.isStandard(id)) {
+            activateIsland(id);
+        }
+        if (expandedId === id) {
+            return true;
+        }
+        setExpanded(id);
+        return expandedId === id;
+    }
+
+    function floatAllPinnedIslands() {
+        const snapshot = dockedIds.slice();
+        let floated = 0;
+        for (let i = 0; i < snapshot.length; ++i) {
+            const id = snapshot[i];
+            if (detachIsland(id, "expanded")) {
+                floated += 1;
+            }
+        }
+        return floated;
+    }
+
+    function closeAllFloatingIslands() {
+        const count = detachedIds.length;
+        if (count > 0) {
+            detachedIds = [];
+            detachedMap = ({});
+        }
+        return count;
+    }
+
+    function setControlCenterTab(name) {
+        const needle = String(name || "").trim().toLowerCase();
+        if (needle.length === 0) {
+            return false;
+        }
+        const cats = IslandRegistry.categories;
+        let resolved = "";
+        for (let i = 0; i < cats.length; ++i) {
+            if (cats[i].toLowerCase() === needle) {
+                resolved = cats[i];
+                break;
+            }
+        }
+        if (resolved.length === 0) {
+            return false;
+        }
+        controlCenterTab = resolved;
+        controlCenterTabRequested(resolved);
+        return true;
     }
 
     function detachIsland(id, mode) {

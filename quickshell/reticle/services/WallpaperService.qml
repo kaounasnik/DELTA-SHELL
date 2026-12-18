@@ -41,6 +41,7 @@ Singleton {
     property bool _backendProbed: false
     property bool _scanCompleted: false
     property bool _initialApplied: false
+    property var _queuedThumbItems: []
     property int _daemonWaitAttempts: 0
     property int _daemonApplyRetries: 0
     property bool _supersededApply: false
@@ -56,6 +57,16 @@ Singleton {
     readonly property string _thumbsScriptPath: decodeURIComponent(
         Qt.resolvedUrl("../scripts/wallpaper_thumbs.py").toString().replace(/^file:\/\//, "")
     )
+    readonly property string _greeterSyncCmd: [
+        "wp=\"$1\"",
+        "shell_dir=\"$2\"",
+        "real_shell=\"$(readlink -f \"$shell_dir\" 2>/dev/null || printf '%s' \"$shell_dir\")\"",
+        "for cand in \"$HOME/.local/bin/reticle-greeter-sync\" \"$real_shell/../../scripts/reticle-greeter-sync\"; do",
+        "  if [ -f \"$cand\" ]; then",
+        "    exec python3 \"$cand\" --wallpaper \"$wp\"",
+        "  fi",
+        "done"
+    ].join("\n")
 
     signal wallpaperApplied(string path)
 
@@ -271,6 +282,7 @@ Singleton {
 
         _updateFallbackImage(clean);
         _applyToBackend(clean);
+        _syncGreeterWallpaper(clean);
 
         if (changed) {
             wallpaperApplied(clean);
@@ -300,6 +312,40 @@ Singleton {
         }
         const nextIdx = (idx + 1) % wallpapers.length;
         return setWallpaper(wallpapers[nextIdx].path, true);
+    }
+
+    function setWallpaperByIndex(idx) {
+        if (!Array.isArray(wallpapers) || wallpapers.length === 0) {
+            ensureCatalogReady();
+            return false;
+        }
+        const n = wallpapers.length;
+        const safeIdx = ((Math.floor(Number(idx) || 0) % n) + n) % n;
+        return setWallpaper(wallpapers[safeIdx].path, true);
+    }
+
+    function setFirstGifWallpaper() {
+        if (!Array.isArray(wallpapers) || wallpapers.length === 0) {
+            ensureCatalogReady();
+            return false;
+        }
+        // Prefer animated GIFs from user wallpaper folder first, then bundled stock GIFs
+        let fallbackGif = "";
+        for (let i = 0; i < wallpapers.length; ++i) {
+            const item = wallpapers[i];
+            if (item && item.isGif && item.path) {
+                if (!item.isStock) {
+                    return setWallpaper(item.path, true);
+                }
+                if (fallbackGif.length === 0) {
+                    fallbackGif = item.path;
+                }
+            }
+        }
+        if (fallbackGif.length > 0) {
+            return setWallpaper(fallbackGif, true);
+        }
+        return false;
     }
 
     // =========================================================================
@@ -456,6 +502,17 @@ Singleton {
         }
     }
 
+    function _syncGreeterWallpaper(path) {
+        if (!path || path.length === 0) {
+            return;
+        }
+        if (greeterSyncProc.running) {
+            greeterSyncProc.running = false;
+        }
+        greeterSyncProc.command = ["sh", "-c", _greeterSyncCmd, "_", path, _shellRootPath];
+        greeterSyncProc.running = true;
+    }
+
     function _applyToBackend(path) {
         if (!path || path.length === 0) {
             return;
@@ -498,7 +555,7 @@ Singleton {
     }
 
     function _maybeHydrateInitialWallpaper() {
-        if (!Settings.hydrated || !_scanCompleted || !_backendProbed) {
+        if (!Settings.hydrated || !_backendProbed) {
             return;
         }
 
@@ -512,6 +569,9 @@ Singleton {
             candidate = stripFileScheme(ShellState.currentWallpaper);
         }
         if (candidate.length === 0) {
+            if (!_scanCompleted) {
+                return;
+            }
             candidate = defaultStockPath;
         }
         if (candidate.length === 0 && wallpapers.length > 0) {
@@ -608,8 +668,25 @@ Singleton {
         ShellState.wallpaperList = merged;
         ShellState.wallpapersScanning = false;
 
-        _startThumbnailGeneration(merged);
+        // Defer thumbnail/render generation to idle background unless user is actively browsing wallpapers
+        _queuedThumbItems = merged;
+        if (ShellState.wallpaperCarouselOpen || (SettingsService.windowOpen && SettingsService.activeCategoryId === "appearance")) {
+            idleThumbTimer.stop();
+            _startThumbnailGeneration(merged);
+        } else {
+            idleThumbTimer.restart();
+        }
         _maybeHydrateInitialWallpaper();
+    }
+
+    function ensureCatalogReady() {
+        if (!_scanCompleted && !scanProc.running) {
+            idleScanTimer.stop();
+            refresh();
+        } else if (_queuedThumbItems.length > 0 && !thumbProc.running && Object.keys(thumbnailMap).length === 0) {
+            idleThumbTimer.stop();
+            _startThumbnailGeneration(_queuedThumbItems);
+        }
     }
 
     // =========================================================================
@@ -618,7 +695,7 @@ Singleton {
     Component.onCompleted: {
         transition = "none";
         _probeBackend();
-        refresh();
+        idleScanTimer.restart();
     }
 
     onSwwwActiveChanged: {
@@ -663,7 +740,14 @@ Singleton {
         }
 
         function onWallpaperRefreshRequested() {
+            idleScanTimer.stop();
             svc.refresh();
+        }
+
+        function onWallpaperCarouselOpenChanged() {
+            if (ShellState.wallpaperCarouselOpen) {
+                svc.ensureCatalogReady();
+            }
         }
 
         function onWallpaperChangeRequested(path) {
@@ -677,6 +761,33 @@ Singleton {
     // =========================================================================
     // TIMERS & PROCESSES (CLEANED UP IN Component.onDestruction)
     // =========================================================================
+    Timer {
+        id: idleScanTimer
+        interval: 2200
+        repeat: false
+        onTriggered: {
+            if (!svc._scanCompleted && !scanProc.running) {
+                svc.refresh();
+            }
+        }
+    }
+
+    Timer {
+        id: idleThumbTimer
+        interval: 1200
+        repeat: false
+        onTriggered: {
+            if (ShellState.controlCenterOpen) {
+                // Never contend with an active Control Center interaction; retry shortly
+                idleThumbTimer.restart();
+                return;
+            }
+            if (svc._queuedThumbItems.length > 0 && !thumbProc.running) {
+                svc._startThumbnailGeneration(svc._queuedThumbItems);
+            }
+        }
+    }
+
     Timer {
         id: daemonRetryTimer
         interval: 150
@@ -853,6 +964,10 @@ Singleton {
     }
 
     Process {
+        id: greeterSyncProc
+    }
+
+    Process {
         id: scanProc
 
         stdout: StdioCollector {
@@ -873,6 +988,8 @@ Singleton {
     }
 
     Component.onDestruction: {
+        idleScanTimer.stop();
+        idleThumbTimer.stop();
         daemonRetryTimer.stop();
         applyRetryTimer.stop();
         thumbFlushTimer.stop();
@@ -883,6 +1000,7 @@ Singleton {
         thumbProc.running = false;
         warmRenderProc.running = false;
         frame0Proc.running = false;
+        greeterSyncProc.running = false;
         scanProc.running = false;
     }
 }

@@ -34,6 +34,13 @@ FloatingWindow {
         }
     }
 
+    Component.onCompleted: {
+        if (visible) {
+            bodyFlick.contentY = 0;
+            Qt.callLater(() => rootFocusScope.forceActiveFocus());
+        }
+    }
+
     Connections {
         target: CenterService
         function onActiveTabChanged() {

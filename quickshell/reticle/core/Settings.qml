@@ -53,7 +53,7 @@ Singleton {
     property string wallpaperPath: ""
     property string wallpaperTransition: "none"
     property bool dynamicThemeEnabled: true
-    property string themeMode: "obsidian"
+    property string themeMode: "dark"
     property string manualAccent: "#0A84FF"
     property string uiFont: ""
     property string monoFont: ""
@@ -282,10 +282,8 @@ Singleton {
         const validTrans = ["none", "wipe", "grow", "fade", "outer", "any", "simple", "wave", "center", "left", "right", "top", "bottom"];
         settings.wallpaperTransition = (validTrans.indexOf(rawTrans) !== -1) ? rawTrans : "none";
         settings.dynamicThemeEnabled = settingsAdapter.dynamicThemeEnabled !== false;
-        const rawMode = String(settingsAdapter.themeMode || "obsidian").trim().toLowerCase();
-        settings.themeMode = (rawMode === "obsidian" || rawMode === "slate" || rawMode === "light")
-            ? rawMode
-            : "obsidian";
+        const rawMode = String(settingsAdapter.themeMode || "dark").trim().toLowerCase();
+        settings.themeMode = (rawMode === "light") ? "light" : "dark";
         const rawManualAcc = (typeof settingsAdapter.manualAccent === "string") ? settingsAdapter.manualAccent.trim() : "";
         settings.manualAccent = /^#[0-9A-Fa-f]{6}$/.test(rawManualAcc) ? rawManualAcc.toUpperCase() : "#0A84FF";
         settings.uiFont = (typeof settingsAdapter.uiFont === "string") ? settingsAdapter.uiFont.trim() : "";
@@ -460,7 +458,7 @@ Singleton {
             property string wallpaperPath: ""
             property string wallpaperTransition: "none"
             property bool dynamicThemeEnabled: true
-            property string themeMode: "obsidian"
+            property string themeMode: "dark"
             property string manualAccent: "#0A84FF"
             property string uiFont: ""
             property string monoFont: ""

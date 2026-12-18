@@ -771,7 +771,7 @@ Singleton {
     // =========================================================================
     Timer {
         id: cpuTimer
-        interval: 1500
+        interval: 2000
         repeat: true
         running: telemetry.cpuActive
         onTriggered: telemetry.sampleCpu()
@@ -828,7 +828,7 @@ Singleton {
 
     Timer {
         id: netTimer
-        interval: 1000
+        interval: 2000
         repeat: true
         running: telemetry.netActive
         onTriggered: telemetry.sampleNetwork()

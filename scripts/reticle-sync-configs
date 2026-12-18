@@ -1,24 +1,24 @@
 #!/usr/bin/env python3
-"""Reticle Shell — Declarative Config Sync & Upgrade Persistence Helper.
+"""Reticle Shell — Declarative Config Sync, Legacy Purge & System Installer.
 
-Reads assets/INSTALL_MANIFEST.json and idempotently installs, upgrades, or diffs
-Reticle Shell's managed user configs (Hyprland Lua modules, Fastfetch config/logo,
-Fish greeting) while stripping legacy Noctalia hooks and backing up modified files.
-
-Designed to be called directly by Phase 11 install.sh and pacman post-upgrade hooks
-so user configurations survive fresh installs and `sudo pacman -Syu` cleanly.
+Reads assets/INSTALL_MANIFEST.json and idempotently installs, upgrades, diffs,
+or purges legacy Noctalia remnants for Reticle Shell's managed user & system
+configs (Hyprland Lua modules, Fastfetch, Fish greeting, greetd, reticle-greeter,
+tmpfiles.d, and udev battery threshold rules).
 
 Usage:
   reticle-sync-configs --diff
+  reticle-sync-configs --purge-legacy [--no-reload]
   reticle-sync-configs --install [--force] [--no-reload]
   reticle-sync-configs --upgrade [--force] [--no-reload]
-  reticle-sync-configs --install-system [--no-reload]
+  reticle-sync-configs --install-system [--no-reload] [--print-system-cmd]
 """
 
 from __future__ import annotations
 
 import argparse
 import difflib
+import fnmatch
 import hashlib
 import json
 import os
@@ -50,6 +50,74 @@ def sha256_bytes(data: bytes) -> str:
 
 def sha256_file(path: Path) -> str:
     return sha256_bytes(path.read_bytes())
+
+
+def render_source_bytes(src: Path, entry: dict[str, Any]) -> bytes:
+    """Read source template bytes, expanding __HOME__ when expand_home is enabled."""
+    data = src.read_bytes()
+    if entry.get("expand_home"):
+        text = data.decode("utf-8", errors="replace").replace("__HOME__", str(Path.home()))
+        return text.encode("utf-8")
+    return data
+
+
+def _detect_dark_gtk_theme() -> str:
+    if Path("/usr/share/themes/adw-gtk3-dark/index.theme").is_file():
+        return "adw-gtk3-dark"
+    return "Adwaita"
+
+
+def _detect_dark_icon_theme() -> str:
+    if Path("/usr/share/icons/breeze-dark/index.theme").is_file():
+        return "breeze-dark"
+    return "Adwaita"
+
+
+def apply_dark_theme_runtime() -> list[str]:
+    """Run unified theme_apply.py (honoring persisted mode, defaulting to dark) and sync Qt/GTK/portal defaults."""
+    msgs: list[str] = []
+    if os.geteuid() == 0:
+        return msgs
+
+    theme_script = REPO_ROOT / "quickshell" / "reticle" / "scripts" / "theme_apply.py"
+    if theme_script.is_file():
+        res = subprocess.run(
+            ["python3", str(theme_script)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if res.returncode == 0:
+            msgs.append(f"THEME applied unified Reticle theme engine via {theme_script.name}")
+            return msgs
+
+    if not shutil.which("gsettings"):
+        return msgs
+    gtk_theme = _detect_dark_gtk_theme()
+    icon_theme = _detect_dark_icon_theme()
+    pairs = [
+        ("color-scheme", "prefer-dark"),
+        ("gtk-theme", gtk_theme),
+        ("icon-theme", icon_theme),
+    ]
+    for key, val in pairs:
+        cur = subprocess.run(
+            ["gsettings", "get", "org.gnome.desktop.interface", key],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if cur.returncode == 0 and cur.stdout.strip().strip("'") == val:
+            continue
+        res = subprocess.run(
+            ["gsettings", "set", "org.gnome.desktop.interface", key, val],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if res.returncode == 0:
+            msgs.append(f"THEME gsettings org.gnome.desktop.interface {key} -> {val}")
+    return msgs
 
 
 def load_manifest(path: Path = MANIFEST_PATH) -> dict[str, Any]:
@@ -107,25 +175,20 @@ def _strip_lua_comment(line: str) -> str:
     return line if idx == -1 else line[:idx]
 
 
-def find_active_legacy_lines(text: str, tokens: list[str], is_lua: bool) -> list[tuple[int, str]]:
+def find_legacy_lines(text: str, tokens: list[str]) -> list[tuple[int, str]]:
+    """Find ALL lines (active or commented) referencing legacy tokens."""
     hits: list[tuple[int, str]] = []
     if not tokens:
         return hits
     pat = re.compile("|".join(re.escape(t) for t in tokens), re.IGNORECASE)
     for lineno, line in enumerate(text.splitlines(), 1):
-        stripped = line.lstrip()
-        if is_lua and stripped.startswith("--"):
-            continue
-        if (not is_lua) and stripped.startswith("#"):
-            continue
-        code_part = _strip_lua_comment(line) if is_lua else line.split("#", 1)[0]
-        if pat.search(code_part):
+        if pat.search(line):
             hits.append((lineno, line))
     return hits
 
 
-def strip_legacy_from_lua(text: str, tokens: list[str]) -> tuple[str, int]:
-    """Comment out active Lua statements/blocks referencing legacy shells (e.g. noctalia)."""
+def purge_legacy_from_lua(text: str, tokens: list[str]) -> tuple[str, int]:
+    """Completely remove active or commented Lua statements/blocks referencing legacy tokens."""
     if not tokens:
         return text, 0
     pat = re.compile("|".join(re.escape(t) for t in tokens), re.IGNORECASE)
@@ -138,14 +201,10 @@ def strip_legacy_from_lua(text: str, tokens: list[str]) -> tuple[str, int]:
     while i < n:
         line = lines[i]
         stripped = line.lstrip()
-        if stripped.startswith("--"):
-            out.append(line)
-            i += 1
-            continue
-
         code_part = _strip_lua_comment(line)
-        # Detect multi-line hl.layer_rule({ ... }) or hl.window_rule({ ... }) blocks
-        if re.match(r"^\s*hl\.(layer_rule|window_rule)\s*\(\s*\{", code_part):
+
+        # Case 1: Active multi-line hl.layer_rule({ ... }) or hl.window_rule({ ... })
+        if not stripped.startswith("--") and re.match(r"^\s*hl\.(layer_rule|window_rule)\s*\(\s*\{", code_part):
             depth = code_part.count("(") - code_part.count(")")
             block = [line]
             j = i + 1
@@ -155,30 +214,50 @@ def strip_legacy_from_lua(text: str, tokens: list[str]) -> tuple[str, int]:
                 nxt_code = _strip_lua_comment(nxt)
                 depth += nxt_code.count("(") - nxt_code.count(")")
                 j += 1
-            block_code = "".join(_strip_lua_comment(b) for b in block)
-            if pat.search(block_code):
-                tag = f"-- [reticle-disabled:{tokens[0]}] "
-                for idx, bline in enumerate(block):
-                    prefix = tag if idx == 0 else "-- "
-                    out.append(prefix + bline)
+            block_text = "".join(block)
+            if pat.search(block_text):
                 changes += 1
-            else:
-                out.extend(block)
+                i = j
+                continue
+            out.extend(block)
             i = j
             continue
 
-        if pat.search(code_part):
-            indent = line[: len(line) - len(stripped)]
-            out.append(f"{indent}-- [reticle-disabled:{tokens[0]}] {stripped}")
+        # Case 2: Previously commented-out multi-line legacy block:
+        #   -- [reticle-disabled:noctalia] ...
+        #   -- hl.layer_rule({
+        #   --   ...
+        #   -- })
+        if stripped.startswith("--") and pat.search(line):
             changes += 1
-        else:
-            out.append(line)
+            j = i + 1
+            if j < n and re.match(r"^\s*--\s*hl\.(layer_rule|window_rule)\s*\(\s*\{", lines[j]):
+                depth = 0
+                while j < n and lines[j].lstrip().startswith("--"):
+                    body = re.sub(r"^\s*--\s?", "", lines[j])
+                    depth += body.count("(") - body.count(")")
+                    j += 1
+                    if depth <= 0:
+                        break
+            i = j
+            continue
+
+        # Case 3: Any remaining line (active or comment) containing a legacy token
+        if pat.search(line):
+            changes += 1
+            i += 1
+            continue
+
+        out.append(line)
         i += 1
 
-    return "".join(out), changes
+    # Collapse any triple+ blank lines created by removal
+    result = re.sub(r"\n{3,}", "\n\n", "".join(out))
+    return result, changes
 
 
-def strip_legacy_from_conf(text: str, tokens: list[str]) -> tuple[str, int]:
+def purge_legacy_from_conf(text: str, tokens: list[str]) -> tuple[str, int]:
+    """Completely remove lines referencing legacy tokens from .conf files."""
     if not tokens:
         return text, 0
     pat = re.compile("|".join(re.escape(t) for t in tokens), re.IGNORECASE)
@@ -186,18 +265,12 @@ def strip_legacy_from_conf(text: str, tokens: list[str]) -> tuple[str, int]:
     out: list[str] = []
     changes = 0
     for line in lines:
-        stripped = line.lstrip()
-        if stripped.startswith("#"):
-            out.append(line)
-            continue
-        code_part = line.split("#", 1)[0]
-        if pat.search(code_part):
-            indent = line[: len(line) - len(stripped)]
-            out.append(f"{indent}# [reticle-disabled:{tokens[0]}] {stripped}")
+        if pat.search(line):
             changes += 1
         else:
             out.append(line)
-    return "".join(out), changes
+    result = re.sub(r"\n{3,}", "\n\n", "".join(out))
+    return result, changes
 
 
 def iter_hypr_config_files(hypr_dir: Path, pre_backup_dir: Path) -> list[Path]:
@@ -209,16 +282,226 @@ def iter_hypr_config_files(hypr_dir: Path, pre_backup_dir: Path) -> list[Path]:
             continue
         if path.suffix not in {".lua", ".conf"}:
             continue
-        # Skip backup directory and Reticle's own managed files
         try:
             path.resolve().relative_to(pre_backup_dir.resolve())
             continue
         except ValueError:
             pass
-        if path.name.startswith("reticle-"):
-            continue
         result.append(path)
     return result
+
+
+def _qs_owned_by_noctalia_qs() -> bool:
+    """Return True if /usr/bin/qs is currently provided by the noctalia-qs package."""
+    if not shutil.which("pacman"):
+        return False
+    proc = subprocess.run(
+        ["pacman", "-Qoq", "/usr/bin/qs"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return proc.returncode == 0 and proc.stdout.strip() == "noctalia-qs"
+
+
+def purge_legacy_environment(
+    manifest: dict[str, Any],
+    *,
+    apply: bool,
+    backup_root: Path,
+    run_stamp: str,
+) -> tuple[bool, list[str]]:
+    """Disable legacy Noctalia user services and purge config/cache/theme remnants."""
+    tokens = [t.lower() for t in manifest.get("strip_legacy", []) if str(t).strip()]
+    if "noctalia" not in tokens:
+        return False, []
+
+    found = False
+    msgs: list[str] = []
+    home = Path.home()
+
+    # 1. Disable & stop any systemd user units/timers matching noctalia
+    if shutil.which("systemctl") and os.geteuid() != 0:
+        proc = subprocess.run(
+            ["systemctl", "--user", "list-unit-files", "--no-legend", "--no-pager"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if proc.returncode == 0:
+            for raw_line in proc.stdout.splitlines():
+                parts = raw_line.split()
+                if not parts:
+                    continue
+                unit = parts[0]
+                if "noctalia" in unit.lower():
+                    found = True
+                    if not apply:
+                        msgs.append(f"DRIFT systemd user unit present: {unit}")
+                    else:
+                        subprocess.run(
+                            ["systemctl", "--user", "disable", "--now", unit],
+                            capture_output=True,
+                            text=True,
+                            check=False,
+                        )
+                        msgs.append(f"PURGE disabled/stopped systemd user unit: {unit}")
+
+    # 2. Relocate legacy ~/.config/hypr/backup-pre-reticle out of ~/.config/hypr/
+    hypr_cfg = manifest.get("hyprland", {})
+    hypr_dir = expand_path(hypr_cfg.get("config_dir", "~/.config/hypr"))
+    old_hypr_backup = hypr_dir / "backup-pre-reticle"
+    new_hypr_backup = expand_path(
+        hypr_cfg.get("backup_dir", "~/.config/reticle/backups/pre-reticle-hypr")
+    )
+    if old_hypr_backup.exists() and old_hypr_backup.resolve() != new_hypr_backup.resolve():
+        found = True
+        if not apply:
+            msgs.append(f"DRIFT legacy Hyprland backup inside ~/.config/hypr/: {old_hypr_backup}")
+        else:
+            new_hypr_backup.parent.mkdir(parents=True, exist_ok=True)
+            if new_hypr_backup.exists():
+                shutil.rmtree(old_hypr_backup)
+            else:
+                shutil.move(str(old_hypr_backup), str(new_hypr_backup))
+            msgs.append(f"MOVE  {old_hypr_backup} -> {new_hypr_backup}")
+
+    # 3. Remove Noctalia directories, autostart entries, caches, and theme files
+    preserve_qs_cache = _qs_owned_by_noctalia_qs()
+    direct_targets: list[Path] = [
+        home / ".config" / "noctalia",
+        home / ".config" / "quickshell" / "noctalia",
+        home / ".local" / "share" / "noctalia",
+        home / ".cache" / "noctalia",
+        home / ".config" / "alacritty" / "themes" / "noctalia.toml",
+        home / ".config" / "btop" / "themes" / "noctalia.theme",
+        home / ".config" / "gtk-3.0" / "noctalia.css",
+        home / ".config" / "gtk-3.0" / "noctalia-extensions.css",
+        home / ".config" / "gtk-4.0" / "noctalia.css",
+        home / ".config" / "gtk-4.0" / "noctalia-extensions.css",
+        home / ".config" / "kitty" / "themes" / "noctalia.conf",
+        home / ".config" / "qt5ct" / "colors" / "noctalia.conf",
+        home / ".config" / "qt6ct" / "colors" / "noctalia.conf",
+        home / ".local" / "share" / "color-schemes" / "noctalia.colors",
+    ]
+
+    glob_roots = [
+        (home / ".config", "noctalia*"),
+        (home / ".config" / "quickshell", "noctalia*"),
+        (home / ".config" / "autostart", "*noctalia*"),
+        (home / ".local" / "share", "noctalia*"),
+        (home / ".local" / "bin", "*noctalia*"),
+        (home / ".cache", "noctalia*"),
+    ]
+    seen: set[Path] = set()
+    candidates: list[Path] = []
+    for p in direct_targets:
+        if p not in seen:
+            seen.add(p)
+            candidates.append(p)
+    for root, pattern in glob_roots:
+        if not root.is_dir():
+            continue
+        for match in sorted(root.glob(pattern)):
+            if preserve_qs_cache and match == home / ".cache" / "noctalia-qs":
+                continue
+            if match not in seen:
+                seen.add(match)
+                candidates.append(match)
+
+    for target in candidates:
+        if not (target.exists() or target.is_symlink()):
+            continue
+        found = True
+        if not apply:
+            msgs.append(f"DRIFT legacy Noctalia path present: {target}")
+            continue
+        if target.is_symlink() or target.is_file():
+            target.unlink()
+        elif target.is_dir():
+            shutil.rmtree(target)
+        msgs.append(f"PURGE removed legacy path: {target}")
+
+    # 4. Clean broken Noctalia theme imports from user app configs
+    app_patches: list[tuple[Path, str, str, str]] = [
+        (
+            home / ".config" / "alacritty" / "alacritty.toml",
+            r"""^\s*import\s*=\s*\[\s*["'][^"']*noctalia\.toml["']\s*\]\s*\n?""",
+            "",
+            "removed noctalia theme import from alacritty.toml",
+        ),
+        (
+            home / ".config" / "btop" / "btop.conf",
+            r"""^(\s*color_theme\s*=\s*)["']noctalia["']""",
+            r'\1"Default"',
+            "switched btop color_theme from noctalia to Default",
+        ),
+        (
+            home / ".config" / "gtk-3.0" / "gtk.css",
+            r"""^\s*@import\s+url\s*\(\s*["']noctalia[^"']*\.css["']\s*\)\s*;\s*\n?""",
+            "",
+            "removed noctalia.css import from gtk-3.0/gtk.css",
+        ),
+        (
+            home / ".config" / "gtk-4.0" / "gtk.css",
+            r"""^\s*@import\s+url\s*\(\s*["']noctalia[^"']*\.css["']\s*\)\s*;\s*\n?""",
+            "",
+            "removed noctalia.css import from gtk-4.0/gtk.css",
+        ),
+        (
+            home / ".config" / "kitty" / "kitty.conf",
+            r"""^\s*include\s+themes/noctalia\.conf\s*$""",
+            "include ~/.config/reticle/terminal-colors.conf",
+            "switched kitty.conf include from noctalia to Reticle terminal-colors.conf",
+        ),
+        (
+            home / ".config" / "kdeglobals",
+            r"""^(ColorScheme|Name)\s*=\s*noctalia\s*$""",
+            r"\1=ReticleDynamic",
+            "replaced stale Noctalia ColorScheme/Name in kdeglobals with ReticleDynamic",
+        ),
+        (
+            home / ".config" / "dolphinrc",
+            r"""^\s*ColorScheme\s*=\s*noctalia\s*\n?""",
+            "",
+            "removed stale ColorScheme=Noctalia from dolphinrc",
+        ),
+        (
+            home / ".config" / "qt6ct" / "qt6ct.conf",
+            r"""^(color_scheme_path\s*=\s*).*noctalia\.conf\s*$""",
+            rf"\1{home / '.config' / 'qt6ct' / 'colors' / 'reticle.conf'}",
+            "switched qt6ct color_scheme_path from noctalia.conf to reticle.conf",
+        ),
+        (
+            home / ".config" / "qt6ct" / "qt6ct.conf",
+            r"""^icon_theme\s*=\s*breeze\s*$""",
+            "icon_theme=breeze-dark",
+            "switched qt6ct icon_theme from light breeze to breeze-dark",
+        ),
+        (
+            home / ".config" / "gtk-3.0" / "settings.ini",
+            r"""^gtk-theme-name\s*=\s*adw-gtk3\s*$""",
+            "gtk-theme-name=adw-gtk3-dark",
+            "switched gtk-3.0/settings.ini from light adw-gtk3 to adw-gtk3-dark",
+        ),
+    ]
+    for cfg_path, pat_str, repl, desc in app_patches:
+        if not cfg_path.is_file():
+            continue
+        text = cfg_path.read_text(encoding="utf-8", errors="replace")
+        pat = re.compile(pat_str, re.MULTILINE | re.IGNORECASE)
+        if not pat.search(text):
+            continue
+        found = True
+        if not apply:
+            msgs.append(f"DRIFT {cfg_path}: still references noctalia ({desc})")
+        else:
+            backup_file(cfg_path, backup_root, run_stamp)
+            updated = pat.sub(repl, text)
+            cfg_path.write_text(updated, encoding="utf-8")
+            msgs.append(f"CLEAN {cfg_path}: {desc}")
+
+    return found, msgs
 
 
 def check_or_apply_hyprland_hooks(
@@ -234,7 +517,9 @@ def check_or_apply_hyprland_hooks(
     """
     hypr_cfg = manifest.get("hyprland", {})
     hypr_dir = expand_path(hypr_cfg.get("config_dir", "~/.config/hypr"))
-    pre_backup_dir = expand_path(hypr_cfg.get("backup_dir", "~/.config/hypr/backup-pre-reticle"))
+    pre_backup_dir = expand_path(
+        hypr_cfg.get("backup_dir", "~/.config/reticle/backups/pre-reticle-hypr")
+    )
     entrypoint = expand_path(hypr_cfg.get("entrypoint", "~/.config/hypr/hyprland.lua"))
     legacy_tokens = list(manifest.get("strip_legacy", []))
 
@@ -246,32 +531,32 @@ def check_or_apply_hyprland_hooks(
         msgs.append(f"INFO  Hyprland config directory not found: {hypr_dir}")
         return False, False, msgs
 
-    # 1. Strip legacy hooks (e.g. noctalia) across ~/.config/hypr/
+    # 1. Hard-strip ALL legacy hooks/comments (e.g. noctalia) across ~/.config/hypr/
     for cfg_file in iter_hypr_config_files(hypr_dir, pre_backup_dir):
         is_lua = cfg_file.suffix == ".lua"
         content = cfg_file.read_text(encoding="utf-8", errors="replace")
-        hits = find_active_legacy_lines(content, legacy_tokens, is_lua=is_lua)
+        hits = find_legacy_lines(content, legacy_tokens)
         if not hits:
             continue
         issues = True
         if not apply:
             msgs.append(
-                f"DRIFT {cfg_file}: {len(hits)} active legacy line(s) matching {legacy_tokens}"
+                f"DRIFT {cfg_file}: {len(hits)} legacy line(s) matching {legacy_tokens}"
             )
             for lineno, ltext in hits[:5]:
                 msgs.append(f"      L{lineno}: {ltext.strip()}")
         else:
             new_content, count = (
-                strip_legacy_from_lua(content, legacy_tokens)
+                purge_legacy_from_lua(content, legacy_tokens)
                 if is_lua
-                else strip_legacy_from_conf(content, legacy_tokens)
+                else purge_legacy_from_conf(content, legacy_tokens)
             )
             if count > 0 and new_content != content:
                 backup_hypr_original(cfg_file, hypr_dir, pre_backup_dir)
                 backup_file(cfg_file, backup_root, run_stamp)
                 cfg_file.write_text(new_content, encoding="utf-8")
                 hypr_modified = True
-                msgs.append(f"CLEAN {cfg_file}: disabled {count} legacy hook(s)")
+                msgs.append(f"PURGE {cfg_file}: stripped {count} legacy hook/comment block(s)")
 
     # 2. Enforce options (e.g. resize_on_border = false in config/decorations.lua)
     ensure_options: dict[str, list[dict[str, str]]] = hypr_cfg.get("ensure_options", {})
@@ -298,7 +583,7 @@ def check_or_apply_hyprland_hooks(
                 hypr_modified = True
                 msgs.append(f"PATCH {cfg_file}: applied {matched_rules} Hyprland option rule(s)")
 
-    # 3. Ensure require("reticle-theme") and require("reticle-binds") in hyprland.lua
+    # 3. Ensure canonical require(...) lines in hyprland.lua
     if entrypoint.is_file():
         content = entrypoint.read_text(encoding="utf-8", errors="replace")
         updated = content
@@ -331,6 +616,55 @@ def check_or_apply_hyprland_hooks(
     return issues, hypr_modified, msgs
 
 
+def _iter_dir_files(src_dir: Path) -> list[Path]:
+    files: list[Path] = []
+    for p in sorted(src_dir.rglob("*")):
+        if not p.is_file():
+            continue
+        if "__pycache__" in p.parts or p.suffix == ".pyc":
+            continue
+        files.append(p)
+    return files
+
+
+def _file_mode_for_dir_entry(rel: Path, entry: dict[str, Any]) -> int:
+    exec_globs = entry.get("exec_globs", [])
+    rel_posix = rel.as_posix()
+    for pat in exec_globs:
+        if fnmatch.fnmatch(rel_posix, pat):
+            return 0o755
+    return int(str(entry.get("file_mode", "0644")), 8)
+
+
+def _directory_needs_sync(src_dir: Path, dst_dir: Path, entry: dict[str, Any]) -> tuple[bool, list[str]]:
+    if not dst_dir.is_dir():
+        return True, [f"directory missing: {dst_dir}"]
+    diffs: list[str] = []
+    for src_file in _iter_dir_files(src_dir):
+        rel = src_file.relative_to(src_dir)
+        dst_file = dst_dir / rel
+        if not dst_file.is_file():
+            diffs.append(f"missing {rel.as_posix()}")
+            continue
+        if dst_file.read_bytes() != src_file.read_bytes():
+            diffs.append(f"changed {rel.as_posix()}")
+            continue
+        expected_mode = _file_mode_for_dir_entry(rel, entry)
+        actual_mode = dst_file.stat().st_mode & 0o777
+        if actual_mode != expected_mode:
+            diffs.append(f"mode {rel.as_posix()} ({oct(actual_mode)} != {oct(expected_mode)})")
+    return bool(diffs), diffs
+
+
+def _reload_hyprland_if_active() -> None:
+    if shutil.which("hyprctl") and os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+        proc = subprocess.run(["hyprctl", "reload"], capture_output=True, text=True, check=False)
+        if proc.returncode == 0:
+            print("RELOAD hyprctl reload -> ok")
+        else:
+            print(f"WARN  hyprctl reload failed: {proc.stderr.strip() or proc.stdout.strip()}")
+
+
 def cmd_diff(manifest: dict[str, Any]) -> int:
     drift = False
     backup_root = expand_path(manifest.get("backup_dir", "~/.config/reticle/backups"))
@@ -344,6 +678,20 @@ def cmd_diff(manifest: dict[str, Any]) -> int:
         eid = entry.get("id", entry["source"])
         requires_root = bool(entry.get("requires_root", False))
         mode_tag = f"{mode}, system" if requires_root else mode
+
+        if mode == "directory":
+            if not src.is_dir():
+                print(f"ERROR [{eid}] missing repo directory: {src}")
+                drift = True
+                continue
+            needs_sync, diffs = _directory_needs_sync(src, dst, entry)
+            if not needs_sync:
+                print(f"OK    [{eid}] ({mode_tag}) {dst}")
+            else:
+                hint = " (run with --install-system)" if requires_root else ""
+                print(f"DIFF  [{eid}] ({mode_tag}) {dst}{hint}: {', '.join(diffs[:4])}")
+                drift = True
+            continue
 
         if not src.is_file():
             print(f"ERROR [{eid}] missing repo template: {src}")
@@ -376,7 +724,7 @@ def cmd_diff(manifest: dict[str, Any]) -> int:
             drift = True
             continue
 
-        src_bytes = src.read_bytes()
+        src_bytes = render_source_bytes(src, entry)
         dst_bytes = dst.read_bytes()
         if src_bytes == dst_bytes:
             print(f"OK    [{eid}] ({mode_tag}) {dst}")
@@ -396,6 +744,16 @@ def cmd_diff(manifest: dict[str, Any]) -> int:
         for line in list(diff)[:40]:
             sys.stdout.write("  " + line)
 
+    legacy_found, legacy_msgs = purge_legacy_environment(
+        manifest, apply=False, backup_root=backup_root, run_stamp=run_stamp
+    )
+    for m in legacy_msgs:
+        print(m)
+    if legacy_found:
+        drift = True
+    else:
+        print("OK    [legacy-purge] zero Noctalia user configs, caches, or theme remnants found")
+
     hypr_issues, _, hypr_msgs = check_or_apply_hyprland_hooks(
         manifest, apply=False, backup_root=backup_root, run_stamp=run_stamp
     )
@@ -404,9 +762,34 @@ def cmd_diff(manifest: dict[str, Any]) -> int:
     if hypr_issues:
         drift = True
     else:
-        print("OK    [hyprland-hooks] zero active legacy hooks; requires & options verified")
+        print("OK    [hyprland-hooks] zero legacy hooks; requires & options verified")
 
     return 1 if drift else 0
+
+
+def cmd_purge_legacy(manifest: dict[str, Any], *, no_reload: bool) -> int:
+    backup_root = expand_path(manifest.get("backup_dir", "~/.config/reticle/backups"))
+    run_stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+
+    legacy_found, legacy_msgs = purge_legacy_environment(
+        manifest, apply=True, backup_root=backup_root, run_stamp=run_stamp
+    )
+    for m in legacy_msgs:
+        print(m)
+
+    _, hypr_modified, hypr_msgs = check_or_apply_hyprland_hooks(
+        manifest, apply=True, backup_root=backup_root, run_stamp=run_stamp
+    )
+    for m in hypr_msgs:
+        print(m)
+
+    if not legacy_found and not hypr_modified:
+        print("OK    [legacy-purge] system already clean — zero legacy remnants found")
+
+    if hypr_modified and not no_reload:
+        _reload_hyprland_if_active()
+
+    return 0
 
 
 def cmd_sync(manifest: dict[str, Any], *, action: str, force: bool, no_reload: bool) -> int:
@@ -420,7 +803,14 @@ def cmd_sync(manifest: dict[str, Any], *, action: str, force: bool, no_reload: b
 
     hypr_changed = False
 
-    # 1. Clean legacy Noctalia hooks & enforce Hyprland Lua options/requires
+    # 1. Purge legacy Noctalia user configs/caches/themes automatically on --install / --upgrade
+    _, legacy_msgs = purge_legacy_environment(
+        manifest, apply=True, backup_root=backup_root, run_stamp=run_stamp
+    )
+    for m in legacy_msgs:
+        print(m)
+
+    # 2. Strip legacy Noctalia hooks & enforce Hyprland Lua options/requires
     _, hooks_modified, hypr_msgs = check_or_apply_hyprland_hooks(
         manifest, apply=True, backup_root=backup_root, run_stamp=run_stamp
     )
@@ -429,7 +819,7 @@ def cmd_sync(manifest: dict[str, Any], *, action: str, force: bool, no_reload: b
     if hooks_modified:
         hypr_changed = True
 
-    # 2. Sync manifest files
+    # 3. Sync manifest files
     for entry in manifest.get("files", []):
         src = (REPO_ROOT / entry["source"]).resolve()
         dst_link = expand_target_path(entry["target"])
@@ -441,6 +831,19 @@ def cmd_sync(manifest: dict[str, Any], *, action: str, force: bool, no_reload: b
 
         if requires_root and os.geteuid() != 0:
             print(f"SKIP  [{eid}] (requires_root) run with --install-system to install {dst}")
+            continue
+
+        if mode == "directory":
+            if not src.is_dir():
+                print(f"ERROR [{eid}] missing repo directory: {src}", file=sys.stderr)
+                return 1
+            for src_file in _iter_dir_files(src):
+                rel = src_file.relative_to(src)
+                out_file = dst / rel
+                out_file.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(src_file, out_file)
+                os.chmod(out_file, _file_mode_for_dir_entry(rel, entry))
+            print(f"SYNC  [{eid}] (directory) -> {dst}")
             continue
 
         if not src.is_file():
@@ -455,7 +858,7 @@ def cmd_sync(manifest: dict[str, Any], *, action: str, force: bool, no_reload: b
                 obsolete_path.unlink()
                 print(f"CLEAN [{eid}] removed obsolete target: {obsolete_path}")
 
-        src_bytes = src.read_bytes()
+        src_bytes = render_source_bytes(src, entry)
         src_hash = sha256_bytes(src_bytes)
 
         if mode == "symlink":
@@ -494,21 +897,50 @@ def cmd_sync(manifest: dict[str, Any], *, action: str, force: bool, no_reload: b
 
         if mode == "preserve_if_modified" and not force:
             prev_hash = recorded_hashes.get(eid)
-            # On upgrade, if user modified the file away from previous baseline (or no baseline exists yet), preserve it
             if action == "upgrade" and prev_hash != dst_hash:
-                # Special invariant: keep resize_on_border = false even in user-customized reticle-theme.lua
                 if eid == "hypr-reticle-theme":
                     text = dst_bytes.decode("utf-8", errors="replace")
-                    if "resize_on_border" not in text and "general = {" in text:
-                        patched = text.replace(
+                    updated_text = text
+                    patched_notes: list[str] = []
+                    if "resize_on_border" not in updated_text and "general = {" in updated_text:
+                        updated_text = updated_text.replace(
                             "general = {\n",
                             "general = {\n        resize_on_border = false,\n",
                             1,
                         )
+                        patched_notes.append("resize_on_border = false")
+                    if "QT_QPA_PLATFORMTHEME" not in updated_text and "hl.config({" in updated_text:
+                        env_block = (
+                            'local function _reticle_path_exists(path)\n'
+                            '    if type(io) ~= "table" or type(io.open) ~= "function" then\n'
+                            '        return false\n'
+                            '    end\n'
+                            '    local ok, fh = pcall(io.open, path, "r")\n'
+                            '    if ok and fh then\n'
+                            '        fh:close()\n'
+                            '        return true\n'
+                            '    end\n'
+                            '    return false\n'
+                            'end\n\n'
+                            'local _qtPlatformTheme = _reticle_path_exists("/usr/lib/qt6/plugins/platformthemes/libKDEPlasmaPlatformTheme6.so")\n'
+                            '    and "kde"\n'
+                            '    or (_reticle_path_exists("/usr/lib/qt6/plugins/platformthemes/libqt6ct.so") and "qt6ct" or "qt6ct")\n\n'
+                            'hl.env("XDG_CURRENT_DESKTOP", "Hyprland")\n'
+                            'hl.env("XDG_SESSION_TYPE", "wayland")\n'
+                            'hl.env("QT_QPA_PLATFORM", "wayland;xcb")\n'
+                            'hl.env("QT_QPA_PLATFORMTHEME", _qtPlatformTheme)\n'
+                            'hl.env("ELECTRON_OZONE_PLATFORM_HINT", "auto")\n\n'
+                        )
+                        updated_text = updated_text.replace("hl.config({", env_block + "hl.config({", 1)
+                        patched_notes.append("QT_QPA_PLATFORMTHEME hl.env exports")
+                    if 'reticle-theme-colors' not in updated_text:
+                        updated_text = updated_text.rstrip() + '\n\npcall(require, "reticle-theme-colors")\n'
+                        patched_notes.append("reticle-theme-colors require")
+                    if patched_notes and updated_text != text:
                         backup_file(dst, backup_root, run_stamp)
-                        dst.write_text(patched, encoding="utf-8")
+                        dst.write_text(updated_text, encoding="utf-8")
                         hypr_changed = True
-                        print(f"PATCH [{eid}] preserved custom theme + ensured resize_on_border = false")
+                        print(f"PATCH [{eid}] preserved custom theme + ensured {', '.join(patched_notes)}")
                         continue
                 print(f"KEEP  [{eid}] (preserve_if_modified) user-modified file preserved: {dst}")
                 continue
@@ -523,20 +955,100 @@ def cmd_sync(manifest: dict[str, Any], *, action: str, force: bool, no_reload: b
 
     save_state(state_path, state)
 
-    # 3. Reload Hyprland cleanly if active and modified
-    if hypr_changed and not no_reload and shutil.which("hyprctl"):
-        if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
-            proc = subprocess.run(["hyprctl", "reload"], capture_output=True, text=True)
-            if proc.returncode == 0:
-                print("RELOAD hyprctl reload -> ok")
-            else:
-                print(f"WARN  hyprctl reload failed: {proc.stderr.strip() or proc.stdout.strip()}")
+    # 3b. Ensure gsettings / portal dark defaults are active
+    for msg in apply_dark_theme_runtime():
+        print(msg)
+
+    # 4. Reload Hyprland cleanly if active and modified
+    if hypr_changed and not no_reload:
+        _reload_hyprland_if_active()
 
     return 0
 
 
-def cmd_install_system(manifest: dict[str, Any], *, no_reload: bool) -> int:
-    """Install root-owned system entries (e.g. udev rules) via direct write or pkexec."""
+def _ensure_dir_mode(path: Path, mode: int = 0o755) -> None:
+    path.mkdir(parents=True, exist_ok=True)
+    os.chmod(path, mode)
+
+
+def _sync_system_directory(src_dir: Path, dst_dir: Path, entry: dict[str, Any]) -> int:
+    """Install a canonical directory tree with strict 0755/0644 (or exec_globs) permissions."""
+    dir_mode = int(str(entry.get("dir_mode", "0755")), 8)
+    _ensure_dir_mode(dst_dir, dir_mode)
+    count = 0
+    for src_file in _iter_dir_files(src_dir):
+        rel = src_file.relative_to(src_dir)
+        out_file = dst_dir / rel
+        # Ensure every intermediate directory is world-traversable (0755) for greeter user
+        for parent in reversed(rel.parents):
+            if str(parent) == ".":
+                continue
+            _ensure_dir_mode(dst_dir / parent, dir_mode)
+        shutil.copyfile(src_file, out_file)
+        os.chmod(out_file, _file_mode_for_dir_entry(rel, entry))
+        count += 1
+    return count
+
+
+def _run_greeter_seed_as_root() -> None:
+    """Seed /var/lib/reticle-greeter and /usr/share/reticle-greeter from invoking user's state."""
+    sync_bin = REPO_ROOT / "scripts" / "reticle-greeter-sync"
+    if not sync_bin.is_file():
+        return
+    env = os.environ.copy()
+    sudo_user = env.get("SUDO_USER", "").strip()
+    if sudo_user and sudo_user != "root":
+        try:
+            import pwd
+
+            pw = pwd.getpwnam(sudo_user)
+            env["RETICLE_SOURCE_HOME"] = pw.pw_dir
+        except KeyError:
+            pass
+    proc = subprocess.run(
+        ["python3", str(sync_bin), "--system-seed"],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode == 0 and proc.stdout.strip():
+        for line in proc.stdout.strip().splitlines():
+            print(line)
+
+
+def _enable_greetd_safely() -> None:
+    """Disable any conflicting display managers and enable greetd without killing the active session."""
+    if not shutil.which("systemctl"):
+        return
+    for old_dm in ("sddm.service", "gdm.service", "lightdm.service", "ly.service"):
+        chk = subprocess.run(
+            ["systemctl", "is-enabled", old_dm],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if chk.returncode == 0:
+            subprocess.run(["systemctl", "disable", old_dm], check=False)
+            print(f"DM    disabled legacy display manager: {old_dm}")
+
+    chk_greetd = subprocess.run(
+        ["systemctl", "is-enabled", "greetd.service"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if chk_greetd.returncode != 0:
+        subprocess.run(["systemctl", "enable", "greetd.service"], check=False)
+        print("DM    enabled greetd.service (takes effect on next reboot/logout)")
+    else:
+        print("OK    greetd.service already enabled")
+
+
+def cmd_install_system(
+    manifest: dict[str, Any], *, no_reload: bool, print_system_cmd: bool = False
+) -> int:
+    """Install root-owned system entries (greetd, reticle-greeter, tmpfiles, udev)."""
     sys_entries = [e for e in manifest.get("files", []) if bool(e.get("requires_root", False))]
     if not sys_entries:
         print("OK    No system (requires_root) entries defined in manifest.")
@@ -544,80 +1056,128 @@ def cmd_install_system(manifest: dict[str, Any], *, no_reload: bool) -> int:
 
     pending: list[tuple[dict[str, Any], Path, Path]] = []
     need_udev_reload = False
+    need_tmpfiles = False
+    need_greetd = False
 
     for entry in sys_entries:
         src = (REPO_ROOT / entry["source"]).resolve()
         dst = expand_target_path(entry["target"])
+        mode = entry.get("mode", "managed")
         eid = entry.get("id", entry["source"])
-        if not src.is_file():
-            print(f"ERROR [{eid}] missing repo template: {src}", file=sys.stderr)
-            return 1
-        if dst.is_file() and dst.read_bytes() == src.read_bytes():
-            print(f"OK    [{eid}] (system) already in sync: {dst}")
-            continue
+
+        if mode == "directory":
+            if not src.is_dir():
+                print(f"ERROR [{eid}] missing repo directory: {src}", file=sys.stderr)
+                return 1
+            needs_sync, _ = _directory_needs_sync(src, dst, entry)
+            if not needs_sync:
+                print(f"OK    [{eid}] (system, dir) already in sync: {dst}")
+                continue
+        else:
+            if not src.is_file():
+                print(f"ERROR [{eid}] missing repo template: {src}", file=sys.stderr)
+                return 1
+            if dst.is_file() and dst.read_bytes() == src.read_bytes():
+                print(f"OK    [{eid}] (system) already in sync: {dst}")
+                continue
+
         pending.append((entry, src, dst))
-        if entry.get("reload") == "udev":
+        reload_kind = entry.get("reload", "none")
+        if reload_kind == "udev":
             need_udev_reload = True
+        elif reload_kind == "tmpfiles":
+            need_tmpfiles = True
+        elif reload_kind == "greetd":
+            need_greetd = True
 
     if not pending:
+        if os.geteuid() == 0 and not no_reload:
+            _run_greeter_seed_as_root()
+            _enable_greetd_safely()
+        return 0
+
+    self_cmd = f"sudo {shlex.quote(str(Path(__file__).resolve()))} --install-system"
+    if no_reload:
+        self_cmd += " --no-reload"
+
+    if print_system_cmd:
+        print(self_cmd)
         return 0
 
     if os.geteuid() == 0:
         for entry, src, dst in pending:
             eid = entry.get("id", entry["source"])
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(src, dst)
-            os.chmod(dst, 0o644)
-            print(f"INST  [{eid}] (system) -> {dst}")
-        if need_udev_reload and not no_reload and shutil.which("udevadm"):
-            subprocess.run(["udevadm", "control", "--reload-rules"], check=False)
-            subprocess.run(["udevadm", "trigger", "--subsystem-match=power_supply"], check=False)
-            print("RELOAD udev rules reloaded & power_supply triggered")
+            mode = entry.get("mode", "managed")
+            if mode == "directory":
+                nfiles = _sync_system_directory(src, dst, entry)
+                print(f"INST  [{eid}] (system, dir, {nfiles} files) -> {dst}")
+            else:
+                file_mode = int(str(entry.get("file_mode", "0644")), 8)
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(src, dst)
+                os.chmod(dst, file_mode)
+                print(f"INST  [{eid}] (system) -> {dst}")
+
+        if not no_reload:
+            if need_tmpfiles and shutil.which("systemd-tmpfiles"):
+                for entry, _src, dst in pending:
+                    if entry.get("reload") == "tmpfiles":
+                        subprocess.run(["systemd-tmpfiles", "--create", str(dst)], check=False)
+                print("RELOAD systemd-tmpfiles --create applied")
+            if need_udev_reload and shutil.which("udevadm"):
+                subprocess.run(["udevadm", "control", "--reload-rules"], check=False)
+                subprocess.run(["udevadm", "trigger", "--subsystem-match=power_supply"], check=False)
+                print("RELOAD udev rules reloaded & power_supply triggered")
+            if need_greetd or need_tmpfiles:
+                _run_greeter_seed_as_root()
+                _enable_greetd_safely()
         return 0
 
-    if not shutil.which("pkexec"):
-        print("ERROR pkexec not found; re-run with sudo scripts/reticle-sync-configs --install-system", file=sys.stderr)
-        return 1
+    # Non-root invocation: use passwordless sudo if available, interactive sudo on a tty, or print exact command
+    if shutil.which("sudo"):
+        if subprocess.run(["sudo", "-n", "true"], capture_output=True, check=False).returncode == 0:
+            argv_elev = ["sudo", str(Path(__file__).resolve()), "--install-system"]
+            if no_reload:
+                argv_elev.append("--no-reload")
+            return subprocess.run(argv_elev, check=False).returncode
+        if sys.stdin.isatty():
+            argv_elev = ["sudo", str(Path(__file__).resolve()), "--install-system"]
+            if no_reload:
+                argv_elev.append("--no-reload")
+            return subprocess.run(argv_elev, check=False).returncode
 
-    cmds: list[str] = []
-    for _entry, src, dst in pending:
-        cmds.append(f"install -Dm644 {shlex.quote(str(src))} {shlex.quote(str(dst))}")
-    if need_udev_reload and not no_reload:
-        cmds.append("udevadm control --reload-rules && udevadm trigger --subsystem-match=power_supply")
-
-    proc = subprocess.run(["pkexec", "sh", "-c", " && ".join(cmds)], capture_output=True, text=True)
-    if proc.returncode != 0:
-        err = (proc.stderr or proc.stdout or "").strip()
-        print(f"ERROR system install failed: {err or proc.returncode}", file=sys.stderr)
-        return 1
-
-    for entry, _src, dst in pending:
-        eid = entry.get("id", entry["source"])
-        print(f"INST  [{eid}] (system) -> {dst}")
-    if need_udev_reload and not no_reload:
-        print("RELOAD udev rules reloaded & power_supply triggered")
-    return 0
+    print(
+        f"INFO  Elevation required to deploy {len(pending)} system target(s). Run:\n  {self_cmd}",
+        file=sys.stderr,
+    )
+    return 2
 
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
-        description="Install, upgrade, or diff Reticle Shell user configs from assets/INSTALL_MANIFEST.json"
+        description="Install, upgrade, purge legacy hooks, or diff Reticle Shell configs from assets/INSTALL_MANIFEST.json"
     )
     group = parser.add_mutually_exclusive_group(required=True)
-    group.add_argument("--install", action="store_true", help="Install canonical Reticle configs (backing up existing files)")
-    group.add_argument("--upgrade", action="store_true", help="Idempotently update managed configs & re-strip legacy hooks (pacman -Syu safe)")
-    group.add_argument("--diff", action="store_true", help="Verify live configs match repo templates and zero legacy hooks remain")
-    group.add_argument("--install-system", action="store_true", help="Install root-owned system rules (e.g. udev battery thresholds) via pkexec/root")
+    group.add_argument("--install", action="store_true", help="Purge legacy Noctalia hooks and install canonical Reticle configs")
+    group.add_argument("--upgrade", action="store_true", help="Idempotently update managed configs & re-purge legacy hooks (pacman -Syu safe)")
+    group.add_argument("--diff", action="store_true", help="Verify live configs match repo templates and zero legacy remnants remain")
+    group.add_argument("--purge-legacy", action="store_true", help="Stop legacy Noctalia services and remove all Noctalia configs, caches, and Hyprland hooks")
+    group.add_argument("--install-system", action="store_true", help="Install root-owned system assets (greetd, reticle-greeter, tmpfiles, udev)")
     parser.add_argument("--force", action="store_true", help="Overwrite preserve_if_modified targets as well")
-    parser.add_argument("--no-reload", action="store_true", help="Skip hyprctl/udev reload after syncing files")
+    parser.add_argument("--no-reload", action="store_true", help="Skip hyprctl/udev/tmpfiles reload after syncing files")
+    parser.add_argument("--print-system-cmd", action="store_true", help="Print the single sudo command for --install-system and exit")
     parser.add_argument("--manifest", type=Path, default=MANIFEST_PATH, help="Path to INSTALL_MANIFEST.json")
     args = parser.parse_args(argv[1:])
 
     manifest = load_manifest(args.manifest)
     if args.diff:
         return cmd_diff(manifest)
+    if args.purge_legacy:
+        return cmd_purge_legacy(manifest, no_reload=args.no_reload)
     if args.install_system:
-        return cmd_install_system(manifest, no_reload=args.no_reload)
+        return cmd_install_system(
+            manifest, no_reload=args.no_reload, print_system_cmd=args.print_system_cmd
+        )
     action = "install" if args.install else "upgrade"
     return cmd_sync(manifest, action=action, force=args.force, no_reload=args.no_reload)
 

@@ -378,11 +378,23 @@ Singleton {
         id: notifyProc
     }
 
+    Timer {
+        id: startupSattyTimer
+        interval: 1900
+        repeat: false
+        onTriggered: {
+            if (!sattyProbe.running) {
+                sattyProbe.running = true;
+            }
+        }
+    }
+
     Component.onCompleted: {
-        sattyProbe.running = true;
+        startupSattyTimer.restart();
     }
 
     Component.onDestruction: {
+        startupSattyTimer.stop();
         countdownTimer.stop();
         launchDelayTimer.stop();
         finalizeFallbackTimer.stop();

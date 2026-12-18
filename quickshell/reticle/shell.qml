@@ -6,12 +6,45 @@ import "./core"
 import "./services"
 import "./controlcenter"
 import "./launcher"
-import "./settings"
-import "./center"
-import "./overlays"
 
 ShellRoot {
     id: root
+
+    // Reusable async window loader: 0ms at startup, keeps alive briefly on close so exit animation finishes,
+    // then unloads completely for 0 scene-graph overhead while closed.
+    component LazyWindowLoader: Scope {
+        id: winLoader
+        property bool wantActive: false
+        property int unloadDelayMs: 280
+        property url source: ""
+        property bool _keepAlive: false
+
+        onWantActiveChanged: {
+            if (wantActive) {
+                unloadTimer.stop();
+                _keepAlive = true;
+            } else if (_keepAlive) {
+                unloadTimer.restart();
+            }
+        }
+
+        Timer {
+            id: unloadTimer
+            interval: winLoader.unloadDelayMs
+            repeat: false
+            onTriggered: {
+                if (!winLoader.wantActive) {
+                    winLoader._keepAlive = false;
+                }
+            }
+        }
+
+        LazyLoader {
+            id: innerLoader
+            activeAsync: winLoader.wantActive || winLoader._keepAlive
+            source: winLoader.source
+        }
+    }
 
     // Eagerly instantiate D-Bus / event-driven core services at boot
     readonly property bool _polkitReady: PolkitService.isRegistered
@@ -36,7 +69,6 @@ ShellRoot {
     readonly property bool _screensaverReady: ScreensaverService.hydrated || !ScreensaverService.hydrated
     readonly property bool _clipboardReady: ClipboardService.hydrated || !ClipboardService.hydrated
     readonly property bool _screenshotReady: ScreenshotService.busy || !ScreenshotService.busy
-    readonly property bool _emojiReady: EmojiService.catalog.length > 0
 
     // Native multi-monitor background wallpaper renderer (WlrLayer.Background)
     WallpaperLayer {
@@ -48,29 +80,19 @@ ShellRoot {
         id: islandHost
     }
 
-    // Flush Android-style Control Center shade (stays visible: false when closed)
+    // Flush Android-style Control Center shade (eager so Super never stalls; stays visible: false when closed)
     ControlCenter {
         id: controlCenter
     }
 
-    // Native Super + Space Pill Launcher + '>' Hot Settings (stays visible: false when closed)
+    // Native Super + Space Pill Launcher + '>' Hot Settings (lightweight shell, HotSettingsMode is lazy)
     LauncherPill {
         id: launcherPill
-    }
-
-    // Standalone Caelestia-style Wallpaper Carousel (stays visible: false when closed)
-    WallpaperCarousel {
-        id: wallpaperCarousel
     }
 
     // Native Polkit Authentication Privacy Overlay (stays visible: false when inactive)
     PolkitOverlay {
         id: polkitOverlay
-    }
-
-    // Action-triggered Session Power Overlay (stays visible: false when inactive)
-    PowerOverlay {
-        id: powerOverlay
     }
 
     // Action-triggered Brightness & Keyboard Backlight Overlay (stays visible: false when inactive)
@@ -87,32 +109,56 @@ ShellRoot {
         id: detachedHost
     }
 
-    // Phase 5: Translucent macOS Sequoia-style Reticle Settings App (visible: false when closed)
-    ReticleSettingsWindow {
-        id: reticleSettingsWindow
+    // Lazily loaded heavy / infrequently opened windows (0ms at startup, 0 scene-graph overhead while closed)
+    LazyWindowLoader {
+        id: wallpaperCarouselLoader
+        wantActive: ShellState.wallpaperCarouselOpen
+        source: Qt.resolvedUrl("./launcher/WallpaperCarousel.qml")
     }
 
-    // Phase 6: Translucent obsidian Reticle Shell Center welcome & command hub (visible: false when closed)
-    ReticleCenterWindow {
-        id: reticleCenterWindow
+    LazyWindowLoader {
+        id: powerOverlayLoader
+        wantActive: ShellState.powerOverlayOpen
+        source: Qt.resolvedUrl("./core/PowerOverlay.qml")
     }
 
-    // Phase 8: Caelestia-style Clipboard Manager & Screenshot Utility overlays (visible: false when closed)
-    ClipboardOverlay {
-        id: clipboardOverlay
+    LazyWindowLoader {
+        id: reticleSettingsLoader
+        wantActive: SettingsService.windowOpen
+        unloadDelayMs: 120
+        source: Qt.resolvedUrl("./settings/ReticleSettingsWindow.qml")
     }
 
-    ScreenshotOverlay {
-        id: screenshotOverlay
+    LazyWindowLoader {
+        id: reticleCenterLoader
+        wantActive: CenterService.windowOpen
+        unloadDelayMs: 120
+        source: Qt.resolvedUrl("./center/ReticleCenterWindow.qml")
     }
 
-    EmojiOverlay {
-        id: emojiOverlay
+    LazyWindowLoader {
+        id: clipboardOverlayLoader
+        wantActive: ShellState.clipboardOverlayOpen
+        source: Qt.resolvedUrl("./overlays/ClipboardOverlay.qml")
     }
 
-    // Phase 9: Full-screen Screensaver Overlay with configurable pre-lock grace period (visible: false when idle)
-    ScreensaverOverlay {
-        id: screensaverOverlay
+    LazyWindowLoader {
+        id: screenshotOverlayLoader
+        wantActive: ShellState.screenshotHudOpen || ScreenshotService.previewOpen || ScreenshotService.countdownActive
+        source: Qt.resolvedUrl("./overlays/ScreenshotOverlay.qml")
+    }
+
+    LazyWindowLoader {
+        id: emojiOverlayLoader
+        wantActive: ShellState.emojiOverlayOpen
+        source: Qt.resolvedUrl("./overlays/EmojiOverlay.qml")
+    }
+
+    LazyWindowLoader {
+        id: screensaverOverlayLoader
+        wantActive: ScreensaverService.overlayActive && !ShellState.screenLocked
+        unloadDelayMs: 120
+        source: Qt.resolvedUrl("./overlays/ScreensaverOverlay.qml")
     }
 
     IpcRouter {

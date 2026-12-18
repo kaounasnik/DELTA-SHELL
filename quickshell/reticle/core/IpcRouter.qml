@@ -173,8 +173,43 @@ Scope {
             return WallpaperService.setWallpaper(path, true);
         }
 
+        function setPath(path: string): bool {
+            return WallpaperService.setWallpaper(path, true);
+        }
+
+        function setByIndex(idx: int): bool {
+            return WallpaperService.setWallpaperByIndex(idx);
+        }
+
+        function setFirstGif(): bool {
+            return WallpaperService.setFirstGifWallpaper();
+        }
+
         function next(): bool {
             return WallpaperService.nextWallpaper();
+        }
+
+        function openCarousel(): bool {
+            return ShellState.openWallpaperCarousel();
+        }
+
+        function closeCarousel(): void {
+            ShellState.closeWallpaperCarousel();
+        }
+
+        function list(): string {
+            const src = Array.isArray(WallpaperService.wallpapers) ? WallpaperService.wallpapers : [];
+            const out = [];
+            for (let i = 0; i < src.length; ++i) {
+                out.push({
+                    index: i,
+                    path: src[i].path,
+                    name: src[i].name,
+                    isGif: !!src[i].isGif,
+                    isStock: !!src[i].isStock
+                });
+            }
+            return JSON.stringify(out);
         }
 
         function refresh(): void {
@@ -328,6 +363,68 @@ Scope {
         }
     }
 
+    // Dedicated IPC target for direct island pinning, stage control & floating window choreography
+    IpcHandler {
+        target: "island"
+
+        function unpinAll(): void {
+            ShellState.unpinAllIslands();
+        }
+
+        function pin(id: string): bool {
+            return ShellState.activateIsland(id);
+        }
+
+        function unpin(id: string): bool {
+            return ShellState.closeIsland(id);
+        }
+
+        function extend(id: string): bool {
+            ShellState.setStagedExtended(id);
+            return ShellState.stagedExtendedId === id;
+        }
+
+        function expand(id: string): bool {
+            return ShellState.expandIsland(id);
+        }
+
+        function collapse(id: string): void {
+            if (!id || id.length === 0
+                || ShellState.expandedId === id
+                || ShellState.stagedExtendedId === id
+                || ShellState.hoveredId === id) {
+                ShellState.collapseAll();
+            }
+        }
+
+        function setFloating(id: string, floating: bool): bool {
+            if (floating) {
+                return ShellState.detachIsland(id, "expanded");
+            }
+            if (ShellState.isDetached(id)) {
+                return ShellState.redockIsland(id);
+            }
+            return true;
+        }
+
+        function floatAllPinned(): int {
+            return ShellState.floatAllPinnedIslands();
+        }
+
+        function closeAllFloating(): int {
+            return ShellState.closeAllFloatingIslands();
+        }
+
+        function status(): string {
+            return JSON.stringify({
+                dockedIds: ShellState.dockedIds,
+                detachedIds: ShellState.detachedIds,
+                expandedId: ShellState.expandedId,
+                stagedExtendedId: ShellState.stagedExtendedId
+            });
+        }
+    }
+
     // Phase 8 Batch 2: Ergonomic top-level IPC targets for managed Hyprland keybinds
     IpcHandler {
         target: "controlcenter"
@@ -349,6 +446,10 @@ Scope {
                 ShellState.controlCenterOpen = false;
             }
         }
+
+        function setTab(name: string): bool {
+            return ShellState.setControlCenterTab(name);
+        }
     }
 
     IpcHandler {
@@ -364,6 +465,10 @@ Scope {
 
         function close(): void {
             ShellState.closeLauncher();
+        }
+
+        function setQuery(text: string): bool {
+            return ShellState.openLauncher(text);
         }
     }
 

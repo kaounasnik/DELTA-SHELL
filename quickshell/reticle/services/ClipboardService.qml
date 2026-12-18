@@ -303,11 +303,19 @@ Singleton {
         id: notifyProc
     }
 
+    Timer {
+        id: startupWatcherTimer
+        interval: 2200
+        repeat: false
+        onTriggered: clipSvc.ensureWatchers()
+    }
+
     Component.onCompleted: {
-        ensureWatchers();
+        startupWatcherTimer.restart();
     }
 
     Component.onDestruction: {
+        startupWatcherTimer.stop();
         opFallbackTimer.stop();
         copyFallbackTimer.stop();
         watcherProc.running = false;

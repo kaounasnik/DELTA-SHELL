@@ -1423,38 +1423,18 @@ Scope {
                     antialiasing: true
 
                     opacity: hostWindow.stageReveal
-                    scale: 0.94 + 0.06 * hostWindow.stageReveal
+                    scale: 0.95 + 0.05 * hostWindow.stageReveal
                     transformOrigin: Item.Top
+                    transform: Translate {
+                        y: Math.round(-6 * (1.0 - hostWindow.stageReveal))
+                    }
 
+                    // Keep horizontal anchor slide silky without per-frame layout re-computation on width/height
                     Behavior on x {
                         enabled: hostWindow.stageMorphReady
                         NumberAnimation {
-                            duration: Theme.scaledDuration(200)
-                            easing.type: Easing.OutExpo
-                        }
-                    }
-
-                    Behavior on width {
-                        enabled: hostWindow.stageMorphReady
-                        NumberAnimation {
-                            duration: Theme.scaledDuration(200)
-                            easing.type: Easing.OutExpo
-                        }
-                    }
-
-                    Behavior on height {
-                        enabled: hostWindow.stageMorphReady
-                        NumberAnimation {
-                            duration: Theme.scaledDuration(200)
-                            easing.type: Easing.OutExpo
-                        }
-                    }
-
-                    Behavior on radius {
-                        enabled: hostWindow.stageMorphReady
-                        NumberAnimation {
-                            duration: Theme.scaledDuration(200)
-                            easing.type: Easing.OutExpo
+                            duration: Theme.scaledDuration(160)
+                            easing.type: Easing.OutCubic
                         }
                     }
 

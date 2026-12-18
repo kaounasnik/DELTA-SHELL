@@ -1,6 +1,6 @@
 {
-  "$schema_version": 1,
-  "description": "Canonical user-config persistence manifest for Reticle Shell fresh installs and pacman -Syu upgrades.",
+  "$schema_version": 2,
+  "description": "Canonical user & system config persistence manifest for Reticle Shell fresh installs and pacman -Syu upgrades.",
   "backup_dir": "~/.config/reticle/backups",
   "state_file": "~/.local/state/reticle/sync-manifest-state.json",
   "strip_legacy": [
@@ -9,8 +9,12 @@
   "hyprland": {
     "config_dir": "~/.config/hypr",
     "entrypoint": "~/.config/hypr/hyprland.lua",
-    "backup_dir": "~/.config/hypr/backup-pre-reticle",
+    "backup_dir": "~/.config/reticle/backups/pre-reticle-hypr",
     "ensure_requires": [
+      {
+        "module": "reticle-autostart",
+        "comment": "-- Reticle Shell canonical session autostart (Phase 9 Batch 2)"
+      },
       {
         "module": "reticle-theme",
         "comment": "-- Reticle Theme Engine dynamic borders"
@@ -31,6 +35,14 @@
   },
   "files": [
     {
+      "id": "hypr-reticle-autostart",
+      "source": "assets/hypr/reticle-autostart.lua",
+      "target": "~/.config/hypr/reticle-autostart.lua",
+      "mode": "managed",
+      "reload": "hyprland",
+      "description": "Canonical Hyprland 0.57.2+ Lua autostart launching DBus/systemd env propagation and reticle-shell-launch."
+    },
+    {
       "id": "hypr-reticle-binds",
       "source": "assets/hypr/reticle-binds.lua",
       "target": "~/.config/hypr/reticle-binds.lua",
@@ -44,7 +56,112 @@
       "target": "~/.config/hypr/reticle-theme.lua",
       "mode": "preserve_if_modified",
       "reload": "hyprland",
-      "description": "Reticle Theme Engine Lua drop-in (resize_on_border=false, pure #000000 canvas, dynamic borders)."
+      "description": "Reticle Theme Engine Lua drop-in (dark Qt/GTK/XDG env exports, resize_on_border=false, pure #000000 canvas, dynamic borders)."
+    },
+    {
+      "id": "theme-gtk3-settings",
+      "source": "assets/theme/gtk-3.0/settings.ini",
+      "target": "~/.config/gtk-3.0/settings.ini",
+      "mode": "preserve_if_modified",
+      "reload": "none",
+      "description": "Default GTK 3 dark theme settings (adw-gtk3-dark, breeze-dark icons, prefer-dark)."
+    },
+    {
+      "id": "theme-gtk3-css",
+      "source": "assets/theme/gtk-3.0/gtk.css",
+      "target": "~/.config/gtk-3.0/gtk.css",
+      "mode": "managed",
+      "reload": "none",
+      "description": "GTK 3 CSS entrypoint importing Reticle dynamic colors.css."
+    },
+    {
+      "id": "theme-gtk3-colors",
+      "source": "assets/theme/gtk-3.0/colors.css",
+      "target": "~/.config/gtk-3.0/colors.css",
+      "mode": "preserve_if_modified",
+      "reload": "none",
+      "description": "Default Reticle dark palette CSS variables for GTK 3 (updated dynamically by theme_apply.py)."
+    },
+    {
+      "id": "theme-gtk4-settings",
+      "source": "assets/theme/gtk-4.0/settings.ini",
+      "target": "~/.config/gtk-4.0/settings.ini",
+      "mode": "preserve_if_modified",
+      "reload": "none",
+      "description": "Default GTK 4 dark theme settings (adw-gtk3-dark, breeze-dark icons, prefer-dark)."
+    },
+    {
+      "id": "theme-gtk4-css",
+      "source": "assets/theme/gtk-4.0/gtk.css",
+      "target": "~/.config/gtk-4.0/gtk.css",
+      "mode": "managed",
+      "reload": "none",
+      "description": "GTK 4 CSS entrypoint importing Reticle dynamic colors.css."
+    },
+    {
+      "id": "theme-gtk4-colors",
+      "source": "assets/theme/gtk-4.0/colors.css",
+      "target": "~/.config/gtk-4.0/colors.css",
+      "mode": "preserve_if_modified",
+      "reload": "none",
+      "description": "Default Reticle dark palette CSS variables for GTK 4 (updated dynamically by theme_apply.py)."
+    },
+    {
+      "id": "theme-qt6ct-conf",
+      "source": "assets/theme/qt6ct/qt6ct.conf",
+      "target": "~/.config/qt6ct/qt6ct.conf",
+      "mode": "preserve_if_modified",
+      "expand_home": true,
+      "reload": "none",
+      "description": "Default Qt6ct dark configuration pointing to Reticle obsidian palette and breeze-dark icons."
+    },
+    {
+      "id": "theme-qt6ct-colors",
+      "source": "assets/theme/qt6ct/colors/reticle.conf",
+      "target": "~/.config/qt6ct/colors/reticle.conf",
+      "mode": "preserve_if_modified",
+      "reload": "none",
+      "description": "Default Qt6ct 20-role dark color scheme (updated dynamically by theme_apply.py)."
+    },
+    {
+      "id": "theme-kde-globals",
+      "source": "assets/theme/kde/kdeglobals",
+      "target": "~/.config/kdeglobals",
+      "mode": "preserve_if_modified",
+      "reload": "none",
+      "description": "Default KDE/Dolphin dark color scheme (ReticleDynamic) and breeze-dark icon theme."
+    },
+    {
+      "id": "theme-kde-colorscheme",
+      "source": "assets/theme/kde/ReticleDynamic.colors",
+      "target": "~/.local/share/color-schemes/ReticleDynamic.colors",
+      "mode": "preserve_if_modified",
+      "reload": "none",
+      "description": "Canonical ReticleDynamic KColorScheme definition for Dolphin and KDE/Qt6 apps."
+    },
+    {
+      "id": "hypr-reticle-idle",
+      "source": "assets/hypr/reticle-idle.conf",
+      "target": "~/.config/hypr/reticle-idle.conf",
+      "mode": "preserve_if_modified",
+      "reload": "none",
+      "description": "Canonical default Hypridle configuration managed dynamically by Reticle Power Management."
+    },
+    {
+      "id": "bin-reticle-shell-launch",
+      "source": "scripts/reticle-shell-launch",
+      "target": "~/.local/bin/reticle-shell-launch",
+      "mode": "symlink",
+      "reload": "none",
+      "description": "Live symlink to Reticle Shell launcher, daemon orchestrator, and safe reload wrapper."
+    },
+    {
+      "id": "bin-reticle-greeter-sync",
+      "source": "scripts/reticle-greeter-sync",
+      "target": "~/.local/bin/reticle-greeter-sync",
+      "mode": "symlink",
+      "reload": "none",
+      "description": "Live symlink to the passwordless wallpaper & theme sync helper for reticle-greeter."
     },
     {
       "id": "fastfetch-config",
@@ -74,18 +191,56 @@
       "description": "Interactive Fish shell greeting invoking Fastfetch with narrow-pane (<70 cols) fallback."
     },
     {
-      "id": "hypr-reticle-idle",
-      "source": "assets/hypr/reticle-idle.conf",
-      "target": "~/.config/hypr/reticle-idle.conf",
-      "mode": "preserve_if_modified",
-      "reload": "none",
-      "description": "Canonical default Hypridle configuration managed dynamically by Reticle Power Management."
+      "id": "greetd-config",
+      "source": "assets/greetd/config.toml",
+      "target": "/etc/greetd/config.toml",
+      "mode": "managed",
+      "file_mode": "0644",
+      "requires_root": true,
+      "reload": "greetd",
+      "description": "Canonical greetd daemon configuration launching isolated Hyprland with reticle-greeter on VT 1."
+    },
+    {
+      "id": "greetd-hyprland-conf",
+      "source": "assets/greetd/hyprland-greeter.conf",
+      "target": "/etc/greetd/hyprland-greeter.conf",
+      "mode": "managed",
+      "file_mode": "0644",
+      "requires_root": true,
+      "reload": "greetd",
+      "description": "Minimal isolated #000000 Hyprland compositor config running qs -p /usr/share/reticle-greeter."
+    },
+    {
+      "id": "reticle-greeter-shell",
+      "source": "quickshell/reticle-greeter",
+      "target": "/usr/share/reticle-greeter",
+      "mode": "directory",
+      "dir_mode": "0755",
+      "file_mode": "0644",
+      "exec_globs": [
+        "scripts/*.py",
+        "scripts/*.sh"
+      ],
+      "requires_root": true,
+      "reload": "greetd",
+      "description": "Self-contained Reticle Greeter Quickshell QML shell, discovery script, and bundled obsidian assets."
+    },
+    {
+      "id": "tmpfiles-reticle-greeter",
+      "source": "assets/tmpfiles/reticle-greeter.conf",
+      "target": "/etc/tmpfiles.d/reticle-greeter.conf",
+      "mode": "managed",
+      "file_mode": "0644",
+      "requires_root": true,
+      "reload": "tmpfiles",
+      "description": "Creates /var/lib/reticle-greeter (0775 root:wheel) for passwordless login wallpaper & accent sync."
     },
     {
       "id": "udev-battery-thresholds",
       "source": "assets/udev/99-reticle-battery-thresholds.rules",
       "target": "/etc/udev/rules.d/99-reticle-battery-thresholds.rules",
       "mode": "managed",
+      "file_mode": "0644",
       "requires_root": true,
       "reload": "udev",
       "description": "Grants wheel group 0664 write permissions on ThinkPad/sysfs battery charge thresholds for passwordless limits and 1-click Top-Up."

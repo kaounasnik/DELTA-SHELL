@@ -1,0 +1,10 @@
+# Reticle Shell — Canonical greetd Configuration (Phase 9 Batch 2)
+# Deployed to /etc/greetd/config.toml via:
+#   scripts/reticle-sync-configs --install-system
+
+[terminal]
+vt = 1
+
+[default_session]
+command = "start-hyprland -- --config /etc/greetd/hyprland-greeter.conf"
+user = "greeter"

@@ -38,8 +38,7 @@ ColumnLayout {
     ]
 
     readonly property var themeModeOptions: [
-        { value: "obsidian", label: "Obsidian" },
-        { value: "slate", label: "Slate" },
+        { value: "dark", label: "Dark" },
         { value: "light", label: "Light" }
     ]
 
@@ -161,6 +160,27 @@ ColumnLayout {
         function onManualAccentChanged() {
             if (!hexInput.activeFocus) {
                 page.hexDraft = ThemeEngineService.manualAccent;
+            }
+        }
+    }
+
+    // =========================================================================
+    // GROUP 0: SYSTEM THEME (DARK / LIGHT)
+    // =========================================================================
+    SettingsGroup {
+        title: "System Theme"
+
+        SettingsRow {
+            title: "System Theme"
+            subtitle: "Applies system-wide across Reticle, Qt/Dolphin, GTK, and portals with dynamic wallpaper accents."
+            settingKey: "appearance-theme-mode"
+            isLastInGroup: true
+
+            SettingsSegmentedControl {
+                options: page.themeModeOptions
+                currentValue: ThemeEngineService.themeMode
+                segmentMinWidth: 78
+                onSelected: val => ThemeEngineService.setThemeMode(val)
             }
         }
     }
@@ -592,21 +612,7 @@ ColumnLayout {
             }
         }
 
-        // Row 3: Theme Mode Segmented Control
-        SettingsRow {
-            title: "Theme Mode"
-            subtitle: "Controls surface luminance across Reticle, GTK, and Qt apps"
-            settingKey: "appearance-theme-mode"
-
-            SettingsSegmentedControl {
-                options: page.themeModeOptions
-                currentValue: ThemeEngineService.themeMode
-                segmentMinWidth: 68
-                onSelected: val => ThemeEngineService.setThemeMode(val)
-            }
-        }
-
-        // Row 4: Manual Accent Color Swatches + Compact #HEX Input
+        // Row 3: Manual Accent Color Swatches + Compact #HEX Input
         Item {
             id: accentRow
             property bool isLastInGroup: true
